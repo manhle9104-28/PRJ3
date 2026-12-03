@@ -1,0 +1,930 @@
+using System.Collections.Generic;
+using PRJ3.Input;
+using PRJ3.Networking;
+using PRJ3.Scooter;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using UnityEngine;
+
+namespace PRJ3.Player
+{
+    /// <summary>
+    /// Networked first-person player controller with owner-authoritative on-foot locomotion,
+    /// third-person procedural teammate body visuals, first-person hands rig, and server-authoritative
+    /// scooter mounting/driving handoff.
+    /// Runs at execution order 50 so LateUpdate aligns camera and hands AFTER NetworkScooter visuals update.
+    /// </summary>
+    [DefaultExecutionOrder(50)]
+    [RequireComponent(typeof(NetworkObject))]
+    [RequireComponent(typeof(CharacterController))]
+    [RequireComponent(typeof(NetworkTransform))]
+    public class NetworkPlayerController : NetworkBehaviour
+    {
+        public static NetworkPlayerController LocalInstance { get; private set; }
+
+        public NetworkVariable<int> SlotIndex = new NetworkVariable<int>(0);
+        public NetworkVariable<ulong> MountedScooterNetId = new NetworkVariable<ulong>(0);
+
+        public bool IsRiding => MountedScooterNetId.Value != 0;
+        public bool CanMountNearbyScooter { get; private set; }
+        public float CurrentScooterSpeedKmh { get; private set; }
+        public string InteractPromptText { get; private set; } = string.Empty;
+        public NetworkScooter ActiveScooter { get; private set; }
+        public Camera FirstPersonCamera { get; private set; }
+
+        [Header("Locomotion")]
+        [SerializeField] private float walkSpeed = 4.5f;
+        [SerializeField] private float sprintSpeed = 7.2f;
+        [SerializeField] private float gravity = -18f;
+        [SerializeField] private float standingEyeHeight = 1.62f;
+        [SerializeField] private float lookSensitivity = 0.16f;
+        [SerializeField] private float scooterInteractRadius = 3.2f;
+
+        private const float DriveSendInterval = 1f / 30f;
+
+        private static readonly Color[] SlotJacketColors =
+        {
+            new Color(0.88f, 0.36f, 0.32f), // Slot 0: Warm Coral
+            new Color(0.24f, 0.68f, 0.62f), // Slot 1: Sage Teal
+            new Color(0.90f, 0.68f, 0.24f)  // Slot 2: Amber Gold
+        };
+
+        private CharacterController _characterController;
+        private NetworkTransform _networkTransform;
+        private Transform _bodyVisualRoot;
+        private Material _jacketMaterial;
+        private Transform _cameraPivot;
+        private AudioListener _audioListener;
+        private FirstPersonHandsRig _handsRig;
+
+        private readonly List<Camera> _disabledFallbackCameras = new List<Camera>();
+        private readonly List<AudioListener> _disabledFallbackListeners = new List<AudioListener>();
+
+        private float _yaw;
+        private float _pitch;
+        private float _riderLookYaw;
+        private float _riderLookPitch;
+        private float _verticalVelocity;
+        private float _lastMoveSpeedNormalized;
+
+        private float _lastSteer;
+        private float _lastThrottle;
+        private float _lastBrake;
+        private float _sentSteer;
+        private float _sentThrottle;
+        private float _sentBrake;
+        private float _nextDriveSendTime;
+
+        private NetworkScooter _nearbyScooter;
+        private float _nextScooterScanTime;
+        private NetworkScooter _pendingMountScooter;
+        private float _pendingMountTime;
+        private bool _wasLocallyRiding;
+
+        private void Awake()
+        {
+            _characterController = GetComponent<CharacterController>();
+            ConfigureCharacterController(_characterController);
+
+            _networkTransform = GetComponent<NetworkTransform>();
+            if (_networkTransform != null)
+            {
+                _networkTransform.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
+            }
+
+            BuildProceduralVisuals();
+            BuildFirstPersonRig();
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+
+            if (IsServer)
+            {
+                int slot = CoopSessionManager.Instance != null
+                    ? CoopSessionManager.Instance.GetAssignedSlot(OwnerClientId)
+                    : (int)(OwnerClientId % 3);
+                SlotIndex.Value = slot;
+            }
+
+            SlotIndex.OnValueChanged += OnSlotIndexChanged;
+            MountedScooterNetId.OnValueChanged += OnMountedScooterNetIdChanged;
+
+            ApplySlotColor(SlotIndex.Value);
+
+            if (IsOwner)
+            {
+                LocalInstance = this;
+                _yaw = transform.eulerAngles.y;
+                _pitch = 0f;
+
+                if (_bodyVisualRoot != null)
+                {
+                    _bodyVisualRoot.gameObject.SetActive(false);
+                }
+
+                DisableSceneFallbackCameras();
+
+                if (FirstPersonCamera != null)
+                {
+                    FirstPersonCamera.enabled = true;
+                    FirstPersonCamera.gameObject.tag = "MainCamera";
+                }
+
+                if (_audioListener != null)
+                {
+                    _audioListener.enabled = true;
+                }
+
+                if (_handsRig != null)
+                {
+                    _handsRig.SetVisible(true);
+                }
+
+                if (_characterController != null)
+                {
+                    _characterController.enabled = !IsRiding;
+                }
+            }
+            else
+            {
+                if (_bodyVisualRoot != null)
+                {
+                    _bodyVisualRoot.gameObject.SetActive(true);
+                }
+
+                if (FirstPersonCamera != null)
+                {
+                    FirstPersonCamera.enabled = false;
+                }
+
+                if (_audioListener != null)
+                {
+                    _audioListener.enabled = false;
+                }
+
+                if (_handsRig != null)
+                {
+                    _handsRig.SetVisible(false);
+                }
+
+                // Remote proxies are positioned by NetworkTransform or ActiveScooter seat
+                if (_characterController != null)
+                {
+                    _characterController.enabled = false;
+                }
+            }
+
+            ResolveActiveScooter(MountedScooterNetId.Value);
+            SyncLocalRidingTransition(IsRiding);
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            SlotIndex.OnValueChanged -= OnSlotIndexChanged;
+            MountedScooterNetId.OnValueChanged -= OnMountedScooterNetIdChanged;
+
+            if (LocalInstance == this)
+            {
+                LocalInstance = null;
+                RestoreSceneFallbackCameras();
+            }
+
+            base.OnNetworkDespawn();
+        }
+
+        private void OnDestroy()
+        {
+            if (LocalInstance == this)
+            {
+                LocalInstance = null;
+                RestoreSceneFallbackCameras();
+            }
+        }
+
+        private void Update()
+        {
+            if (!IsSpawned)
+            {
+                return;
+            }
+
+            // Ensure ActiveScooter reference stays resolved (handles late-join or spawn ordering)
+            if (MountedScooterNetId.Value != 0 &&
+                (ActiveScooter == null || ActiveScooter.NetworkObjectId != MountedScooterNetId.Value))
+            {
+                ResolveActiveScooter(MountedScooterNetId.Value);
+            }
+
+            // Server safety: if scooter released our driver (e.g. forcibly), clear MountedScooterNetId
+            if (IsServer && MountedScooterNetId.Value != 0)
+            {
+                if (ActiveScooter == null || !ActiveScooter.IsDrivenBy(OwnerClientId))
+                {
+                    MountedScooterNetId.Value = 0;
+                }
+            }
+
+            if (!IsOwner)
+            {
+                return;
+            }
+
+            // Complete pending mount once server confirms DriverClientId on the scooter
+            if (_pendingMountScooter != null)
+            {
+                if (_pendingMountScooter.IsDrivenBy(OwnerClientId))
+                {
+                    ulong netId = _pendingMountScooter.NetworkObjectId;
+                    _pendingMountScooter = null;
+                    SetMountedScooterServerRpc(netId);
+                }
+                else if (Time.time - _pendingMountTime > 1.5f)
+                {
+                    _pendingMountScooter = null;
+                }
+            }
+
+            GameInputBridge input = GameInputBridge.Instance;
+            if (input == null)
+            {
+                return;
+            }
+
+            if (input.ConsumeInteractPressed())
+            {
+                TryToggleMount();
+            }
+
+            if (IsRiding && ActiveScooter != null)
+            {
+                UpdateRiding(input);
+            }
+            else
+            {
+                UpdateWalking(input);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (!IsSpawned)
+            {
+                return;
+            }
+
+            if (IsRiding && ActiveScooter != null && ActiveScooter.Rig != null)
+            {
+                // Place player body cleanly on the scooter seat for both owner and remote teammates
+                if (ActiveScooter.Rig.SeatPoint != null)
+                {
+                    transform.SetPositionAndRotation(
+                        ActiveScooter.Rig.SeatPoint.position,
+                        ActiveScooter.Rig.SeatPoint.rotation);
+                }
+
+                // Shift third-person body down so hips rest on SeatPoint rather than feet standing on saddle
+                if (_bodyVisualRoot != null)
+                {
+                    _bodyVisualRoot.localPosition = new Vector3(0f, -0.68f, 0f);
+                }
+
+                if (IsOwner)
+                {
+                    if (FirstPersonCamera != null && ActiveScooter.Rig.FirstPersonEyeAnchor != null)
+                    {
+                        Transform eyeAnchor = ActiveScooter.Rig.FirstPersonEyeAnchor;
+                        FirstPersonCamera.transform.position = eyeAnchor.position;
+                        FirstPersonCamera.transform.rotation =
+                            eyeAnchor.rotation * Quaternion.Euler(_riderLookPitch, _riderLookYaw, 0f);
+                    }
+
+                    if (_handsRig != null)
+                    {
+                        _handsRig.SetRidingPose(ActiveScooter.Rig, _lastSteer, _lastThrottle, _lastBrake);
+                    }
+                }
+            }
+            else
+            {
+                if (_bodyVisualRoot != null && _bodyVisualRoot.localPosition != Vector3.zero)
+                {
+                    _bodyVisualRoot.localPosition = Vector3.zero;
+                }
+
+                if (IsOwner)
+                {
+                    if (_cameraPivot != null)
+                    {
+                        _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                        _cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+                    }
+
+                    if (FirstPersonCamera != null)
+                    {
+                        FirstPersonCamera.transform.localPosition = Vector3.zero;
+                        FirstPersonCamera.transform.localRotation = Quaternion.identity;
+                    }
+
+                    if (_handsRig != null)
+                    {
+                        _handsRig.SetWalkingPose(_lastMoveSpeedNormalized, Time.time);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Mounts the nearest unoccupied scooter within 3.2m, or dismounts if currently riding.
+        /// Callable from HUD buttons and automated MPPM verification tests.
+        /// </summary>
+        public bool TryToggleMount()
+        {
+            if (!IsSpawned || !IsOwner)
+            {
+                return false;
+            }
+
+            if (IsRiding || (ActiveScooter != null && ActiveScooter.IsDrivenBy(OwnerClientId)))
+            {
+                DismountCurrentScooter();
+                return true;
+            }
+
+            NetworkScooter target = FindNearestMountableScooter();
+            if (target == null)
+            {
+                return false;
+            }
+
+            _pendingMountScooter = target;
+            _pendingMountTime = Time.time;
+            target.RequestMountServerRpc();
+
+            // Send immediate follow-up mount sync RPC (verified server-side against scooter.IsDrivenBy);
+            // _pendingMountScooter remains as fallback if reliable RPCs across objects reorder.
+            SetMountedScooterServerRpc(target.NetworkObjectId);
+            if (target.IsDrivenBy(OwnerClientId))
+            {
+                _pendingMountScooter = null;
+            }
+
+            return true;
+        }
+
+        private void DismountCurrentScooter()
+        {
+            NetworkScooter scooter = ActiveScooter;
+            Vector3 dismountPos = scooter != null
+                ? scooter.GetSafeDismountPosition()
+                : transform.position + transform.right * -1.1f;
+            float dismountYaw = scooter != null
+                ? scooter.transform.eulerAngles.y
+                : transform.eulerAngles.y;
+
+            _pendingMountScooter = null;
+            _lastThrottle = 0f;
+            _lastBrake = 0f;
+            _lastSteer = 0f;
+
+            if (scooter != null)
+            {
+                scooter.SetLocalPredictedControlVisuals(0f, 0f, 0f);
+                scooter.RequestDismountServerRpc();
+            }
+
+            SetMountedScooterServerRpc(0);
+            FinishLocalDismount(dismountPos, dismountYaw);
+        }
+
+        private void FinishLocalDismount(Vector3 dismountPos, float dismountYaw)
+        {
+            _wasLocallyRiding = false;
+            CurrentScooterSpeedKmh = 0f;
+            _verticalVelocity = 0f;
+            _yaw = dismountYaw;
+            _pitch = 0f;
+            _riderLookYaw = 0f;
+            _riderLookPitch = 0f;
+
+            if (_characterController != null)
+            {
+                _characterController.enabled = false;
+            }
+
+            Quaternion dismountRot = Quaternion.Euler(0f, _yaw, 0f);
+            if (_networkTransform != null && _networkTransform.CanCommitToTransform)
+            {
+                _networkTransform.Teleport(dismountPos, dismountRot, transform.localScale);
+            }
+            else
+            {
+                transform.SetPositionAndRotation(dismountPos, dismountRot);
+            }
+
+            if (_cameraPivot != null)
+            {
+                _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                _cameraPivot.localRotation = Quaternion.identity;
+            }
+
+            if (FirstPersonCamera != null)
+            {
+                FirstPersonCamera.transform.localPosition = Vector3.zero;
+                FirstPersonCamera.transform.localRotation = Quaternion.identity;
+            }
+
+            if (_characterController != null)
+            {
+                _characterController.enabled = true;
+            }
+        }
+
+        private void UpdateWalking(GameInputBridge input)
+        {
+            if (_characterController != null && !_characterController.enabled)
+            {
+                _characterController.enabled = true;
+            }
+
+            Vector2 look = input.LookDelta;
+            _yaw += look.x * lookSensitivity;
+            _pitch = Mathf.Clamp(_pitch - look.y * lookSensitivity, -75f, 75f);
+            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+
+            Vector2 move = input.MoveInput;
+            float targetSpeed = input.SprintHeld ? sprintSpeed : walkSpeed;
+            Vector3 horizontalMove = (transform.right * move.x + transform.forward * move.y) * targetSpeed;
+
+            if (_characterController != null)
+            {
+                if (_characterController.isGrounded && _verticalVelocity < 0f)
+                {
+                    _verticalVelocity = -2f;
+                }
+
+                _verticalVelocity += gravity * Time.deltaTime;
+                Vector3 velocity = horizontalMove + Vector3.up * _verticalVelocity;
+                _characterController.Move(velocity * Time.deltaTime);
+            }
+
+            _lastMoveSpeedNormalized = Mathf.Clamp01(horizontalMove.magnitude / sprintSpeed);
+            CurrentScooterSpeedKmh = 0f;
+
+            if (Time.time >= _nextScooterScanTime)
+            {
+                _nextScooterScanTime = Time.time + 0.1f;
+                _nearbyScooter = FindNearestMountableScooter();
+            }
+
+            if (_nearbyScooter != null && !_nearbyScooter.IsOccupied &&
+                Vector3.Distance(transform.position, _nearbyScooter.transform.position) <= scooterInteractRadius)
+            {
+                CanMountNearbyScooter = true;
+                InteractPromptText = "Lên xe máy [E]";
+            }
+            else
+            {
+                CanMountNearbyScooter = false;
+                InteractPromptText = string.Empty;
+            }
+        }
+
+        private void UpdateRiding(GameInputBridge input)
+        {
+            if (_characterController != null && _characterController.enabled)
+            {
+                _characterController.enabled = false;
+            }
+
+            Vector2 look = input.LookDelta;
+            _riderLookYaw = Mathf.Clamp(_riderLookYaw + look.x * lookSensitivity, -45f, 45f);
+            _riderLookPitch = Mathf.Clamp(_riderLookPitch - look.y * lookSensitivity, -18f, 22f);
+
+            float throttle = input.ThrottleInput;
+            float brake = input.BrakeInput;
+            float steer = input.SteerInput;
+
+            _lastThrottle = throttle;
+            _lastBrake = brake;
+            _lastSteer = steer;
+            _lastMoveSpeedNormalized = 0f;
+
+            // Immediate local visual prediction for zero-lag handlebars, throttle twist, and brake levers
+            ActiveScooter.SetLocalPredictedControlVisuals(throttle, brake, steer);
+
+            bool inputChanged =
+                Mathf.Abs(throttle - _sentThrottle) > 0.02f ||
+                Mathf.Abs(brake - _sentBrake) > 0.02f ||
+                Mathf.Abs(steer - _sentSteer) > 0.02f;
+
+            if (inputChanged || Time.time >= _nextDriveSendTime)
+            {
+                _sentThrottle = throttle;
+                _sentBrake = brake;
+                _sentSteer = steer;
+                _nextDriveSendTime = Time.time + DriveSendInterval;
+                ActiveScooter.SubmitDriveInputServerRpc(throttle, brake, steer);
+            }
+
+            CurrentScooterSpeedKmh = ActiveScooter.CurrentSpeedKmh.Value;
+            CanMountNearbyScooter = false;
+            InteractPromptText = "Xuống xe máy [E]";
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SetMountedScooterServerRpc(ulong scooterNetId, RpcParams rpcParams = default)
+        {
+            if (scooterNetId == 0)
+            {
+                MountedScooterNetId.Value = 0;
+                return;
+            }
+
+            if (NetworkManager != null &&
+                NetworkManager.SpawnManager != null &&
+                NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(scooterNetId, out NetworkObject netObj) &&
+                netObj != null &&
+                netObj.TryGetComponent(out NetworkScooter scooter) &&
+                scooter.IsDrivenBy(rpcParams.Receive.SenderClientId))
+            {
+                MountedScooterNetId.Value = scooterNetId;
+            }
+        }
+
+        private void OnSlotIndexChanged(int previous, int current)
+        {
+            ApplySlotColor(current);
+        }
+
+        private void OnMountedScooterNetIdChanged(ulong previous, ulong current)
+        {
+            NetworkScooter previousScooter = ActiveScooter;
+            ResolveActiveScooter(current);
+
+            if (!IsOwner)
+            {
+                return;
+            }
+
+            if (current != 0)
+            {
+                SyncLocalRidingTransition(true);
+            }
+            else if (_wasLocallyRiding)
+            {
+                Vector3 dismountPos = previousScooter != null
+                    ? previousScooter.GetSafeDismountPosition()
+                    : transform.position + transform.right * -1.1f;
+                float dismountYaw = previousScooter != null
+                    ? previousScooter.transform.eulerAngles.y
+                    : _yaw;
+                FinishLocalDismount(dismountPos, dismountYaw);
+            }
+        }
+
+        private void SyncLocalRidingTransition(bool riding)
+        {
+            if (!IsOwner)
+            {
+                return;
+            }
+
+            if (riding && !_wasLocallyRiding)
+            {
+                _wasLocallyRiding = true;
+                _riderLookYaw = 0f;
+                _riderLookPitch = 0f;
+                _verticalVelocity = 0f;
+                _sentThrottle = -1f;
+                _sentBrake = -1f;
+                _sentSteer = 99f;
+
+                if (_characterController != null)
+                {
+                    _characterController.enabled = false;
+                }
+            }
+            else if (!riding)
+            {
+                _wasLocallyRiding = false;
+                if (_characterController != null)
+                {
+                    _characterController.enabled = true;
+                }
+            }
+        }
+
+        private void ResolveActiveScooter(ulong scooterNetId)
+        {
+            if (scooterNetId == 0)
+            {
+                ActiveScooter = null;
+                return;
+            }
+
+            if (NetworkManager != null &&
+                NetworkManager.SpawnManager != null &&
+                NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(scooterNetId, out NetworkObject netObj) &&
+                netObj != null)
+            {
+                ActiveScooter = netObj.GetComponent<NetworkScooter>();
+            }
+            else
+            {
+                ActiveScooter = null;
+            }
+        }
+
+        private NetworkScooter FindNearestMountableScooter()
+        {
+            NetworkScooter[] scooters = FindObjectsByType<NetworkScooter>(FindObjectsSortMode.None);
+            NetworkScooter closest = null;
+            float closestDistSq = scooterInteractRadius * scooterInteractRadius;
+            Vector3 myPos = transform.position;
+
+            for (int i = 0; i < scooters.Length; i++)
+            {
+                NetworkScooter candidate = scooters[i];
+                if (candidate == null || !candidate.IsSpawned || candidate.IsOccupied)
+                {
+                    continue;
+                }
+
+                float distSq = (candidate.transform.position - myPos).sqrMagnitude;
+                if (distSq <= closestDistSq)
+                {
+                    closestDistSq = distSq;
+                    closest = candidate;
+                }
+            }
+
+            return closest;
+        }
+
+        private void ApplySlotColor(int slot)
+        {
+            if (_jacketMaterial == null)
+            {
+                return;
+            }
+
+            int idx = Mathf.Abs(slot) % SlotJacketColors.Length;
+            Color c = SlotJacketColors[idx];
+            _jacketMaterial.color = c;
+            if (_jacketMaterial.HasProperty("_BaseColor"))
+            {
+                _jacketMaterial.SetColor("_BaseColor", c);
+            }
+        }
+
+        private void DisableSceneFallbackCameras()
+        {
+            _disabledFallbackCameras.Clear();
+            _disabledFallbackListeners.Clear();
+
+            Camera[] allCameras = FindObjectsByType<Camera>(FindObjectsSortMode.None);
+            for (int i = 0; i < allCameras.Length; i++)
+            {
+                Camera cam = allCameras[i];
+                if (cam == null || cam == FirstPersonCamera || !cam.enabled)
+                {
+                    continue;
+                }
+
+                if (cam.CompareTag("MainCamera"))
+                {
+                    cam.enabled = false;
+                    _disabledFallbackCameras.Add(cam);
+
+                    AudioListener listener = cam.GetComponent<AudioListener>();
+                    if (listener != null && listener.enabled)
+                    {
+                        listener.enabled = false;
+                        _disabledFallbackListeners.Add(listener);
+                    }
+                }
+            }
+        }
+
+        private void RestoreSceneFallbackCameras()
+        {
+            for (int i = 0; i < _disabledFallbackCameras.Count; i++)
+            {
+                if (_disabledFallbackCameras[i] != null)
+                {
+                    _disabledFallbackCameras[i].enabled = true;
+                }
+            }
+
+            for (int i = 0; i < _disabledFallbackListeners.Count; i++)
+            {
+                if (_disabledFallbackListeners[i] != null)
+                {
+                    _disabledFallbackListeners[i].enabled = true;
+                }
+            }
+
+            _disabledFallbackCameras.Clear();
+            _disabledFallbackListeners.Clear();
+        }
+
+        private static void ConfigureCharacterController(CharacterController cc)
+        {
+            if (cc == null)
+            {
+                return;
+            }
+
+            cc.radius = 0.34f;
+            cc.height = 1.75f;
+            cc.center = new Vector3(0f, 0.875f, 0f);
+            cc.stepOffset = 0.35f;
+            cc.slopeLimit = 45f;
+            cc.skinWidth = 0.04f;
+        }
+
+        private void BuildProceduralVisuals()
+        {
+            Transform existing = transform.Find("BodyVisualRoot");
+            if (existing != null)
+            {
+                _bodyVisualRoot = existing;
+                Transform jacket = existing.Find("JacketTorso");
+                if (jacket != null)
+                {
+                    Renderer jacketRenderer = jacket.GetComponent<Renderer>();
+                    if (jacketRenderer != null)
+                    {
+                        _jacketMaterial = jacketRenderer.material;
+                    }
+                }
+
+                return;
+            }
+
+            GameObject rootObj = new GameObject("BodyVisualRoot");
+            rootObj.transform.SetParent(transform, false);
+            _bodyVisualRoot = rootObj.transform;
+
+            Material pantsMat = CreateLitMaterial(new Color(0.16f, 0.18f, 0.22f), 0.2f);
+            _jacketMaterial = CreateLitMaterial(SlotJacketColors[0], 0.28f);
+            Material helmetMat = CreateLitMaterial(new Color(0.94f, 0.94f, 0.92f), 0.55f);
+            Material visorMat = CreateLitMaterial(new Color(0.08f, 0.10f, 0.14f), 0.85f, 0.15f);
+
+            // Lower body / legs capsule
+            CreateVisualPrimitive(
+                PrimitiveType.Capsule,
+                "LowerBody",
+                _bodyVisualRoot,
+                new Vector3(0f, 0.52f, 0f),
+                new Vector3(0.42f, 0.50f, 0.36f),
+                pantsMat);
+
+            // Upper torso jacket (slot-colored)
+            CreateVisualPrimitive(
+                PrimitiveType.Capsule,
+                "JacketTorso",
+                _bodyVisualRoot,
+                new Vector3(0f, 1.06f, 0f),
+                new Vector3(0.50f, 0.44f, 0.38f),
+                _jacketMaterial);
+
+            // Minimalist left & right third-person arms
+            CreateVisualPrimitive(
+                PrimitiveType.Capsule,
+                "LeftArm3P",
+                _bodyVisualRoot,
+                new Vector3(-0.30f, 1.02f, 0.06f),
+                new Vector3(0.13f, 0.28f, 0.13f),
+                _jacketMaterial,
+                Quaternion.Euler(14f, 0f, 8f));
+
+            CreateVisualPrimitive(
+                PrimitiveType.Capsule,
+                "RightArm3P",
+                _bodyVisualRoot,
+                new Vector3(0.30f, 1.02f, 0.06f),
+                new Vector3(0.13f, 0.28f, 0.13f),
+                _jacketMaterial,
+                Quaternion.Euler(14f, 0f, -8f));
+
+            // Stylized open-face minimalist helmet
+            CreateVisualPrimitive(
+                PrimitiveType.Sphere,
+                "HelmetHead",
+                _bodyVisualRoot,
+                new Vector3(0f, 1.56f, 0f),
+                new Vector3(0.33f, 0.34f, 0.35f),
+                helmetMat);
+
+            // Glossy dark visor facing +Z so teammates see facing direction
+            CreateVisualPrimitive(
+                PrimitiveType.Cube,
+                "HelmetVisor",
+                _bodyVisualRoot,
+                new Vector3(0f, 1.57f, 0.13f),
+                new Vector3(0.24f, 0.10f, 0.12f),
+                visorMat);
+        }
+
+        private void BuildFirstPersonRig()
+        {
+            Transform existingPivot = transform.Find("CameraPivot");
+            if (existingPivot != null)
+            {
+                _cameraPivot = existingPivot;
+                FirstPersonCamera = existingPivot.GetComponentInChildren<Camera>(true);
+                _audioListener = existingPivot.GetComponentInChildren<AudioListener>(true);
+                _handsRig = existingPivot.GetComponentInChildren<FirstPersonHandsRig>(true);
+                return;
+            }
+
+            GameObject pivotObj = new GameObject("CameraPivot");
+            pivotObj.transform.SetParent(transform, false);
+            pivotObj.transform.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+            _cameraPivot = pivotObj.transform;
+
+            GameObject camObj = new GameObject("FirstPersonCamera");
+            camObj.transform.SetParent(_cameraPivot, false);
+            camObj.transform.localPosition = Vector3.zero;
+            camObj.transform.localRotation = Quaternion.identity;
+
+            FirstPersonCamera = camObj.AddComponent<Camera>();
+            FirstPersonCamera.fieldOfView = 65f;
+            FirstPersonCamera.nearClipPlane = 0.05f;
+            FirstPersonCamera.farClipPlane = 500f;
+            FirstPersonCamera.enabled = false;
+
+            _audioListener = camObj.AddComponent<AudioListener>();
+            _audioListener.enabled = false;
+
+            GameObject handsObj = new GameObject("FirstPersonHandsRig");
+            handsObj.transform.SetParent(camObj.transform, false);
+            handsObj.transform.localPosition = Vector3.zero;
+            handsObj.transform.localRotation = Quaternion.identity;
+            _handsRig = handsObj.AddComponent<FirstPersonHandsRig>();
+            _handsRig.SetVisible(false);
+        }
+
+        private static GameObject CreateVisualPrimitive(
+            PrimitiveType type,
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            Vector3 localScale,
+            Material mat,
+            Quaternion? localRot = null)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot ?? Quaternion.identity;
+            go.transform.localScale = localScale;
+
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                Destroy(col);
+            }
+
+            Renderer renderer = go.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                renderer.sharedMaterial = mat;
+            }
+
+            return go;
+        }
+
+        private static Material CreateLitMaterial(Color color, float smoothness = 0.25f, float metallic = 0f)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Standard");
+            }
+
+            Material mat = new Material(shader);
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", color);
+            }
+
+            if (mat.HasProperty("_Smoothness"))
+            {
+                mat.SetFloat("_Smoothness", smoothness);
+            }
+
+            if (mat.HasProperty("_Metallic"))
+            {
+                mat.SetFloat("_Metallic", metallic);
+            }
+
+            return mat;
+        }
+    }
+}
