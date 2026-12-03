@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using PRJ3.Input;
 using PRJ3.Networking;
 using PRJ3.Scooter;
+using PRJ3.Simulator;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -29,6 +30,8 @@ namespace PRJ3.Player
         public bool CanMountNearbyScooter { get; private set; }
         public float CurrentScooterSpeedKmh { get; private set; }
         public string InteractPromptText { get; private set; } = string.Empty;
+        public InteractableStation NearestStation { get; private set; }
+        public string StationPromptText { get; private set; } = string.Empty;
         public NetworkScooter ActiveScooter { get; private set; }
         public Camera FirstPersonCamera { get; private set; }
 
@@ -116,6 +119,8 @@ namespace PRJ3.Player
             if (IsOwner)
             {
                 LocalInstance = this;
+                _ = GoldmoonGameState.Instance;
+                Floor18TeleportRegistry.EnsureSubscribed();
                 _yaw = transform.eulerAngles.y;
                 _pitch = 0f;
 
@@ -252,9 +257,31 @@ namespace PRJ3.Player
                 return;
             }
 
+            RefreshNearestStation();
+
             if (input.ConsumeInteractPressed())
             {
-                TryToggleMount();
+                bool handledByStation = false;
+                if (NearestStation != null)
+                {
+                    if (!IsRiding)
+                    {
+                        float stationDist = Vector3.Distance(transform.position, NearestStation.transform.position);
+                        if (!CanMountNearbyScooter || stationDist <= 2.6f)
+                        {
+                            handledByStation = TryInteractStation();
+                        }
+                    }
+                    else
+                    {
+                        handledByStation = TryInteractStation();
+                    }
+                }
+
+                if (!handledByStation)
+                {
+                    TryToggleMount();
+                }
             }
 
             if (IsRiding && ActiveScooter != null)
@@ -333,6 +360,92 @@ namespace PRJ3.Player
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Triggers the nearest actionable InteractableStation, if any.
+        /// Callable from the dedicated Station Interact HUD button so station actions
+        /// never conflict with scooter mount/dismount buttons.
+        /// </summary>
+        public bool TryInteractStation()
+        {
+            if (IsSpawned && !IsOwner)
+            {
+                return false;
+            }
+
+            RefreshNearestStation();
+            if (NearestStation == null)
+            {
+                return false;
+            }
+
+            NearestStation.TriggerInteract();
+            RefreshNearestStation();
+            return true;
+        }
+
+        /// <summary>
+        /// Safely teleports the local player (disabling/re-enabling CharacterController and syncing NetworkTransform),
+        /// e.g. for Tower 789 Floor 1 <-> Floor 18 elevator transitions.
+        /// </summary>
+        public void TeleportPlayer(Vector3 worldPos, Quaternion worldRot)
+        {
+            if (IsSpawned && !IsOwner)
+            {
+                return;
+            }
+
+            if (IsRiding)
+            {
+                DismountCurrentScooter();
+            }
+
+            _verticalVelocity = 0f;
+            _yaw = worldRot.eulerAngles.y;
+            _pitch = 0f;
+            _riderLookYaw = 0f;
+            _riderLookPitch = 0f;
+
+            if (_characterController != null)
+            {
+                _characterController.enabled = false;
+            }
+
+            Quaternion uprightRot = Quaternion.Euler(0f, _yaw, 0f);
+            if (_networkTransform != null && _networkTransform.CanCommitToTransform)
+            {
+                _networkTransform.Teleport(worldPos, uprightRot, transform.localScale);
+            }
+            else
+            {
+                transform.SetPositionAndRotation(worldPos, uprightRot);
+            }
+
+            if (_cameraPivot != null)
+            {
+                _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                _cameraPivot.localRotation = Quaternion.identity;
+            }
+
+            if (FirstPersonCamera != null)
+            {
+                FirstPersonCamera.transform.localPosition = Vector3.zero;
+                FirstPersonCamera.transform.localRotation = Quaternion.identity;
+            }
+
+            if (_characterController != null)
+            {
+                _characterController.enabled = true;
+            }
+
+            RefreshNearestStation();
+        }
+
+        private void RefreshNearestStation()
+        {
+            NearestStation = InteractableStation.FindNearest(transform.position, IsRiding, out string prompt);
+            StationPromptText = NearestStation != null ? (prompt ?? string.Empty) : string.Empty;
         }
 
         /// <summary>

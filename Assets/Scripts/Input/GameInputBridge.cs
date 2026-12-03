@@ -51,6 +51,27 @@ namespace PRJ3.Input
         public float BrakeInput { get; private set; }
         public float SteerInput { get; private set; }
 
+        private bool _isUiOverlayBlockingGameplay;
+
+        /// <summary>
+        /// When true (Laptop OS, Client Meeting modal, or Month-End screen open),
+        /// all player locomotion, camera look, scooter controls, and world interact inputs zero out
+        /// and the PC cursor unlocks cleanly.
+        /// </summary>
+        public bool IsUiOverlayBlockingGameplay
+        {
+            get => _isUiOverlayBlockingGameplay;
+            set
+            {
+                _isUiOverlayBlockingGameplay = value;
+                if (value)
+                {
+                    UnlockCursorForUi();
+                    ClearAllGameplayInputs();
+                }
+            }
+        }
+
         // Virtual mobile HUD state
         private Vector2 _virtualMove;
         private Vector2 _touchLookAccumulator;
@@ -102,6 +123,13 @@ namespace PRJ3.Input
 
         private void Update()
         {
+            if (_isUiOverlayBlockingGameplay)
+            {
+                UnlockCursorForUi();
+                ClearAllGameplayInputs();
+                return;
+            }
+
             bool typingInUi = IsTypingInInputField();
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
@@ -206,6 +234,13 @@ namespace PRJ3.Input
 
         public bool ConsumeInteractPressed()
         {
+            if (_isUiOverlayBlockingGameplay)
+            {
+                _virtualInteractQueued = false;
+                _keyboardInteractQueued = false;
+                return false;
+            }
+
             if (_virtualInteractQueued || _keyboardInteractQueued)
             {
                 _virtualInteractQueued = false;
@@ -214,6 +249,28 @@ namespace PRJ3.Input
             }
 
             return false;
+        }
+
+        private static void UnlockCursorForUi()
+        {
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+        }
+
+        private void ClearAllGameplayInputs()
+        {
+            MoveInput = Vector2.zero;
+            LookDelta = Vector2.zero;
+            SprintHeld = false;
+            ThrottleInput = 0f;
+            BrakeInput = 0f;
+            SteerInput = 0f;
+            _touchLookAccumulator = Vector2.zero;
+            _keyboardInteractQueued = false;
+            _virtualInteractQueued = false;
         }
 
         public void SetVirtualMove(Vector2 value)
