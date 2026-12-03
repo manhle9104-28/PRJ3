@@ -62,9 +62,12 @@ namespace PRJ3.UI
         private Image _statusBadgeImg;
         private Text _statusBadgeText;
 
-        // Top-Right Objective & Collapsible Daily Checklist
+        // Top-Right Objective, Hanoi Navigation Strip & Collapsible Daily Checklist
         private Text _objectiveDistanceText;
         private Text _objectiveBodyText;
+        private Text _hanoiZoneText;
+        private Text _hanoiCompassText;
+        private Text _hanoiRouteHintText;
         private Button _checklistToggleBtn;
         private Text _checklistToggleLabel;
         private GameObject _checklistBody;
@@ -423,16 +426,16 @@ namespace PRJ3.UI
             cardRt.anchorMax = new Vector2(1f, 1f);
             cardRt.pivot = new Vector2(1f, 1f);
             cardRt.anchoredPosition = new Vector2(-20f, -18f);
-            cardRt.sizeDelta = new Vector2(372f, 440f);
+            cardRt.sizeDelta = new Vector2(372f, 500f);
 
-            // Top objective header + body card
+            // Top objective header + body + Hanoi street/route guidance card
             GameObject mainBox = CreateRoundedPanel("ObjectiveMainBox", card.transform, CardBg);
             RectTransform mainRt = mainBox.GetComponent<RectTransform>();
             mainRt.anchorMin = new Vector2(0f, 1f);
             mainRt.anchorMax = new Vector2(1f, 1f);
             mainRt.pivot = new Vector2(0.5f, 1f);
             mainRt.anchoredPosition = Vector2.zero;
-            mainRt.sizeDelta = new Vector2(0f, 146f);
+            mainRt.sizeDelta = new Vector2(0f, 224f);
 
             GameObject headerBar = CreateRoundedPanel("HeaderBar", mainBox.transform, CardHeaderBg);
             SetTopStretch(headerBar.GetComponent<RectTransform>(), 0f, 0f, 36f);
@@ -463,15 +466,73 @@ namespace PRJ3.UI
                 "ObjectiveText",
                 mainBox.transform,
                 "Đang tải nhiệm vụ trong ngày...",
-                17,
+                16,
                 TextAnchor.UpperLeft,
                 TextPrimary);
-            RectTransform obRt = _objectiveBodyText.rectTransform;
-            obRt.anchorMin = new Vector2(0f, 0f);
-            obRt.anchorMax = new Vector2(1f, 1f);
-            obRt.offsetMin = new Vector2(12f, 44f);
-            obRt.offsetMax = new Vector2(-12f, -42f);
+            _objectiveBodyText.resizeTextForBestFit = true;
+            _objectiveBodyText.resizeTextMinSize = 13;
+            _objectiveBodyText.resizeTextMaxSize = 16;
+            SetTopStretch(_objectiveBodyText.rectTransform, 12f, -40f, 46f);
             _objectiveBodyText.raycastTarget = false;
+
+            // Integrated West Hanoi Street/Zone + Compass + Route Turn Guidance strip
+            // Placed cleanly inside the top-right card so the center screen stays 100% unobstructed.
+            GameObject navBox = CreateRoundedPanel("HanoiNavBox", mainBox.transform, ModalInnerBg);
+            SetTopStretch(navBox.GetComponent<RectTransform>(), 10f, -90f, 82f);
+            navBox.GetComponent<Image>().raycastTarget = false;
+
+            GameObject navAccent = CreateRoundedPanel("NavAccentBar", navBox.transform, CyanAccent);
+            RectTransform naRt = navAccent.GetComponent<RectTransform>();
+            naRt.anchorMin = new Vector2(0f, 0f);
+            naRt.anchorMax = new Vector2(0f, 1f);
+            naRt.pivot = new Vector2(0f, 0.5f);
+            naRt.anchoredPosition = Vector2.zero;
+            naRt.sizeDelta = new Vector2(4f, 0f);
+            navAccent.GetComponent<Image>().raycastTarget = false;
+
+            GameObject navTopRow = CreateUiObject("NavTopRow", navBox.transform);
+            SetTopStretch(navTopRow.GetComponent<RectTransform>(), 0f, -3f, 24f);
+
+            _hanoiZoneText = CreateLabel("HanoiZoneText", navTopRow.transform, "Làng Phú Đô (Nhà của bạn & Linh)", 13, TextAnchor.MiddleLeft, GoldAccent);
+            _hanoiZoneText.fontStyle = FontStyle.Bold;
+            _hanoiZoneText.resizeTextForBestFit = true;
+            _hanoiZoneText.resizeTextMinSize = 10;
+            _hanoiZoneText.resizeTextMaxSize = 13;
+            RectTransform hzRt = _hanoiZoneText.rectTransform;
+            hzRt.anchorMin = new Vector2(0f, 0f);
+            hzRt.anchorMax = new Vector2(0.66f, 1f);
+            hzRt.offsetMin = new Vector2(12f, 0f);
+            hzRt.offsetMax = new Vector2(-4f, 0f);
+            _hanoiZoneText.raycastTarget = false;
+
+            _hanoiCompassText = CreateLabel("HanoiCompassText", navTopRow.transform, "THẲNG [^]", 13, TextAnchor.MiddleRight, CyanAccent);
+            _hanoiCompassText.fontStyle = FontStyle.Bold;
+            _hanoiCompassText.resizeTextForBestFit = true;
+            _hanoiCompassText.resizeTextMinSize = 10;
+            _hanoiCompassText.resizeTextMaxSize = 13;
+            RectTransform hcRt = _hanoiCompassText.rectTransform;
+            hcRt.anchorMin = new Vector2(0.66f, 0f);
+            hcRt.anchorMax = new Vector2(1f, 1f);
+            hcRt.offsetMin = new Vector2(2f, 0f);
+            hcRt.offsetMax = new Vector2(-8f, 0f);
+            _hanoiCompassText.raycastTarget = false;
+
+            _hanoiRouteHintText = CreateLabel(
+                "HanoiRouteHintText",
+                navBox.transform,
+                "Đi Bắc qua Lê Quang Đạo (ngang Sân Mỹ Đình) rồi rẽ phải vào Đình Thôn",
+                13,
+                TextAnchor.UpperLeft,
+                new Color(0.80f, 0.88f, 0.96f, 1f));
+            _hanoiRouteHintText.resizeTextForBestFit = true;
+            _hanoiRouteHintText.resizeTextMinSize = 10;
+            _hanoiRouteHintText.resizeTextMaxSize = 13;
+            RectTransform hrRt = _hanoiRouteHintText.rectTransform;
+            hrRt.anchorMin = Vector2.zero;
+            hrRt.anchorMax = Vector2.one;
+            hrRt.offsetMin = new Vector2(12f, 4f);
+            hrRt.offsetMax = new Vector2(-8f, -29f);
+            _hanoiRouteHintText.raycastTarget = false;
 
             // Bottom buttons row inside mainBox: Checklist toggle + Tua nhanh giờ
             _checklistToggleBtn = CreateButton("ChecklistToggleBtn", mainBox.transform, "Việc ngày (0/10) ▸", 15, NeutralBtn, out _checklistToggleLabel);
@@ -498,7 +559,7 @@ namespace PRJ3.UI
             cbRt.anchorMin = new Vector2(0f, 1f);
             cbRt.anchorMax = new Vector2(1f, 1f);
             cbRt.pivot = new Vector2(0.5f, 1f);
-            cbRt.anchoredPosition = new Vector2(0f, -152f);
+            cbRt.anchoredPosition = new Vector2(0f, -230f);
             cbRt.sizeDelta = new Vector2(0f, 266f);
 
             GridLayoutGroup grid = _checklistBody.AddComponent<GridLayoutGroup>();
@@ -990,7 +1051,59 @@ namespace PRJ3.UI
                 }
             }
 
+            UpdateHanoiNavigationStrip();
             UpdateStationInteractButton();
+        }
+
+        private void UpdateHanoiNavigationStrip()
+        {
+            HanoiZoneTracker tracker = HanoiZoneTracker.Instance;
+            if (tracker == null)
+            {
+                return;
+            }
+
+            if (_hanoiZoneText != null)
+            {
+                string zone = string.IsNullOrEmpty(tracker.CurrentZoneName) ? "Tây Hà Nội" : tracker.CurrentZoneName;
+                if (_hanoiZoneText.text != zone)
+                {
+                    _hanoiZoneText.text = zone;
+                }
+            }
+
+            if (_hanoiCompassText != null)
+            {
+                string compass = tracker.CurrentCompassText ?? string.Empty;
+                if (_hanoiCompassText.text != compass)
+                {
+                    _hanoiCompassText.text = compass;
+                }
+
+                if (compass.StartsWith("QUAY", StringComparison.Ordinal))
+                {
+                    _hanoiCompassText.color = WarningAmber;
+                }
+                else if (compass.StartsWith("TẠI ĐÂY", StringComparison.Ordinal))
+                {
+                    _hanoiCompassText.color = SuccessGreen;
+                }
+                else
+                {
+                    _hanoiCompassText.color = CyanAccent;
+                }
+            }
+
+            if (_hanoiRouteHintText != null)
+            {
+                string hint = string.IsNullOrEmpty(tracker.NextTurnHint)
+                    ? "Theo cột sáng dẫn đường tới mục tiêu"
+                    : tracker.NextTurnHint;
+                if (_hanoiRouteHintText.text != hint)
+                {
+                    _hanoiRouteHintText.text = hint;
+                }
+            }
         }
 
         private void UpdateStatusBarText(GoldmoonGameState state)
@@ -1019,7 +1132,7 @@ namespace PRJ3.UI
                     _statusBadgeImg.color = WarningAmber;
                     _statusBadgeImg.raycastTarget = canQuickLunch;
                     if (_statusBadgeBtn != null) _statusBadgeBtn.interactable = canQuickLunch;
-                    _statusBadgeText.text = canQuickLunch ? "NGHỈ TRƯA • Bấm để nghỉ (+30⚡)" : "NGHỈ TRƯA (12:00–13:30)";
+                    _statusBadgeText.text = canQuickLunch ? "NGHỈ TRƯA • Bấm để nghỉ (+30 NL)" : "NGHỈ TRƯA (12:00–13:30)";
                 }
                 else if (state.IsOnFloor18)
                 {

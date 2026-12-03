@@ -16,14 +16,14 @@ namespace PRJ3.Scooter
         [SerializeField] private Color bodyColor = new Color(0.94f, 0.94f, 0.92f, 1f);
 
         [Header("Scooter Handling")]
-        [SerializeField] private float maxForwardSpeedMs = 15f; // 54 km/h
+        [SerializeField] private float maxForwardSpeedMs = 18.5f; // ~66.6 km/h for West Hanoi commute
         [SerializeField] private float maxReverseSpeedMs = 3.33f; // ~12 km/h
-        [SerializeField] private float acceleration = 8.6f;
-        [SerializeField] private float brakeDeceleration = 16.5f;
-        [SerializeField] private float coastDrag = 3.1f;
+        [SerializeField] private float acceleration = 10.4f;
+        [SerializeField] private float brakeDeceleration = 19.0f;
+        [SerializeField] private float coastDrag = 2.9f;
         [SerializeField] private float lowSpeedYawRate = 108f;
-        [SerializeField] private float highSpeedYawRate = 52f;
-        [SerializeField] private float steerResponseSpeed = 9f;
+        [SerializeField] private float highSpeedYawRate = 48f;
+        [SerializeField] private float steerResponseSpeed = 9.6f;
         [SerializeField] private float wheelRadius = 0.28f;
 
         [Header("Collision & Grounding")]

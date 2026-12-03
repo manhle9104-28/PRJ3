@@ -6,36 +6,72 @@ namespace PRJ3.Simulator
 {
     /// <summary>
     /// Spawns and simulates a lightweight pooled stream of minimalist 3D Hanoi NPC vehicles
-    /// (compact sedans & motorbikes with URP Lit materials and physical BoxColliders) driving
-    /// along the corridor between Tower 789 (147 Hoàng Quốc Việt) and Đình Thôn.
-    /// Daytime: sparse smooth flow (~4 vehicles at ~8 m/s).
-    /// Rush hour (17:30–19:00): dense congested Hanoi traffic jam (~14 vehicles crawling at ~1.8–2.5 m/s
-    /// with glowing brake lights and rhythmic junction honk flashes) that physically slows players
-    /// unless they weave skillfully through gaps!
+    /// (compact sedans & motorbikes with URP Lit materials and physical BoxColliders).
+    /// Supports both legacy single-corridor waypoints (<see cref="SetWaypoints"/> / <see cref="SetRouteEndpoints"/>)
+    /// and the upgraded West Hanoi multi-lane corridor (<see cref="ConfigureHanoiCorridor"/>):
+    /// - Northbound ground lane (Phạm Hùng East X=+10 -> Phạm Văn Đồng -> Hoàng Quốc Việt Z=+360)
+    /// - Southbound ground lane (Hoàng Quốc Việt Z=+370 -> Phạm Văn Đồng X=-10 -> Cầu vượt Mai Dịch -> Phạm Hùng / Landmark 72)
+    /// - Overhead Vành Đai 3 elevated viaduct express lane (Y=9.5m)
+    /// Daytime: ~6–8 light vehicles moving briskly (~9 m/s).
+    /// Rush hour (17:30–19:00): up to ~22 vehicles densely packed along Phạm Hùng, Cầu vượt Mai Dịch,
+    /// and Ngã tư Landmark 72 crawling at 1.6–2.4 m/s with stop-and-go waves and glowing brake lights.
     /// </summary>
     public class RushHourTrafficController : MonoBehaviour
     {
         public static RushHourTrafficController Instance { get; private set; }
 
-        [Header("Corridor Waypoints (Tower 789 <-> Dinh Thon)")]
+        [Header("Legacy Single-Corridor Waypoints")]
         public Transform[] Waypoints;
 
+        [Header("West Hanoi Multi-Lane Corridor (Serialized)")]
+        [SerializeField] private bool useMultiLaneHanoiCorridor;
+        [SerializeField] private Vector3[] northboundLanePoints;
+        [SerializeField] private Vector3[] southboundLanePoints;
+        [SerializeField] private Vector3[] overheadViaductLanePoints;
+
         [Header("Traffic Density & Speed")]
-        [SerializeField] private int daytimeVehicleCount = 4;
-        [SerializeField] private int rushHourVehicleCount = 14;
-        [SerializeField] private float daytimeSpeedMs = 8.2f;
-        [SerializeField] private float rushHourMinSpeedMs = 1.8f;
-        [SerializeField] private float rushHourMaxSpeedMs = 2.5f;
+        [SerializeField] private int daytimeVehicleCount = 8;
+        [SerializeField] private int rushHourVehicleCount = 22;
+        [SerializeField] private float daytimeSpeedMs = 9.0f;
+        [SerializeField] private float rushHourMinSpeedMs = 1.6f;
+        [SerializeField] private float rushHourMaxSpeedMs = 2.4f;
+        [SerializeField] private float overheadDaytimeSpeedMs = 13.5f;
+        [SerializeField] private float overheadRushHourSpeedMs = 6.5f;
 
         [Header("Lane Layout")]
         [SerializeField] private float innerLaneOffset = 2.15f;
         [SerializeField] private float outerLaneOffset = 4.35f;
+        [SerializeField] private float oneWayInnerOffset = -1.25f;
+        [SerializeField] private float oneWayOuterOffset = 1.35f;
+        [SerializeField] private float overheadBidirectionalOffset = 2.65f;
         [SerializeField] private float vehicleLengthHeadwaySedan = 6.2f;
         [SerializeField] private float vehicleLengthHeadwayBike = 3.9f;
 
         public int ActiveVehicleCount { get; private set; }
         public bool IsRushHourActive { get; private set; }
         public float AverageTrafficSpeedKmh { get; private set; }
+        public bool IsMultiLaneCorridorActive => useMultiLaneHanoiCorridor && _lanes.Count > 0;
+
+        private enum LaneKind
+        {
+            LegacyBidirectional = 0,
+            NorthboundGround = 1,
+            SouthboundGround = 2,
+            OverheadViaduct = 3
+        }
+
+        private class TrafficLane
+        {
+            public LaneKind Kind;
+            public readonly List<Vector3> Points = new List<Vector3>();
+            public readonly List<float> CumulativeLengths = new List<float>();
+            public float TotalLength;
+            public bool IsElevated;
+            public bool IsBidirectional;
+            public bool HasCongestionWindow;
+            public float CongestionStartDist;
+            public float CongestionEndDist;
+        }
 
         private class TrafficVehicle
         {
@@ -43,8 +79,10 @@ namespace PRJ3.Simulator
             public Transform VisualRoot;
             public bool IsSedan;
             public bool IsActive;
-            public int Direction; // +1 forward along route, -1 reverse
+            public int LaneIndex;
+            public int Direction; // +1 forward along lane, -1 reverse (bidirectional lanes only)
             public int SubLane;   // 0 = inner lane (sedans), 1 = outer lane (bikes/mix)
+            public bool IsRushHourSurge;
             public float DistanceAlongRoute;
             public float CurrentSpeedMs;
             public float SpeedVariance;
@@ -56,12 +94,10 @@ namespace PRJ3.Simulator
             public bool IsHonkingVisual;
         }
 
-        private readonly List<Vector3> _routePoints = new List<Vector3>();
-        private readonly List<float> _cumulativeLengths = new List<float>();
+        private readonly List<TrafficLane> _lanes = new List<TrafficLane>();
         private readonly List<TrafficVehicle> _pool = new List<TrafficVehicle>();
         private readonly List<Material> _createdMaterials = new List<Material>();
 
-        private float _totalRouteLength;
         private bool _initialized;
 
         // Shared URP Lit materials for low mobile draw calls
@@ -123,33 +159,74 @@ namespace PRJ3.Simulator
         }
 
         /// <summary>
-        /// Assigns ordered road waypoints between Tower 789 and Đình Thôn and rebuilds the corridor.
+        /// Configures the upgraded West Hanoi 3-lane corridor:
+        /// northbound ground lane (Phạm Hùng -> Phạm Văn Đồng -> Hoàng Quốc Việt),
+        /// southbound ground lane (Hoàng Quốc Việt -> Phạm Văn Đồng -> Cầu vượt Mai Dịch -> Phạm Hùng / Landmark 72),
+        /// and the elevated Vành Đai 3 overhead viaduct lane.
+        /// Safe to call both in Edit Mode (serialized into scene) and at Runtime.
         /// </summary>
-        public void SetWaypoints(Transform[] waypoints)
+        public void ConfigureHanoiCorridor(Vector3[] northboundLane, Vector3[] southboundLane, Vector3[] overheadViaductLane)
         {
-            Waypoints = waypoints;
-            RebuildRoutePoints();
-            if (_initialized)
+            Waypoints = null;
+            northboundLanePoints = ClonePoints(northboundLane);
+            southboundLanePoints = ClonePoints(southboundLane);
+            overheadViaductLanePoints = ClonePoints(overheadViaductLane);
+            useMultiLaneHanoiCorridor =
+                (northboundLanePoints != null && northboundLanePoints.Length >= 2) ||
+                (southboundLanePoints != null && southboundLanePoints.Length >= 2) ||
+                (overheadViaductLanePoints != null && overheadViaductLanePoints.Length >= 2);
+
+            if (Application.isPlaying && _initialized)
             {
+                RebuildLanes();
+                EnsurePoolBuilt();
+                AssignVehiclesToLanes();
                 RedistributePoolSpacing();
             }
         }
 
         /// <summary>
-        /// Convenience helper to configure a straight or gentle boulevard corridor between two world endpoints.
+        /// Assigns ordered road waypoints for a single bidirectional corridor (backward-compatible).
+        /// </summary>
+        public void SetWaypoints(Transform[] waypoints)
+        {
+            useMultiLaneHanoiCorridor = false;
+            Waypoints = waypoints;
+
+            if (Application.isPlaying && _initialized)
+            {
+                RebuildLanes();
+                EnsurePoolBuilt();
+                AssignVehiclesToLanes();
+                RedistributePoolSpacing();
+            }
+        }
+
+        /// <summary>
+        /// Convenience helper to configure a straight or gentle boulevard corridor between two world endpoints
+        /// (backward-compatible).
         /// </summary>
         public void SetRouteEndpoints(Vector3 tower789Pos, Vector3 dinhThonPos)
         {
+            useMultiLaneHanoiCorridor = false;
             Waypoints = null;
-            _routePoints.Clear();
-            Vector3 mid = Vector3.Lerp(tower789Pos, dinhThonPos, 0.5f);
-            _routePoints.Add(tower789Pos);
-            _routePoints.Add(mid);
-            _routePoints.Add(dinhThonPos);
-            ComputeRouteLengths();
 
-            if (_initialized)
+            _lanes.Clear();
+            Vector3 mid = Vector3.Lerp(tower789Pos, dinhThonPos, 0.5f);
+            TrafficLane lane = CreateLane(
+                LaneKind.LegacyBidirectional,
+                new[] { tower789Pos, mid, dinhThonPos },
+                isElevated: false,
+                isBidirectional: true);
+            if (lane != null)
             {
+                _lanes.Add(lane);
+            }
+
+            if (Application.isPlaying && _initialized)
+            {
+                EnsurePoolBuilt();
+                AssignVehiclesToLanes();
                 RedistributePoolSpacing();
             }
         }
@@ -162,8 +239,12 @@ namespace PRJ3.Simulator
             }
 
             CreateSharedMaterials();
-            RebuildRoutePoints();
-            BuildVehiclePool();
+            if (_lanes.Count == 0)
+            {
+                RebuildLanes();
+            }
+            EnsurePoolBuilt();
+            AssignVehiclesToLanes();
             RedistributePoolSpacing();
             _initialized = true;
         }
@@ -175,7 +256,7 @@ namespace PRJ3.Simulator
                 InitializeIfNeeded();
             }
 
-            if (_totalRouteLength < 5f || _pool.Count == 0)
+            if (_lanes.Count == 0 || _pool.Count == 0)
             {
                 return;
             }
@@ -190,7 +271,7 @@ namespace PRJ3.Simulator
                 0,
                 _pool.Count);
 
-            SyncActivePoolCount(desiredActiveCount);
+            SyncActivePoolCount(desiredActiveCount, rushHour);
 
             Transform playerTransform = GetPlayerTransform();
             Vector3 playerPos = playerTransform != null ? playerTransform.position : new Vector3(99999f, 0f, 99999f);
@@ -201,27 +282,57 @@ namespace PRJ3.Simulator
             for (int i = 0; i < _pool.Count; i++)
             {
                 TrafficVehicle v = _pool[i];
-                if (!v.IsActive)
+                if (!v.IsActive || v.LaneIndex < 0 || v.LaneIndex >= _lanes.Count)
+                {
+                    continue;
+                }
+
+                TrafficLane lane = _lanes[v.LaneIndex];
+                if (lane == null || lane.TotalLength < 5f)
                 {
                     continue;
                 }
 
                 activeCount++;
 
-                // Determine base target speed (daytime ~8 m/s vs rush hour crawl ~1.8-2.5 m/s)
-                float normalizedT = Mathf.Clamp01(v.DistanceAlongRoute / _totalRouteLength);
-                bool inJunctionJamZone = rushHour && normalizedT >= 0.28f && normalizedT <= 0.72f;
+                SampleLanePose(lane, v.DistanceAlongRoute, v.Direction, v.SubLane, out Vector3 currentPos, out Vector3 forwardDir);
+
+                // Determine whether this vehicle is inside the congested Hanoi rush-hour zone
+                bool inCongestionHotspot;
+                if (lane.IsElevated)
+                {
+                    inCongestionHotspot = false;
+                }
+                else if (lane.Kind == LaneKind.LegacyBidirectional)
+                {
+                    float normalizedT = Mathf.Clamp01(v.DistanceAlongRoute / lane.TotalLength);
+                    inCongestionHotspot = rushHour && normalizedT >= 0.28f && normalizedT <= 0.72f;
+                }
+                else
+                {
+                    inCongestionHotspot = rushHour && IsInHanoiCongestionHotspot(currentPos);
+                }
 
                 float baseSpeed;
-                if (rushHour)
+                if (lane.IsElevated)
+                {
+                    float viaductBase = rushHour ? overheadRushHourSpeedMs : overheadDaytimeSpeedMs;
+                    baseSpeed = viaductBase * Mathf.Lerp(0.88f, 1.12f, v.SpeedVariance);
+                }
+                else if (rushHour)
                 {
                     baseSpeed = Mathf.Lerp(rushHourMinSpeedMs, rushHourMaxSpeedMs, v.SpeedVariance);
-                    if (inJunctionJamZone)
+                    if (inCongestionHotspot)
                     {
-                        // Authentic stop-and-go Hanoi junction crawl rhythm
-                        float stopGoWave = Mathf.Sin(Time.time * 1.15f + v.HonkPhase * 1.7f);
-                        float jamFactor = stopGoWave < -0.25f ? 0.35f : 0.78f;
+                        // Authentic Hanoi 17:30 Phạm Hùng / Cầu vượt Mai Dịch / Landmark 72 stop-and-go wave
+                        float stopGoWave = Mathf.Sin(Time.time * 1.18f + v.HonkPhase * 1.65f);
+                        float jamFactor = stopGoWave < -0.22f ? 0.28f : (stopGoWave < 0.35f ? 0.68f : 0.96f);
                         baseSpeed *= jamFactor;
+                    }
+                    else
+                    {
+                        // Still busy evening traffic on connecting Hoàng Quốc Việt / outer segments
+                        baseSpeed *= 1.25f;
                     }
                 }
                 else
@@ -229,66 +340,66 @@ namespace PRJ3.Simulator
                     baseSpeed = daytimeSpeedMs * Mathf.Lerp(0.88f, 1.12f, v.SpeedVariance);
                 }
 
-                // Check headway to vehicles ahead in the same direction & sub-lane
+                // Check headway to vehicles ahead in the same lane, direction & sub-lane
                 float desiredHeadway = v.IsSedan ? vehicleLengthHeadwaySedan : vehicleLengthHeadwayBike;
-                if (rushHour)
+                if (rushHour && !lane.IsElevated)
                 {
-                    desiredHeadway *= 0.76f; // Bumper-to-bumper Hanoi rush hour packing
+                    desiredHeadway *= inCongestionHotspot ? 0.72f : 0.80f;
                 }
 
-                float nearestAheadGap = FindNearestSameLaneGap(i);
-                bool blockedByTraffic = nearestAheadGap < desiredHeadway * 1.45f;
+                float nearestAheadGap = FindNearestSameLaneGap(i, lane.TotalLength);
+                bool blockedByTraffic = nearestAheadGap < desiredHeadway * 1.50f;
                 if (nearestAheadGap < desiredHeadway)
                 {
                     baseSpeed = 0f;
                 }
                 else if (blockedByTraffic)
                 {
-                    float slowT = Mathf.InverseLerp(desiredHeadway, desiredHeadway * 1.45f, nearestAheadGap);
+                    float slowT = Mathf.InverseLerp(desiredHeadway, desiredHeadway * 1.50f, nearestAheadGap);
                     baseSpeed *= slowT;
                 }
 
-                // Politely yield if local player or player's scooter is right in front of this NPC vehicle
-                SampleRoutePose(v.DistanceAlongRoute, v.Direction, v.SubLane, out Vector3 currentPos, out Vector3 forwardDir);
-                bool blockedByPlayer = IsPlayerDirectlyAhead(currentPos, forwardDir, playerPos, v.IsSedan ? 4.8f : 3.6f);
+                // Yield politely if local player / scooter is directly in front on the same vertical level
+                bool blockedByPlayer = !lane.IsElevated &&
+                                       IsPlayerDirectlyAhead(currentPos, forwardDir, playerPos, v.IsSedan ? 4.8f : 3.6f);
                 if (blockedByPlayer)
                 {
                     baseSpeed = 0f;
                 }
 
-                float accelRate = baseSpeed < v.CurrentSpeedMs ? 9.5f : 3.8f;
+                float accelRate = baseSpeed < v.CurrentSpeedMs ? 9.8f : 3.8f;
                 v.CurrentSpeedMs = Mathf.MoveTowards(v.CurrentSpeedMs, baseSpeed, accelRate * dt);
                 speedSum += v.CurrentSpeedMs;
 
-                // Advance along bidirectional route, looping seamlessly around ends
+                // Advance along lane, looping smoothly at ends
                 v.DistanceAlongRoute += v.CurrentSpeedMs * dt * v.Direction;
-                if (v.DistanceAlongRoute > _totalRouteLength)
+                if (v.DistanceAlongRoute > lane.TotalLength)
                 {
-                    v.DistanceAlongRoute -= _totalRouteLength;
+                    v.DistanceAlongRoute -= lane.TotalLength;
                 }
                 else if (v.DistanceAlongRoute < 0f)
                 {
-                    v.DistanceAlongRoute += _totalRouteLength;
+                    v.DistanceAlongRoute += lane.TotalLength;
                 }
 
-                SampleRoutePose(v.DistanceAlongRoute, v.Direction, v.SubLane, out Vector3 nextPos, out Vector3 nextForward);
+                SampleLanePose(lane, v.DistanceAlongRoute, v.Direction, v.SubLane, out Vector3 nextPos, out Vector3 nextForward);
                 Quaternion nextRot = nextForward.sqrMagnitude > 0.0001f
                     ? Quaternion.LookRotation(nextForward, Vector3.up)
                     : Quaternion.identity;
 
                 v.Root.transform.SetPositionAndRotation(nextPos, nextRot);
 
-                // Brake light state
-                bool braking = blockedByPlayer || blockedByTraffic || (rushHour && v.CurrentSpeedMs < 2.2f);
+                // Brake light visual state
+                bool braking = blockedByPlayer || blockedByTraffic || (!lane.IsElevated && rushHour && v.CurrentSpeedMs < 2.25f);
                 if (braking != v.IsBrakingVisual && v.TaillightRenderer != null)
                 {
                     v.TaillightRenderer.sharedMaterial = braking ? _taillightBrakeMat : _taillightIdleMat;
                     v.IsBrakingVisual = braking;
                 }
 
-                // Rush-hour junction "honk" rhythm: brief headlight double-flash + subtle engine/horn jitter
+                // Rush-hour junction "honk" rhythm: brief headlight double-flash + subtle vibration
                 bool honking = false;
-                if (inJunctionJamZone && v.CurrentSpeedMs < 2.1f)
+                if (inCongestionHotspot && v.CurrentSpeedMs < 2.1f)
                 {
                     float rhythm = Mathf.Repeat(Time.time * 0.65f + v.HonkPhase, 4.2f);
                     honking = (rhythm > 0.0f && rhythm < 0.14f) || (rhythm > 0.24f && rhythm < 0.38f);
@@ -313,7 +424,7 @@ namespace PRJ3.Simulator
             AverageTrafficSpeedKmh = activeCount > 0 ? (speedSum / activeCount) * 3.6f : 0f;
         }
 
-        private void SyncActivePoolCount(int desiredCount)
+        private void SyncActivePoolCount(int desiredCount, bool rushHour)
         {
             Transform playerTransform = GetPlayerTransform();
             Vector3 playerPos = playerTransform != null ? playerTransform.position : new Vector3(99999f, 0f, 99999f);
@@ -327,19 +438,30 @@ namespace PRJ3.Simulator
                     continue;
                 }
 
-                if (shouldBeActive)
+                if (shouldBeActive && v.LaneIndex >= 0 && v.LaneIndex < _lanes.Count)
                 {
-                    // Avoid spawning a newly activated rush-hour car right on top of the player
-                    SampleRoutePose(v.DistanceAlongRoute, v.Direction, v.SubLane, out Vector3 spawnPos, out Vector3 fwd);
-                    if ((spawnPos - playerPos).sqrMagnitude < 14f * 14f)
+                    TrafficLane lane = _lanes[v.LaneIndex];
+
+                    // Ensure newly activated rush-hour surge vehicles start inside the Phạm Hùng / Mai Dịch / Landmark 72 hotspot
+                    if (rushHour && v.IsRushHourSurge && lane.HasCongestionWindow &&
+                        (v.DistanceAlongRoute < lane.CongestionStartDist || v.DistanceAlongRoute > lane.CongestionEndDist))
                     {
-                        v.DistanceAlongRoute = Mathf.Repeat(v.DistanceAlongRoute + _totalRouteLength * 0.42f, _totalRouteLength);
-                        SampleRoutePose(v.DistanceAlongRoute, v.Direction, v.SubLane, out spawnPos, out fwd);
+                        float frac = ((i * 31) % 100) / 100f;
+                        v.DistanceAlongRoute = Mathf.Lerp(lane.CongestionStartDist, lane.CongestionEndDist, frac);
+                    }
+
+                    SampleLanePose(lane, v.DistanceAlongRoute, v.Direction, v.SubLane, out Vector3 spawnPos, out Vector3 fwd);
+                    if ((spawnPos - playerPos).sqrMagnitude < 16f * 16f)
+                    {
+                        v.DistanceAlongRoute = Mathf.Repeat(v.DistanceAlongRoute + lane.TotalLength * 0.37f, lane.TotalLength);
+                        SampleLanePose(lane, v.DistanceAlongRoute, v.Direction, v.SubLane, out spawnPos, out fwd);
                     }
 
                     Quaternion rot = fwd.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(fwd, Vector3.up) : Quaternion.identity;
                     v.Root.transform.SetPositionAndRotation(spawnPos, rot);
-                    v.CurrentSpeedMs = IsRushHourActive ? rushHourMinSpeedMs : daytimeSpeedMs * 0.7f;
+                    v.CurrentSpeedMs = lane.IsElevated
+                        ? (rushHour ? overheadRushHourSpeedMs : overheadDaytimeSpeedMs)
+                        : (rushHour ? rushHourMinSpeedMs : daytimeSpeedMs * 0.75f);
                 }
 
                 v.IsActive = shouldBeActive;
@@ -347,7 +469,7 @@ namespace PRJ3.Simulator
             }
         }
 
-        private float FindNearestSameLaneGap(int vehicleIndex)
+        private float FindNearestSameLaneGap(int vehicleIndex, float laneLength)
         {
             TrafficVehicle self = _pool[vehicleIndex];
             float minGap = float.MaxValue;
@@ -360,7 +482,10 @@ namespace PRJ3.Simulator
                 }
 
                 TrafficVehicle other = _pool[j];
-                if (!other.IsActive || other.Direction != self.Direction || other.SubLane != self.SubLane)
+                if (!other.IsActive ||
+                    other.LaneIndex != self.LaneIndex ||
+                    other.Direction != self.Direction ||
+                    other.SubLane != self.SubLane)
                 {
                     continue;
                 }
@@ -371,7 +496,7 @@ namespace PRJ3.Simulator
 
                 if (delta < 0f)
                 {
-                    delta += _totalRouteLength;
+                    delta += laneLength;
                 }
 
                 if (delta > 0.01f && delta < minGap)
@@ -385,6 +510,11 @@ namespace PRJ3.Simulator
 
         private static bool IsPlayerDirectlyAhead(Vector3 vehiclePos, Vector3 forwardDir, Vector3 playerPos, float checkDistance)
         {
+            if (Mathf.Abs(playerPos.y - vehiclePos.y) > 3.5f)
+            {
+                return false;
+            }
+
             Vector3 toPlayer = playerPos - vehiclePos;
             toPlayer.y = 0f;
             float sqrDist = toPlayer.sqrMagnitude;
@@ -404,14 +534,24 @@ namespace PRJ3.Simulator
             return lateral <= 1.65f;
         }
 
-        private void SampleRoutePose(float distance, int direction, int subLane, out Vector3 worldPos, out Vector3 forwardDir)
+        private static bool IsInHanoiCongestionHotspot(Vector3 worldPos)
         {
-            float clampedDist = Mathf.Clamp(distance, 0f, _totalRouteLength);
+            // Pham Hung + Cau vuot Mai Dich + Nga tu Landmark 72 ground corridor
+            return worldPos.y < 4.5f &&
+                   worldPos.x >= -35f &&
+                   worldPos.x <= 45f &&
+                   worldPos.z >= -45f &&
+                   worldPos.z <= 275f;
+        }
+
+        private void SampleLanePose(TrafficLane lane, float distance, int direction, int subLane, out Vector3 worldPos, out Vector3 forwardDir)
+        {
+            float clampedDist = Mathf.Clamp(distance, 0f, lane.TotalLength);
             int segIndex = 0;
 
-            for (int i = 0; i < _cumulativeLengths.Count - 1; i++)
+            for (int i = 0; i < lane.CumulativeLengths.Count - 1; i++)
             {
-                if (clampedDist <= _cumulativeLengths[i + 1])
+                if (clampedDist <= lane.CumulativeLengths[i + 1])
                 {
                     segIndex = i;
                     break;
@@ -419,16 +559,16 @@ namespace PRJ3.Simulator
                 segIndex = i;
             }
 
-            float segStart = _cumulativeLengths[segIndex];
-            float segEnd = _cumulativeLengths[segIndex + 1];
+            float segStart = lane.CumulativeLengths[segIndex];
+            float segEnd = lane.CumulativeLengths[segIndex + 1];
             float segLen = Mathf.Max(0.001f, segEnd - segStart);
             float t = Mathf.Clamp01((clampedDist - segStart) / segLen);
 
-            Vector3 a = _routePoints[segIndex];
-            Vector3 b = _routePoints[segIndex + 1];
+            Vector3 a = lane.Points[segIndex];
+            Vector3 b = lane.Points[segIndex + 1];
             Vector3 centerPos = Vector3.Lerp(a, b, t);
 
-            Vector3 tangent = (b - a);
+            Vector3 tangent = b - a;
             tangent.y = 0f;
             if (tangent.sqrMagnitude < 0.0001f)
             {
@@ -437,84 +577,234 @@ namespace PRJ3.Simulator
             tangent.Normalize();
 
             forwardDir = direction >= 0 ? tangent : -tangent;
-            // Right-hand Vietnamese traffic lane shift
             Vector3 rightOfTravel = new Vector3(forwardDir.z, 0f, -forwardDir.x);
-            float lateralOffset = subLane == 0 ? innerLaneOffset : outerLaneOffset;
+
+            float lateralOffset;
+            if (lane.Kind == LaneKind.LegacyBidirectional)
+            {
+                lateralOffset = subLane == 0 ? innerLaneOffset : outerLaneOffset;
+            }
+            else if (lane.Kind == LaneKind.OverheadViaduct)
+            {
+                lateralOffset = lane.IsBidirectional ? overheadBidirectionalOffset : 0f;
+            }
+            else
+            {
+                // One-way carriageway: sedans stay inner-left, motorbikes outer-right
+                lateralOffset = subLane == 0 ? oneWayInnerOffset : oneWayOuterOffset;
+            }
+
             worldPos = centerPos + rightOfTravel * lateralOffset;
         }
 
-        private void RebuildRoutePoints()
+        private void RebuildLanes()
         {
-            _routePoints.Clear();
+            _lanes.Clear();
 
+            if (useMultiLaneHanoiCorridor)
+            {
+                AddMultiLaneIfValid(LaneKind.NorthboundGround, northboundLanePoints, isElevated: false);
+                AddMultiLaneIfValid(LaneKind.SouthboundGround, southboundLanePoints, isElevated: false);
+                AddMultiLaneIfValid(LaneKind.OverheadViaduct, overheadViaductLanePoints, isElevated: true);
+
+                if (_lanes.Count > 0)
+                {
+                    return;
+                }
+            }
+
+            // Legacy waypoints if assigned
             if (Waypoints != null && Waypoints.Length >= 2)
             {
+                List<Vector3> pts = new List<Vector3>(Waypoints.Length);
                 for (int i = 0; i < Waypoints.Length; i++)
                 {
                     if (Waypoints[i] != null)
                     {
-                        _routePoints.Add(Waypoints[i].position);
+                        pts.Add(Waypoints[i].position);
                     }
                 }
-            }
 
-            if (_routePoints.Count < 2)
-            {
-                // Auto-discover Tower 789 <-> Dinh Thon corridor from registered stations
-                InteractableStation tower = InteractableStation.FindByType(StationType.Tower789Reception);
-                InteractableStation dinhThon = InteractableStation.FindByType(StationType.DinhThonStop);
-
-                if (tower != null && dinhThon != null)
+                TrafficLane legacyLane = CreateLane(LaneKind.LegacyBidirectional, pts, isElevated: false, isBidirectional: true);
+                if (legacyLane != null)
                 {
-                    Vector3 p0 = tower.InteractionPosition;
-                    Vector3 p2 = dinhThon.InteractionPosition;
-                    p0.y = 0f;
-                    p2.y = 0f;
-                    _routePoints.Add(p0);
-                    _routePoints.Add(Vector3.Lerp(p0, p2, 0.5f));
-                    _routePoints.Add(p2);
-                }
-                else
-                {
-                    // Clean default Hanoi boulevard fallback if scene waypoints aren't wired yet
-                    _routePoints.Add(new Vector3(0f, 0f, -60f));
-                    _routePoints.Add(new Vector3(0f, 0f, 0f));
-                    _routePoints.Add(new Vector3(0f, 0f, 90f));
+                    _lanes.Add(legacyLane);
+                    return;
                 }
             }
 
-            ComputeRouteLengths();
-        }
+            // Auto-discover corridor from registered stations
+            InteractableStation tower = InteractableStation.FindByType(StationType.Tower789Reception);
+            InteractableStation dinhThon = InteractableStation.FindByType(StationType.DinhThonStop);
 
-        private void ComputeRouteLengths()
-        {
-            _cumulativeLengths.Clear();
-            _cumulativeLengths.Add(0f);
-            float total = 0f;
-
-            for (int i = 1; i < _routePoints.Count; i++)
+            if (tower != null && tower.InteractionPosition.z > 250f)
             {
-                total += Vector3.Distance(_routePoints[i - 1], _routePoints[i]);
-                _cumulativeLengths.Add(total);
+                // Upgraded West Hanoi map detected: build default 3-lane Pham Hung -> PVD -> HQV + Vanh Dai 3 corridor
+                useMultiLaneHanoiCorridor = true;
+                AddMultiLaneIfValid(LaneKind.NorthboundGround, BuildDefaultNorthboundLane(), isElevated: false);
+                AddMultiLaneIfValid(LaneKind.SouthboundGround, BuildDefaultSouthboundLane(), isElevated: false);
+                AddMultiLaneIfValid(LaneKind.OverheadViaduct, BuildDefaultOverheadLane(), isElevated: true);
+                return;
             }
 
-            _totalRouteLength = total;
+            if (tower != null && dinhThon != null)
+            {
+                Vector3 p0 = tower.InteractionPosition;
+                Vector3 p2 = dinhThon.InteractionPosition;
+                p0.y = 0f;
+                p2.y = 0f;
+                TrafficLane autoLane = CreateLane(
+                    LaneKind.LegacyBidirectional,
+                    new[] { p0, Vector3.Lerp(p0, p2, 0.5f), p2 },
+                    isElevated: false,
+                    isBidirectional: true);
+                if (autoLane != null)
+                {
+                    _lanes.Add(autoLane);
+                    return;
+                }
+            }
+
+            // Clean default boulevard fallback
+            TrafficLane fallback = CreateLane(
+                LaneKind.LegacyBidirectional,
+                new[] { new Vector3(0f, 0f, -60f), Vector3.zero, new Vector3(0f, 0f, 90f) },
+                isElevated: false,
+                isBidirectional: true);
+            if (fallback != null)
+            {
+                _lanes.Add(fallback);
+            }
         }
 
-        private void BuildVehiclePool()
+        private void AddMultiLaneIfValid(LaneKind kind, Vector3[] points, bool isElevated)
         {
-            int poolSize = Mathf.Max(daytimeVehicleCount, rushHourVehicleCount);
-            if (poolSize <= 0)
+            if (points == null || points.Length < 2)
             {
                 return;
             }
 
-            for (int i = 0; i < poolSize; i++)
+            bool isBidirectional = false;
+            if (kind == LaneKind.OverheadViaduct)
             {
-                // Mix of ~42% compact Hanoi sedans & ~58% motorbikes (iconic Hanoi street ratio!)
-                bool isSedan = (i % 5 == 0) || (i % 5 == 2);
-                int direction = (i % 2 == 0) ? 1 : -1;
-                int subLane = isSedan ? 0 : (i % 3 == 1 ? 0 : 1);
+                // If passed as viaduct centerline (near X=0), run two-way express streams on +/-2.65m
+                float absXSum = 0f;
+                for (int i = 0; i < points.Length; i++)
+                {
+                    absXSum += Mathf.Abs(points[i].x);
+                }
+                isBidirectional = (absXSum / points.Length) < 1.5f;
+            }
+
+            TrafficLane lane = CreateLane(kind, points, isElevated, isBidirectional);
+            if (lane != null)
+            {
+                _lanes.Add(lane);
+            }
+        }
+
+        private static TrafficLane CreateLane(LaneKind kind, IList<Vector3> points, bool isElevated, bool isBidirectional)
+        {
+            if (points == null || points.Count < 2)
+            {
+                return null;
+            }
+
+            TrafficLane lane = new TrafficLane
+            {
+                Kind = kind,
+                IsElevated = isElevated,
+                IsBidirectional = isBidirectional
+            };
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                lane.Points.Add(points[i]);
+            }
+
+            lane.CumulativeLengths.Add(0f);
+            float total = 0f;
+            for (int i = 1; i < lane.Points.Count; i++)
+            {
+                total += Vector3.Distance(lane.Points[i - 1], lane.Points[i]);
+                lane.CumulativeLengths.Add(total);
+            }
+
+            if (total < 5f)
+            {
+                return null;
+            }
+
+            lane.TotalLength = total;
+
+            if (!isElevated && kind != LaneKind.LegacyBidirectional)
+            {
+                ComputeCongestionWindow(lane);
+            }
+
+            return lane;
+        }
+
+        private static void ComputeCongestionWindow(TrafficLane lane)
+        {
+            // Sample along the lane to find the Pham Hung / Mai Dich / Landmark 72 hotspot distance span
+            const int samples = 48;
+            float minHotDist = float.MaxValue;
+            float maxHotDist = float.MinValue;
+
+            for (int s = 0; s <= samples; s++)
+            {
+                float d = (s / (float)samples) * lane.TotalLength;
+                Vector3 pos = SampleRawCenterline(lane, d);
+                if (IsInHanoiCongestionHotspot(pos))
+                {
+                    if (d < minHotDist) minHotDist = d;
+                    if (d > maxHotDist) maxHotDist = d;
+                }
+            }
+
+            if (maxHotDist - minHotDist >= 20f)
+            {
+                lane.HasCongestionWindow = true;
+                lane.CongestionStartDist = minHotDist;
+                lane.CongestionEndDist = maxHotDist;
+            }
+        }
+
+        private static Vector3 SampleRawCenterline(TrafficLane lane, float dist)
+        {
+            float clamped = Mathf.Clamp(dist, 0f, lane.TotalLength);
+            int segIndex = 0;
+            for (int i = 0; i < lane.CumulativeLengths.Count - 1; i++)
+            {
+                if (clamped <= lane.CumulativeLengths[i + 1])
+                {
+                    segIndex = i;
+                    break;
+                }
+                segIndex = i;
+            }
+
+            float segStart = lane.CumulativeLengths[segIndex];
+            float segEnd = lane.CumulativeLengths[segIndex + 1];
+            float segLen = Mathf.Max(0.001f, segEnd - segStart);
+            float t = Mathf.Clamp01((clamped - segStart) / segLen);
+            return Vector3.Lerp(lane.Points[segIndex], lane.Points[segIndex + 1], t);
+        }
+
+        private void EnsurePoolBuilt()
+        {
+            int targetPoolSize = Mathf.Max(daytimeVehicleCount, rushHourVehicleCount);
+            if (targetPoolSize <= _pool.Count)
+            {
+                return;
+            }
+
+            for (int i = _pool.Count; i < targetPoolSize; i++)
+            {
+                // Slots 6, 7, 21 are always sedans so Overhead Vanh Dai 3 expressway carries cars only.
+                // Overall mix: ~45% compact Hanoi sedans & ~55% motorbikes.
+                bool isSedan = IsSedanSlot(i);
 
                 GameObject root = new GameObject(isSedan ? $"NpcSedan_{i:00}" : $"NpcMotorbike_{i:00}");
                 root.transform.SetParent(transform, false);
@@ -560,8 +850,10 @@ namespace PRJ3.Simulator
                     VisualRoot = visualRoot.transform,
                     IsSedan = isSedan,
                     IsActive = false,
-                    Direction = direction,
-                    SubLane = subLane,
+                    LaneIndex = 0,
+                    Direction = 1,
+                    SubLane = isSedan ? 0 : 1,
+                    IsRushHourSurge = i >= daytimeVehicleCount,
                     DistanceAlongRoute = 0f,
                     CurrentSpeedMs = daytimeSpeedMs,
                     SpeedVariance = ((i * 37) % 100) / 100f,
@@ -578,34 +870,235 @@ namespace PRJ3.Simulator
             }
         }
 
-        private void RedistributePoolSpacing()
+        private static bool IsSedanSlot(int slotIndex)
         {
-            if (_pool.Count == 0 || _totalRouteLength < 1f)
+            switch (slotIndex)
+            {
+                case 0:
+                case 3:
+                case 6:
+                case 7:
+                case 8:
+                case 10:
+                case 12:
+                case 15:
+                case 18:
+                case 21:
+                    return true;
+                default:
+                    return slotIndex >= 22 && (slotIndex % 5 == 0 || slotIndex % 5 == 2);
+            }
+        }
+
+        private void AssignVehiclesToLanes()
+        {
+            if (_lanes.Count == 0 || _pool.Count == 0)
             {
                 return;
             }
 
-            // Evenly stagger vehicles within each (direction, subLane) group along the corridor
-            int[,] groupCounts = new int[2, 2];
+            int northIdx = FindLaneIndex(LaneKind.NorthboundGround);
+            int southIdx = FindLaneIndex(LaneKind.SouthboundGround);
+            int overheadIdx = FindLaneIndex(LaneKind.OverheadViaduct);
+            bool multiLane = northIdx >= 0 || southIdx >= 0 || overheadIdx >= 0;
+
             for (int i = 0; i < _pool.Count; i++)
             {
-                int dIdx = _pool[i].Direction > 0 ? 0 : 1;
-                int lIdx = _pool[i].SubLane;
-                groupCounts[dIdx, lIdx]++;
+                TrafficVehicle v = _pool[i];
+                v.IsRushHourSurge = i >= daytimeVehicleCount;
+
+                if (!multiLane)
+                {
+                    v.LaneIndex = 0;
+                    v.Direction = (i % 2 == 0) ? 1 : -1;
+                    v.SubLane = v.IsSedan ? 0 : (i % 3 == 1 ? 0 : 1);
+                    continue;
+                }
+
+                // Multi-lane West Hanoi assignment:
+                // Daytime (0..7): 3 Southbound, 3 Northbound, 2 Overhead Vanh Dai 3
+                // Rush hour surge (8..21): 8 Southbound (heaviest 17:30 pickup congestion!), 5 Northbound, 1 Overhead
+                int assignedLane;
+                int direction = 1;
+
+                if ((i == 6 || i == 7 || i == 21) && overheadIdx >= 0 && v.IsSedan)
+                {
+                    assignedLane = overheadIdx;
+                    TrafficLane ovLane = _lanes[overheadIdx];
+                    direction = (ovLane.IsBidirectional && i == 7) ? -1 : 1;
+                }
+                else
+                {
+                    bool preferSouthbound = i < 8
+                        ? (i == 0 || i == 2 || i == 4)
+                        : (i == 8 || i == 9 || i == 11 || i == 12 || i == 14 || i == 16 || i == 18 || i == 19 || (i > 21 && i % 2 == 0));
+
+                    if (preferSouthbound && southIdx >= 0)
+                    {
+                        assignedLane = southIdx;
+                    }
+                    else if (!preferSouthbound && northIdx >= 0)
+                    {
+                        assignedLane = northIdx;
+                    }
+                    else if (southIdx >= 0)
+                    {
+                        assignedLane = southIdx;
+                    }
+                    else if (northIdx >= 0)
+                    {
+                        assignedLane = northIdx;
+                    }
+                    else
+                    {
+                        assignedLane = 0;
+                    }
+                }
+
+                v.LaneIndex = assignedLane;
+                v.Direction = direction;
+                v.SubLane = _lanes[assignedLane].IsElevated
+                    ? 0
+                    : (v.IsSedan ? 0 : (i % 4 == 0 ? 0 : 1));
+            }
+        }
+
+        private int FindLaneIndex(LaneKind kind)
+        {
+            for (int i = 0; i < _lanes.Count; i++)
+            {
+                if (_lanes[i].Kind == kind)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private void RedistributePoolSpacing()
+        {
+            if (_pool.Count == 0 || _lanes.Count == 0)
+            {
+                return;
             }
 
-            int[,] groupSeen = new int[2, 2];
+            // Evenly stagger vehicles within each (laneIndex, direction, subLane) bucket
+            Dictionary<int, List<TrafficVehicle>> buckets = new Dictionary<int, List<TrafficVehicle>>();
             for (int i = 0; i < _pool.Count; i++)
             {
                 TrafficVehicle v = _pool[i];
                 int dIdx = v.Direction > 0 ? 0 : 1;
-                int lIdx = v.SubLane;
-                int totalInLane = Mathf.Max(1, groupCounts[dIdx, lIdx]);
-                int slot = groupSeen[dIdx, lIdx]++;
-
-                float offsetFrac = (slot + 0.25f * lIdx + 0.15f * dIdx) / totalInLane;
-                v.DistanceAlongRoute = Mathf.Repeat(offsetFrac, 1f) * _totalRouteLength;
+                int key = (v.LaneIndex << 4) | (dIdx << 2) | (v.SubLane & 3);
+                if (!buckets.TryGetValue(key, out List<TrafficVehicle> list))
+                {
+                    list = new List<TrafficVehicle>();
+                    buckets[key] = list;
+                }
+                list.Add(v);
             }
+
+            foreach (KeyValuePair<int, List<TrafficVehicle>> kvp in buckets)
+            {
+                List<TrafficVehicle> list = kvp.Value;
+                if (list.Count == 0) continue;
+
+                TrafficLane lane = _lanes[list[0].LaneIndex];
+                if (lane == null || lane.TotalLength < 1f) continue;
+
+                int daytimeInBucket = 0;
+                int surgeInBucket = 0;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i].IsRushHourSurge && lane.HasCongestionWindow)
+                    {
+                        surgeInBucket++;
+                    }
+                    else
+                    {
+                        daytimeInBucket++;
+                    }
+                }
+
+                int daySlot = 0;
+                int surgeSlot = 0;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    TrafficVehicle v = list[i];
+                    if (v.IsRushHourSurge && lane.HasCongestionWindow)
+                    {
+                        float frac = (surgeSlot + 0.5f) / Mathf.Max(1, surgeInBucket);
+                        v.DistanceAlongRoute = Mathf.Lerp(lane.CongestionStartDist, lane.CongestionEndDist, frac);
+                        surgeSlot++;
+                    }
+                    else
+                    {
+                        float offsetFrac = (daySlot + 0.22f * v.SubLane + 0.13f * (v.Direction > 0 ? 0 : 1)) / Mathf.Max(1, daytimeInBucket);
+                        v.DistanceAlongRoute = Mathf.Repeat(offsetFrac, 1f) * lane.TotalLength;
+                        daySlot++;
+                    }
+
+                    if (v.IsActive && v.Root != null)
+                    {
+                        SampleLanePose(lane, v.DistanceAlongRoute, v.Direction, v.SubLane, out Vector3 snappedPos, out Vector3 snappedFwd);
+                        Quaternion snappedRot = snappedFwd.sqrMagnitude > 0.0001f
+                            ? Quaternion.LookRotation(snappedFwd, Vector3.up)
+                            : Quaternion.identity;
+                        v.Root.transform.SetPositionAndRotation(snappedPos, snappedRot);
+                    }
+                }
+            }
+        }
+
+        private static Vector3[] ClonePoints(Vector3[] src)
+        {
+            if (src == null || src.Length == 0)
+            {
+                return null;
+            }
+
+            Vector3[] copy = new Vector3[src.Length];
+            for (int i = 0; i < src.Length; i++)
+            {
+                copy[i] = src[i];
+            }
+            return copy;
+        }
+
+        private static Vector3[] BuildDefaultNorthboundLane()
+        {
+            return new[]
+            {
+                new Vector3(10f, 0f, -55f),
+                new Vector3(10f, 0f, -15f),
+                new Vector3(10f, 0f, 118f),
+                new Vector3(10f, 0f, 245f),
+                new Vector3(10f, 0f, 360f),
+                new Vector3(170f, 0f, 360f)
+            };
+        }
+
+        private static Vector3[] BuildDefaultSouthboundLane()
+        {
+            return new[]
+            {
+                new Vector3(170f, 0f, 370f),
+                new Vector3(-10f, 0f, 370f),
+                new Vector3(-10f, 0f, 245f),
+                new Vector3(-10f, 0f, 118f),
+                new Vector3(-10f, 0f, -15f),
+                new Vector3(-10f, 0f, -55f)
+            };
+        }
+
+        private static Vector3[] BuildDefaultOverheadLane()
+        {
+            return new[]
+            {
+                new Vector3(0f, 9.5f, -80f),
+                new Vector3(0f, 9.5f, 118f),
+                new Vector3(0f, 9.5f, 245f),
+                new Vector3(0f, 9.5f, 395f)
+            };
         }
 
         private void BuildMinimalistSedan(Transform parent, Material bodyMat, out Renderer headlight, out Renderer taillight)
