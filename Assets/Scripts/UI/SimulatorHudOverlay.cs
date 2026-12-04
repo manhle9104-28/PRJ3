@@ -41,18 +41,39 @@ namespace PRJ3.UI
         private static readonly Color NeutralBtn = new Color(0.20f, 0.25f, 0.34f, 0.94f);
         private static readonly Color TextPrimary = new Color(0.96f, 0.97f, 1f, 1f);
         private static readonly Color TextMuted = new Color(0.72f, 0.78f, 0.86f, 1f);
+        private static readonly Color SurvivalHealthColor = new Color(0.86f, 0.24f, 0.26f, 1f);
+        private static readonly Color SurvivalHungerColor = new Color(0.92f, 0.54f, 0.16f, 1f);
+        private static readonly Color SurvivalThirstColor = new Color(0.14f, 0.72f, 0.92f, 1f);
+        private static readonly Color SurvivalFatigueColor = new Color(0.60f, 0.42f, 0.92f, 1f);
+        private static readonly Color SurvivalPillBg = new Color(0.06f, 0.08f, 0.13f, 0.86f);
+        private static readonly Color SurvivalTrackBg = new Color(0.14f, 0.17f, 0.25f, 0.92f);
+
+        private struct SurvivalBarUi
+        {
+            public Image PillBg;
+            public RectTransform FillRect;
+            public Image FillImg;
+            public Text Label;
+            public Color BaseColor;
+        }
 
         private bool _built;
         private Font _font;
         private Sprite _roundedSprite;
         private Texture2D _roundedTexture;
+        private Texture2D _crashVignetteTex;
+        private Sprite _crashVignetteSprite;
 
         // Subscriptions
         private GoldmoonGameState _subscribedState;
         private LedPhotoCaptureController _subscribedPhotoCtrl;
 
-        // Top-Center Status Bar & Role Switcher
+        // Top-Center Status Bar, 4-Bar Survival Cluster & Role Switcher
         private Text _statusBarText;
+        private SurvivalBarUi _healthBar;
+        private SurvivalBarUi _hungerBar;
+        private SurvivalBarUi _thirstBar;
+        private SurvivalBarUi _fatigueBar;
         private Button _roleToggleBtn;
         private Text _roleToggleLabel;
         private GameObject _roleDropdownPanel;
@@ -61,6 +82,12 @@ namespace PRJ3.UI
         private Button _statusBadgeBtn;
         private Image _statusBadgeImg;
         private Text _statusBadgeText;
+
+        // Hosted 2D West Hanoi Mini-Map & Full-Screen Red Crash Impact Vignette
+        private HanoiMiniMapUI _miniMap;
+        private Image _crashVignetteImg;
+        private float _crashVignetteAlpha;
+        private float _crashVignetteHoldTimer;
 
         // Top-Right Objective, Hanoi Navigation Strip & Collapsible Daily Checklist
         private Text _objectiveDistanceText;
@@ -143,6 +170,7 @@ namespace PRJ3.UI
             EnsureEventSystem();
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _roundedSprite = CreateRoundedRectSprite(64, 12, out _roundedTexture);
+            _crashVignetteSprite = CreateCrashVignetteSprite(128, out _crashVignetteTex);
 
             BuildCanvasHierarchy();
             TrySubscribeSingletons();
@@ -186,6 +214,12 @@ namespace PRJ3.UI
                 Destroy(_roundedTexture);
                 _roundedTexture = null;
             }
+
+            if (_crashVignetteTex != null)
+            {
+                Destroy(_crashVignetteTex);
+                _crashVignetteTex = null;
+            }
         }
 
         private void Update()
@@ -196,6 +230,7 @@ namespace PRJ3.UI
             }
 
             UpdateDynamicHudFrame();
+            UpdateCrashVignetteFrame();
             UpdatePhotoViewfinderFrame();
             UpdateDialogueAndToastTimers();
             HandleEscapeKey();
@@ -211,12 +246,14 @@ namespace PRJ3.UI
                     _subscribedState.StateChanged -= RefreshStateBoundUi;
                     _subscribedState.DialogueRequested -= ShowDialogue;
                     _subscribedState.ToastRequested -= ShowToast;
+                    _subscribedState.CrashFeedbackRequested -= HandleCrashFeedback;
                 }
 
                 _subscribedState = state;
                 _subscribedState.StateChanged += RefreshStateBoundUi;
                 _subscribedState.DialogueRequested += ShowDialogue;
                 _subscribedState.ToastRequested += ShowToast;
+                _subscribedState.CrashFeedbackRequested += HandleCrashFeedback;
                 RefreshStateBoundUi();
             }
 
@@ -241,6 +278,7 @@ namespace PRJ3.UI
                 _subscribedState.StateChanged -= RefreshStateBoundUi;
                 _subscribedState.DialogueRequested -= ShowDialogue;
                 _subscribedState.ToastRequested -= ShowToast;
+                _subscribedState.CrashFeedbackRequested -= HandleCrashFeedback;
                 _subscribedState = null;
             }
 
@@ -316,14 +354,36 @@ namespace PRJ3.UI
             StretchFull(safeRoot.GetComponent<RectTransform>());
             safeRoot.AddComponent<SafeAreaFitter>();
 
+            BuildHanoiMiniMap(safeRoot.transform);
             BuildTopCenterStatusBar(safeRoot.transform);
             BuildTopRightObjectiveCard(safeRoot.transform);
             BuildStationInteractButton(safeRoot.transform);
             BuildDialogueBanner(safeRoot.transform);
             BuildToastBanner(safeRoot.transform);
             BuildPhotoViewfinderOverlay(safeRoot.transform);
+            BuildCrashImpactVignette(canvasObj.transform);
             BuildClientMeetingModal(canvasObj.transform);
             BuildMonthEndScreen(canvasObj.transform);
+        }
+
+        private void BuildHanoiMiniMap(Transform safeParent)
+        {
+            GameObject hostObj = CreateUiObject("HanoiMiniMapHost", safeParent);
+            StretchFull(hostObj.GetComponent<RectTransform>());
+            _miniMap = hostObj.AddComponent<HanoiMiniMapUI>();
+            _miniMap.Initialize(safeParent, _font, _roundedSprite);
+        }
+
+        private void BuildCrashImpactVignette(Transform canvasParent)
+        {
+            GameObject vigObj = CreateUiObject("CrashImpactVignette", canvasParent);
+            StretchFull(vigObj.GetComponent<RectTransform>());
+            _crashVignetteImg = vigObj.AddComponent<Image>();
+            _crashVignetteImg.sprite = _crashVignetteSprite;
+            _crashVignetteImg.type = Image.Type.Simple;
+            _crashVignetteImg.color = new Color(1f, 1f, 1f, 0f);
+            _crashVignetteImg.raycastTarget = false;
+            vigObj.SetActive(false);
         }
 
         private void BuildTopCenterStatusBar(Transform parent)
@@ -342,7 +402,7 @@ namespace PRJ3.UI
             _statusBarText = CreateLabel(
                 "StatusBarText",
                 statusBar.transform,
-                "Ngày 1/30  |  07:00  |  HĐ: 0/1  |  Com 6%: 0 đ  |  Năng lượng: 100%",
+                "Ngày 1/30  |  07:00  |  HĐ: 0/1  |  Com 6%: 0 đ  |  Năng lượng: 85%",
                 19,
                 TextAnchor.MiddleCenter,
                 TextPrimary);
@@ -350,13 +410,16 @@ namespace PRJ3.UI
             StretchFull(_statusBarText.rectTransform, 14f, 4f);
             _statusBarText.raycastTarget = false;
 
+            // Compact horizontal 4-pill Survival Cluster directly beneath Status Bar (ONLY 26px height!)
+            BuildSurvivalBarStrip(parent);
+
             // Second compact row right beneath: Role tag dropdown + Rush Hour / Lunch badge
             GameObject subRow = CreateUiObject("TopSubStrip", parent);
             RectTransform subRt = subRow.GetComponent<RectTransform>();
             subRt.anchorMin = new Vector2(0.5f, 1f);
             subRt.anchorMax = new Vector2(0.5f, 1f);
             subRt.pivot = new Vector2(0.5f, 1f);
-            subRt.anchoredPosition = new Vector2(0f, -118f);
+            subRt.anchoredPosition = new Vector2(0f, -148f);
             subRt.sizeDelta = new Vector2(840f, 36f);
 
             _roleToggleBtn = CreateButton("RoleSwitchBtn", subRow.transform, "Role 1: Sale LED Goldmoon ▾", 16, CardHeaderBg, out _roleToggleLabel);
@@ -395,7 +458,7 @@ namespace PRJ3.UI
             ddRt.anchorMin = new Vector2(0.5f, 1f);
             ddRt.anchorMax = new Vector2(0.5f, 1f);
             ddRt.pivot = new Vector2(0.5f, 1f);
-            ddRt.anchoredPosition = new Vector2(-110f, -158f);
+            ddRt.anchoredPosition = new Vector2(-110f, -188f);
             ddRt.sizeDelta = new Vector2(430f, 134f);
 
             VerticalLayoutGroup vlg = _roleDropdownPanel.AddComponent<VerticalLayoutGroup>();
@@ -416,6 +479,75 @@ namespace PRJ3.UI
             r3.onClick.AddListener(() => SelectRole(PlayerRoleType.CoopRole3TBD));
 
             _roleDropdownPanel.SetActive(false);
+        }
+
+        private void BuildSurvivalBarStrip(Transform parent)
+        {
+            GameObject strip = CreateUiObject("SurvivalBarStrip", parent);
+            RectTransform rt = strip.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -116f);
+            rt.sizeDelta = new Vector2(840f, 26f);
+
+            HorizontalLayoutGroup hlg = strip.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 8f;
+            hlg.padding = new RectOffset(0, 0, 0, 0);
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+
+            _healthBar = CreateSurvivalPill("HealthBar", strip.transform, "Máu 100%", SurvivalHealthColor);
+            _hungerBar = CreateSurvivalPill("HungerBar", strip.transform, "Đói 72%", SurvivalHungerColor);
+            _thirstBar = CreateSurvivalPill("ThirstBar", strip.transform, "Khát 75%", SurvivalThirstColor);
+            _fatigueBar = CreateSurvivalPill("FatigueBar", strip.transform, "Mệt 15%", SurvivalFatigueColor);
+        }
+
+        private SurvivalBarUi CreateSurvivalPill(string name, Transform parent, string initialText, Color fillColor)
+        {
+            GameObject pill = CreateRoundedPanel(name, parent, SurvivalPillBg);
+            Image pillBg = pill.GetComponent<Image>();
+            pillBg.raycastTarget = false;
+
+            // Inner dark track
+            GameObject track = CreateRoundedPanel("Track", pill.transform, SurvivalTrackBg);
+            RectTransform trackRt = track.GetComponent<RectTransform>();
+            trackRt.anchorMin = new Vector2(0f, 0f);
+            trackRt.anchorMax = new Vector2(1f, 1f);
+            trackRt.offsetMin = new Vector2(3f, 3f);
+            trackRt.offsetMax = new Vector2(-3f, -3f);
+            track.GetComponent<Image>().raycastTarget = false;
+
+            // Anchor-scaled fill bar (0..1 on anchorMax.x)
+            GameObject fill = CreateRoundedPanel("Fill", track.transform, fillColor);
+            RectTransform fillRt = fill.GetComponent<RectTransform>();
+            fillRt.anchorMin = new Vector2(0f, 0f);
+            fillRt.anchorMax = new Vector2(1f, 1f);
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            Image fillImg = fill.GetComponent<Image>();
+            fillImg.raycastTarget = false;
+
+            // Crisp centered text readout over bar
+            Text lbl = CreateLabel("Label", pill.transform, initialText, 13, TextAnchor.MiddleCenter, TextPrimary);
+            lbl.fontStyle = FontStyle.Bold;
+            StretchFull(lbl.rectTransform, 6f, 1f);
+            lbl.raycastTarget = false;
+
+            Outline outline = lbl.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.02f, 0.03f, 0.06f, 0.90f);
+            outline.effectDistance = new Vector2(1f, -1f);
+
+            return new SurvivalBarUi
+            {
+                PillBg = pillBg,
+                FillRect = fillRt,
+                FillImg = fillImg,
+                Label = lbl,
+                BaseColor = fillColor
+            };
         }
 
         private void BuildTopRightObjectiveCard(Transform parent)
@@ -666,7 +798,7 @@ namespace PRJ3.UI
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -162f);
+            rt.anchoredPosition = new Vector2(0f, -192f);
             rt.sizeDelta = new Vector2(680f, 44f);
             _toastObj.GetComponent<Image>().raycastTarget = false;
 
@@ -700,7 +832,7 @@ namespace PRJ3.UI
             topRt.anchorMin = new Vector2(0.5f, 1f);
             topRt.anchorMax = new Vector2(0.5f, 1f);
             topRt.pivot = new Vector2(0.5f, 1f);
-            topRt.anchoredPosition = new Vector2(0f, -168f);
+            topRt.anchoredPosition = new Vector2(0f, -198f);
             topRt.sizeDelta = new Vector2(660f, 46f);
             topPill.GetComponent<Image>().raycastTarget = false;
 
@@ -1017,6 +1149,7 @@ namespace PRJ3.UI
             }
 
             UpdateStatusBarText(state);
+            UpdateSurvivalBars(state);
             UpdateRoleLabel(state);
             UpdateObjectiveAndChecklist(state);
             UpdateMonthEndVisibility(state);
@@ -1028,6 +1161,7 @@ namespace PRJ3.UI
             if (state != null)
             {
                 UpdateStatusBarText(state);
+                UpdateSurvivalBars(state);
 
                 if (_objectiveDistanceText != null)
                 {
@@ -1053,6 +1187,157 @@ namespace PRJ3.UI
 
             UpdateHanoiNavigationStrip();
             UpdateStationInteractButton();
+        }
+
+        private void UpdateSurvivalBars(GoldmoonGameState state)
+        {
+            if (state == null) return;
+
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.0f);
+
+            float health = Mathf.Clamp(state.Health, 0f, 100f);
+            float hunger = Mathf.Clamp(state.Hunger, 0f, 100f);
+            float thirst = Mathf.Clamp(state.Thirst, 0f, 100f);
+            float fatigue = Mathf.Clamp(state.Fatigue, 0f, 100f);
+
+            ApplySurvivalBar(
+                _healthBar,
+                health / 100f,
+                $"Máu {Mathf.RoundToInt(health)}%",
+                SurvivalHealthColor,
+                isWarning: health < 30f,
+                pulse);
+
+            ApplySurvivalBar(
+                _hungerBar,
+                hunger / 100f,
+                $"Đói {Mathf.RoundToInt(hunger)}%",
+                SurvivalHungerColor,
+                isWarning: hunger < 20f,
+                pulse);
+
+            ApplySurvivalBar(
+                _thirstBar,
+                thirst / 100f,
+                $"Khát {Mathf.RoundToInt(thirst)}%",
+                SurvivalThirstColor,
+                isWarning: thirst < 20f,
+                pulse);
+
+            // Fatigue warms from purple -> amber -> red as fatigue climbs above 60%
+            Color fatigueFill = fatigue > 80f
+                ? DangerRed
+                : (fatigue > 55f ? Color.Lerp(SurvivalFatigueColor, WarningAmber, (fatigue - 55f) / 25f) : SurvivalFatigueColor);
+
+            ApplySurvivalBar(
+                _fatigueBar,
+                fatigue / 100f,
+                $"Mệt {Mathf.RoundToInt(fatigue)}%",
+                fatigueFill,
+                isWarning: fatigue > 80f,
+                pulse);
+        }
+
+        private static void ApplySurvivalBar(
+            SurvivalBarUi bar,
+            float normalizedFill,
+            string text,
+            Color fillColor,
+            bool isWarning,
+            float pulse)
+        {
+            if (bar.FillRect != null)
+            {
+                float clamped = Mathf.Clamp01(normalizedFill);
+                Vector2 maxAnchor = bar.FillRect.anchorMax;
+                if (Mathf.Abs(maxAnchor.x - clamped) > 0.002f)
+                {
+                    maxAnchor.x = clamped;
+                    bar.FillRect.anchorMax = maxAnchor;
+                }
+            }
+
+            if (bar.FillImg != null)
+            {
+                bar.FillImg.color = isWarning
+                    ? Color.Lerp(fillColor, new Color(1f, 0.22f, 0.18f, 1f), 0.35f + 0.55f * pulse)
+                    : fillColor;
+            }
+
+            if (bar.PillBg != null)
+            {
+                bar.PillBg.color = isWarning
+                    ? Color.Lerp(SurvivalPillBg, new Color(0.55f, 0.08f, 0.08f, 0.94f), 0.35f + 0.65f * pulse)
+                    : SurvivalPillBg;
+            }
+
+            if (bar.Label != null)
+            {
+                if (bar.Label.text != text)
+                {
+                    bar.Label.text = text;
+                }
+
+                bar.Label.color = isWarning
+                    ? Color.Lerp(TextPrimary, new Color(1f, 0.86f, 0.32f, 1f), pulse)
+                    : TextPrimary;
+            }
+        }
+
+        /// <summary>
+        /// Triggers the non-blocking full-screen red crash impact vignette flash (severity in 0..1).
+        /// Automatically invoked when <see cref="GoldmoonGameState.CrashFeedbackRequested"/> fires.
+        /// </summary>
+        public void TriggerCrashFlash(float severity)
+        {
+            HandleCrashFeedback(severity);
+        }
+
+        private void HandleCrashFeedback(float severity)
+        {
+            float clamped = Mathf.Clamp01(severity);
+            float peakAlpha = Mathf.Lerp(0.48f, 0.95f, clamped);
+            _crashVignetteAlpha = Mathf.Max(_crashVignetteAlpha, peakAlpha);
+            _crashVignetteHoldTimer = 0.14f;
+
+            if (_crashVignetteImg != null)
+            {
+                if (!_crashVignetteImg.gameObject.activeSelf)
+                {
+                    _crashVignetteImg.gameObject.SetActive(true);
+                }
+
+                _crashVignetteImg.color = new Color(1f, 1f, 1f, _crashVignetteAlpha);
+            }
+        }
+
+        private void UpdateCrashVignetteFrame()
+        {
+            if (_crashVignetteImg == null)
+            {
+                return;
+            }
+
+            if (_crashVignetteAlpha <= 0.001f)
+            {
+                if (_crashVignetteImg.gameObject.activeSelf)
+                {
+                    _crashVignetteImg.gameObject.SetActive(false);
+                }
+                return;
+            }
+
+            float dt = Time.unscaledDeltaTime;
+            if (_crashVignetteHoldTimer > 0f)
+            {
+                _crashVignetteHoldTimer -= dt;
+            }
+            else
+            {
+                _crashVignetteAlpha = Mathf.MoveTowards(_crashVignetteAlpha, 0f, dt * 0.82f);
+            }
+
+            _crashVignetteImg.color = new Color(1f, 1f, 1f, _crashVignetteAlpha);
         }
 
         private void UpdateHanoiNavigationStrip()
@@ -1875,6 +2160,36 @@ namespace PRJ3.UI
             tex.Apply();
             Vector4 border = new Vector4(cornerRadius + 2, cornerRadius + 2, cornerRadius + 2, cornerRadius + 2);
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+        }
+
+        private static Sprite CreateCrashVignetteSprite(int size, out Texture2D tex)
+        {
+            tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y - half) / half;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x - half) / half;
+                    // Smooth elliptical radial distance from screen center (0 at center, ~1 at edge, ~1.41 at corners)
+                    float radial = Mathf.Sqrt(nx * nx + ny * ny);
+                    float edgeFactor = Mathf.SmoothStep(0.36f, 1.18f, radial);
+                    float alpha = edgeFactor * edgeFactor * 0.92f;
+                    // Deep crimson outer ring transitioning to vivid red mid-feather
+                    float r = Mathf.Lerp(0.95f, 0.72f, edgeFactor);
+                    float g = Mathf.Lerp(0.14f, 0.03f, edgeFactor);
+                    float b = Mathf.Lerp(0.12f, 0.04f, edgeFactor);
+                    tex.SetPixel(x, y, new Color(r, g, b, alpha));
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
     }
 }

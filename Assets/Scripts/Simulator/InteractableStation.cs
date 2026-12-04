@@ -65,8 +65,8 @@ namespace PRJ3.Simulator
 
         public float InteractRadius
         {
-            get => interactRadius;
-            set => interactRadius = Mathf.Max(0.5f, value);
+            get => Mathf.Max(interactRadius, GetMinimumInteractRadius(stationType));
+            set => interactRadius = Mathf.Max(GetMinimumInteractRadius(stationType), value);
         }
 
         public bool AllowWhileRiding
@@ -101,17 +101,22 @@ namespace PRJ3.Simulator
 
         private void Awake()
         {
+            interactRadius = Mathf.Max(interactRadius, GetMinimumInteractRadius(stationType));
             if (IsDefaultRideInteractable(stationType))
             {
                 allowWhileRiding = true;
             }
+
+            RegisterElevatorAnchorIfApplicable();
+            Floor18TeleportRegistry.EnsureSubscribed();
         }
 
         private void OnValidate()
         {
-            if (interactRadius < 0.5f)
+            float minRadius = GetMinimumInteractRadius(stationType);
+            if (interactRadius < minRadius)
             {
-                interactRadius = 0.5f;
+                interactRadius = minRadius;
             }
 
             if (IsDefaultRideInteractable(stationType))
@@ -122,6 +127,7 @@ namespace PRJ3.Simulator
 
         private void OnEnable()
         {
+            interactRadius = Mathf.Max(interactRadius, GetMinimumInteractRadius(stationType));
             if (!All.Contains(this))
             {
                 All.Add(this);
@@ -150,7 +156,7 @@ namespace PRJ3.Simulator
         {
             stationType = type;
             displayTitle = title ?? string.Empty;
-            interactRadius = Mathf.Max(0.5f, radius);
+            interactRadius = Mathf.Max(radius, GetMinimumInteractRadius(type));
             allowWhileRiding = allowRiding || IsDefaultRideInteractable(type);
             ledScreenId = screenId;
             photoTargetTransform = photoTarget;
@@ -197,7 +203,7 @@ namespace PRJ3.Simulator
                     continue;
                 }
 
-                if (!station.TryGetActionPrompt(state, out string candidatePrompt, out int priority))
+                if (!station.TryGetActionPrompt(state, worldPos, out string candidatePrompt, out int priority))
                 {
                     continue;
                 }
@@ -339,12 +345,29 @@ namespace PRJ3.Simulator
                     break;
 
                 case StationType.ElevatorGroundTo18:
+                {
+                    RegisterElevatorAnchorIfApplicable();
+                    Floor18TeleportRegistry.EnsureSubscribed();
+                    bool prevOnFloor18 = state.IsOnFloor18;
                     state.PerformUseElevator(true);
+                    if (state.HasFloor18Card && (state.IsOnFloor18 || prevOnFloor18 != state.IsOnFloor18))
+                    {
+                        Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(true);
+                    }
                     break;
+                }
 
                 case StationType.Elevator18ToGround:
+                {
+                    RegisterElevatorAnchorIfApplicable();
+                    Floor18TeleportRegistry.EnsureSubscribed();
                     state.PerformUseElevator(false);
+                    if (!state.IsOnFloor18)
+                    {
+                        Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(false);
+                    }
                     break;
+                }
 
                 case StationType.FingerprintScanner:
                     state.PerformFingerprintScan();
@@ -363,6 +386,10 @@ namespace PRJ3.Simulator
                     {
                         state.PerformLunchRest();
                     }
+                    else if (state.Thirst < 85f)
+                    {
+                        state.PerformDrinkWater();
+                    }
                     else
                     {
                         ClientMeetingOpenRequested?.Invoke();
@@ -377,6 +404,10 @@ namespace PRJ3.Simulator
                         controller.EnterPhotoMode(ledScreenId, photoTarget);
                     }
                     LedPhotoModeRequested?.Invoke(ledScreenId, photoTarget);
+                    break;
+
+                case StationType.WaterDispenser:
+                    state.PerformDrinkWater();
                     break;
             }
         }
@@ -408,6 +439,7 @@ namespace PRJ3.Simulator
             Vector3 anchor = InteractionPosition;
             Vector3 delta = anchor - worldPos;
             float maxVertical = stationType == StationType.LedBillboard ? 14f : 4.2f;
+            float radius = InteractRadius;
 
             if (Mathf.Abs(delta.y) > maxVertical)
             {
@@ -420,14 +452,14 @@ namespace PRJ3.Simulator
                 // Billboards stand tall above streets; check horizontal radius generously.
                 float horizSq = delta.x * delta.x + delta.z * delta.z;
                 distSq = horizSq;
-                return horizSq <= interactRadius * interactRadius;
+                return horizSq <= radius * radius;
             }
 
             distSq = delta.sqrMagnitude;
-            return distSq <= interactRadius * interactRadius;
+            return distSq <= radius * radius;
         }
 
-        private bool TryGetActionPrompt(GoldmoonGameState state, out string prompt, out int priority)
+        private bool TryGetActionPrompt(GoldmoonGameState state, Vector3 playerWorldPos, out string prompt, out int priority)
         {
             prompt = string.Empty;
             priority = 0;
@@ -556,41 +588,60 @@ namespace PRJ3.Simulator
                     if (!state.HasFloor18Card)
                     {
                         prompt = "Đổi CCCD lấy thẻ tầng 18 [E]";
-                        priority = !today.ExchangedCccdForCard18 ? 10 : 7;
+                        priority = !today.ExchangedCccdForCard18 ? 11 : 8;
                         return true;
                     }
                     if (!today.ReturnedCardForCccd &&
                         (today.CheckedOutFingerprint ||
-                         state.CurrentStage == DayStage.LeaveOfficeAndReturnCard ||
-                         state.TimeOfDayHours >= 17f))
+                         (state.CurrentStage == DayStage.LeaveOfficeAndReturnCard && !today.CheckedInFingerprint) ||
+                         (state.TimeOfDayHours >= 17.5f && !today.CheckedInFingerprint)))
                     {
                         prompt = "Trả thẻ tầng 18 lấy lại CCCD [E]";
-                        priority = 10;
+                        priority = 12;
                         return true;
+                    }
+                    // Prevent accidental immediate card return right after exchanging CCCD in the morning
+                    // before taking the elevator up to Floor 18.
+                    if (!today.CheckedInFingerprint && !today.CheckedOutFingerprint && state.TimeOfDayHours < 16.5f)
+                    {
+                        return false;
                     }
                     prompt = "Trả thẻ tầng 18 tại lễ tân [E]";
                     priority = 3;
                     return true;
 
                 case StationType.ElevatorGroundTo18:
-                    if (!state.IsOnFloor18)
+                {
+                    bool physicallyOnGround = playerWorldPos.y < 30f;
+                    if (!state.IsOnFloor18 || physicallyOnGround)
                     {
-                        prompt = state.HasFloor18Card
-                            ? "Thang máy lên tầng 18 [E]"
-                            : "Thang máy lên tầng 18 (Cần thẻ tầng 18) [E]";
-                        priority = state.HasFloor18Card ? 10 : 4;
+                        if (state.HasFloor18Card)
+                        {
+                            bool returningCardNow = today.CheckedOutFingerprint && !today.ReturnedCardForCccd;
+                            prompt = "Thang máy lên tầng 18 [E]";
+                            priority = returningCardNow ? 5 : 12;
+                        }
+                        else
+                        {
+                            prompt = "Thang máy lên tầng 18 (Cần thẻ tầng 18) [E]";
+                            priority = 5;
+                        }
                         return true;
                     }
                     return false;
+                }
 
                 case StationType.Elevator18ToGround:
-                    if (state.IsOnFloor18)
+                {
+                    bool physicallyOnFloor18 = playerWorldPos.y >= 30f;
+                    if (state.IsOnFloor18 || physicallyOnFloor18)
                     {
                         prompt = "Thang máy xuống sảnh tầng 1 [E]";
-                        priority = (state.CurrentStage == DayStage.LeaveOfficeAndReturnCard || today.CheckedOutFingerprint) ? 10 : 8;
+                        priority = (state.CurrentStage == DayStage.LeaveOfficeAndReturnCard || today.CheckedOutFingerprint) ? 12 : 9;
                         return true;
                     }
                     return false;
+                }
 
                 case StationType.FingerprintScanner:
                     if (state.IsOnFloor18)
@@ -636,6 +687,12 @@ namespace PRJ3.Simulator
                         priority = 9;
                         return true;
                     }
+                    if (state.Thirst < 85f)
+                    {
+                        prompt = "Uống nước giải khát tại Quán Café (+45% Khát) [E]";
+                        priority = state.Thirst < 30f ? 10 : 6;
+                        return true;
+                    }
                     return false;
 
                 case StationType.LedBillboard:
@@ -649,6 +706,13 @@ namespace PRJ3.Simulator
                     prompt = $"Ngắm & chụp thử màn LED ({GetShortLedName(ledScreenId)}) [E]";
                     priority = 3;
                     return true;
+
+                case StationType.WaterDispenser:
+                    prompt = state.Thirst < 95f
+                        ? "Uống nước mát (+45% Khát) [E]"
+                        : "Uống thêm nước mát [E]";
+                    priority = state.Thirst < 30f ? 11 : (state.Thirst < 65f ? 7 : 4);
+                    return true;
             }
 
             return false;
@@ -656,18 +720,54 @@ namespace PRJ3.Simulator
 
         private void RegisterElevatorAnchorIfApplicable()
         {
-            if (elevatorArrivalAnchor == null)
+            if (stationType != StationType.ElevatorGroundTo18 && stationType != StationType.Elevator18ToGround)
             {
                 return;
             }
 
-            if (stationType == StationType.ElevatorGroundTo18 && Floor18TeleportRegistry.GroundLobbySpawn == null)
+            Transform anchor = elevatorArrivalAnchor;
+            if (anchor == null && transform.parent != null)
             {
-                Floor18TeleportRegistry.GroundLobbySpawn = elevatorArrivalAnchor;
+                string expectedName = stationType == StationType.ElevatorGroundTo18
+                    ? "GroundLobbySpawn"
+                    : "Floor18LobbySpawn";
+                Transform sibling = transform.parent.Find(expectedName);
+                if (sibling != null)
+                {
+                    anchor = sibling;
+                    elevatorArrivalAnchor = sibling;
+                }
             }
-            else if (stationType == StationType.Elevator18ToGround && Floor18TeleportRegistry.Floor18LobbySpawn == null)
+
+            if (stationType == StationType.ElevatorGroundTo18)
             {
-                Floor18TeleportRegistry.Floor18LobbySpawn = elevatorArrivalAnchor;
+                if (anchor != null)
+                {
+                    Floor18TeleportRegistry.GroundLobbySpawn = anchor;
+                }
+            }
+            else if (stationType == StationType.Elevator18ToGround)
+            {
+                if (anchor != null)
+                {
+                    Floor18TeleportRegistry.Floor18LobbySpawn = anchor;
+                }
+            }
+        }
+
+        private static float GetMinimumInteractRadius(StationType type)
+        {
+            switch (type)
+            {
+                case StationType.ElevatorGroundTo18:
+                case StationType.Elevator18ToGround:
+                    return 4.2f;
+                case StationType.Tower789Reception:
+                    return 4.0f;
+                case StationType.WaterDispenser:
+                    return 3.2f;
+                default:
+                    return 0.5f;
             }
         }
 
@@ -707,17 +807,25 @@ namespace PRJ3.Simulator
                 case StationType.GoldmoonLaptopDesk: return "Bàn Laptop Goldmoon Media";
                 case StationType.ClientMeetingCafe: return "Quán Cafe Gặp Khách Hàng";
                 case StationType.LedBillboard: return $"Màn LED {GetShortLedName(screenId)}";
+                case StationType.WaterDispenser: return "Bình nước mát";
                 default: return type.ToString();
             }
         }
     }
 
     /// <summary>
-    /// Lightweight static registry & teleport handler for Tower 789 Ground Lobby ↔ Floor 18 Goldmoon Media interior.
-    /// Automatically listens to <see cref="GoldmoonGameState.Floor18TransitionRequested"/> and teleports the local player.
+    /// Lightweight static registry &amp; bulletproof teleport handler for Tower 789 Ground Lobby ↔ Floor 18 Goldmoon Media interior.
+    /// Automatically listens to <see cref="GoldmoonGameState.Floor18TransitionRequested"/>, self-heals missing anchors
+    /// via live station/object lookup + exact Tower 789 coordinate fallbacks, and guarantees local player teleportation.
     /// </summary>
     public static class Floor18TeleportRegistry
     {
+        public static readonly Vector3 FallbackGroundLobbyPosition = new Vector3(135.8f, 0.55f, 351.4f);
+        public static readonly Quaternion FallbackGroundLobbyRotation = Quaternion.identity;
+
+        public static readonly Vector3 FallbackFloor18LobbyPosition = new Vector3(325.5f, 64.1f, 336.2f);
+        public static readonly Quaternion FallbackFloor18LobbyRotation = Quaternion.Euler(0f, 180f, 0f);
+
         public static Transform GroundLobbySpawn { get; set; }
         public static Transform Floor18LobbySpawn { get; set; }
 
@@ -737,8 +845,16 @@ namespace PRJ3.Simulator
 
         public static void RegisterAnchors(Transform groundLobbySpawn, Transform floor18LobbySpawn)
         {
-            GroundLobbySpawn = groundLobbySpawn;
-            Floor18LobbySpawn = floor18LobbySpawn;
+            if (groundLobbySpawn != null)
+            {
+                GroundLobbySpawn = groundLobbySpawn;
+            }
+
+            if (floor18LobbySpawn != null)
+            {
+                Floor18LobbySpawn = floor18LobbySpawn;
+            }
+
             EnsureSubscribed();
         }
 
@@ -761,6 +877,7 @@ namespace PRJ3.Simulator
 
         public static bool TryGetTeleportPose(bool toFloor18, out Vector3 worldPos, out Quaternion worldRot)
         {
+            // 1. Registered anchor Transform
             Transform anchor = toFloor18 ? Floor18LobbySpawn : GroundLobbySpawn;
             if (anchor != null)
             {
@@ -769,39 +886,97 @@ namespace PRJ3.Simulator
                 return true;
             }
 
-            // Fallback: locate the destination elevator station and place player 2.0m in front of its doors.
+            // 2. Active/inactive destination elevator station anchor or safe inward lobby offset
             StationType destType = toFloor18 ? StationType.Elevator18ToGround : StationType.ElevatorGroundTo18;
             InteractableStation destStation = InteractableStation.FindByType(destType);
+            if (destStation == null)
+            {
+                InteractableStation[] allStations = UnityEngine.Object.FindObjectsByType<InteractableStation>(
+                    FindObjectsInactive.Include,
+                    FindObjectsSortMode.None);
+                for (int i = 0; i < allStations.Length; i++)
+                {
+                    if (allStations[i] != null && allStations[i].StationType == destType)
+                    {
+                        destStation = allStations[i];
+                        break;
+                    }
+                }
+            }
+
             if (destStation != null)
             {
                 if (destStation.ElevatorArrivalAnchor != null)
                 {
+                    if (toFloor18) Floor18LobbySpawn = destStation.ElevatorArrivalAnchor;
+                    else GroundLobbySpawn = destStation.ElevatorArrivalAnchor;
+
                     worldPos = destStation.ElevatorArrivalAnchor.position;
                     worldRot = destStation.ElevatorArrivalAnchor.rotation;
                     return true;
                 }
 
-                Vector3 forward = destStation.transform.forward;
-                forward.y = 0f;
-                if (forward.sqrMagnitude < 0.001f)
-                {
-                    forward = Vector3.forward;
-                }
-                forward.Normalize();
-
-                worldPos = destStation.InteractionPosition + forward * 2.0f;
-                worldRot = Quaternion.LookRotation(forward, Vector3.up);
+                // Safe inward offset: Floor 18 elevator is on North wall (+Z -> step South -Z);
+                // Ground Lobby elevator is on South wall (-Z -> step North +Z).
+                Vector3 inwardOffset = toFloor18
+                    ? new Vector3(0f, 0.12f, -2.2f)
+                    : new Vector3(0f, 0.12f, 2.2f);
+                worldPos = destStation.InteractionPosition + inwardOffset;
+                worldRot = toFloor18 ? FallbackFloor18LobbyRotation : FallbackGroundLobbyRotation;
                 return true;
             }
 
-            worldPos = Vector3.zero;
-            worldRot = Quaternion.identity;
-            return false;
+            // 3. Direct named GameObject lookup in scene
+            GameObject namedAnchor = GameObject.Find(toFloor18 ? "Floor18LobbySpawn" : "GroundLobbySpawn");
+            if (namedAnchor != null)
+            {
+                if (toFloor18) Floor18LobbySpawn = namedAnchor.transform;
+                else GroundLobbySpawn = namedAnchor.transform;
+
+                worldPos = namedAnchor.transform.position;
+                worldRot = namedAnchor.transform.rotation;
+                return true;
+            }
+
+            // 4. Guaranteed exact Tower 789 coordinates fallback (teleport can NEVER fail due to null anchors!)
+            worldPos = toFloor18 ? FallbackFloor18LobbyPosition : FallbackGroundLobbyPosition;
+            worldRot = toFloor18 ? FallbackFloor18LobbyRotation : FallbackGroundLobbyRotation;
+            return true;
+        }
+
+        /// <summary>
+        /// Safety net called after elevator state transitions: if the local player is not yet
+        /// physically on the expected floor (e.g. due to event ordering or stale anchor refs),
+        /// executes teleportation immediately.
+        /// </summary>
+        public static void EnsurePlayerOnExpectedFloor(bool expectFloor18)
+        {
+            NetworkPlayerController localPlayer = ResolveLocalPlayer();
+            if (localPlayer == null)
+            {
+                return;
+            }
+
+            bool isPhysicallyOnFloor18 = localPlayer.transform.position.y >= 30f;
+            if (isPhysicallyOnFloor18 != expectFloor18)
+            {
+                ExecuteTeleportNow(localPlayer, expectFloor18);
+            }
         }
 
         private static void HandleFloor18Transition(bool toFloor18)
         {
-            NetworkPlayerController localPlayer = NetworkPlayerController.LocalInstance;
+            NetworkPlayerController localPlayer = ResolveLocalPlayer();
+            if (localPlayer == null)
+            {
+                return;
+            }
+
+            ExecuteTeleportNow(localPlayer, toFloor18);
+        }
+
+        private static void ExecuteTeleportNow(NetworkPlayerController localPlayer, bool toFloor18)
+        {
             if (localPlayer == null)
             {
                 return;
@@ -818,6 +993,40 @@ namespace PRJ3.Simulator
             }
 
             localPlayer.TeleportPlayer(targetPos, targetRot);
+
+            // Final verification: guarantee transform actually landed on the target floor
+            bool landedOnTarget = toFloor18
+                ? localPlayer.transform.position.y >= 30f
+                : localPlayer.transform.position.y < 30f;
+            if (!landedOnTarget)
+            {
+                CharacterController cc = localPlayer.GetComponent<CharacterController>();
+                bool wasEnabled = cc != null && cc.enabled;
+                if (cc != null) cc.enabled = false;
+                localPlayer.transform.SetPositionAndRotation(targetPos, targetRot);
+                Physics.SyncTransforms();
+                if (cc != null && wasEnabled) cc.enabled = true;
+            }
+        }
+
+        private static NetworkPlayerController ResolveLocalPlayer()
+        {
+            if (NetworkPlayerController.LocalInstance != null)
+            {
+                return NetworkPlayerController.LocalInstance;
+            }
+
+            NetworkPlayerController[] players = UnityEngine.Object.FindObjectsByType<NetworkPlayerController>(
+                FindObjectsSortMode.None);
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (players[i] != null && (!players[i].IsSpawned || players[i].IsOwner))
+                {
+                    return players[i];
+                }
+            }
+
+            return players.Length > 0 ? players[0] : null;
         }
     }
 }

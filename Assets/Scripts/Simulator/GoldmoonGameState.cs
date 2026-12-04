@@ -15,6 +15,11 @@ namespace PRJ3.Simulator
         public const int TotalDaysInMonth = 30;
         private const string SavePrefsKey = "PRJ3_GoldmoonGameState_v1";
         private const int MaxStoredLeads = 80;
+        private const float HungerDrainPerHour = 4.2f;
+        private const float ThirstDrainPerHour = 6.0f;
+        private const float FatigueRisePerHour = 4.8f;
+        private const float StarvationHealthDrainPerHour = 2.5f;
+        private const long HospitalEmergencyFeeVnd = 500000L;
 
         private static GoldmoonGameState _instance;
         private static bool _isQuitting;
@@ -51,6 +56,7 @@ namespace PRJ3.Simulator
         private bool _leaveOfficeToastShownToday;
         private bool _latePickupDialogueShownToday;
         private bool _lateNightReminderShownToday;
+        private float _nextSurvivalWarningTime;
 
         public SalesPipelineEngine Pipeline => _pipeline;
 
@@ -93,7 +99,11 @@ namespace PRJ3.Simulator
         public bool HasFloor18Card { get; private set; }
         public bool HasCccd { get; private set; } = true;
 
-        public int Energy { get; private set; } = 100;
+        public float Health { get; private set; } = 100f;
+        public float Hunger { get; private set; } = 72f;
+        public float Thirst { get; private set; } = 75f;
+        public float Fatigue { get; private set; } = 15f;
+        public int Energy => Mathf.RoundToInt(Mathf.Clamp(100f - Fatigue, 0f, 100f));
         public int LinhAffection { get; private set; } = 75;
         public long TotalCommissionVnd { get; private set; }
         public int TotalCallsMade { get; private set; }
@@ -113,6 +123,8 @@ namespace PRJ3.Simulator
         public event Action<string, string> DialogueRequested;
         public event Action<bool> Floor18TransitionRequested;
         public event Action<string> ToastRequested;
+        public event Action<FirstPersonActionAnimType> FirstPersonActionAnimRequested;
+        public event Action<float> CrashFeedbackRequested;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
@@ -146,6 +158,12 @@ namespace PRJ3.Simulator
                 RecomputeStage();
                 _lastBroadcastMinute = GetTotalMinutes();
             }
+
+            Floor18TeleportRegistry.EnsureSubscribed();
+            if (Application.isPlaying)
+            {
+                HanoiTimeOfDayLighting.EnsureInstance();
+            }
         }
 
         private void OnApplicationQuit()
@@ -169,7 +187,8 @@ namespace PRJ3.Simulator
             }
 
             // 1 real second = 1 in-game minute = 1/60 in-game hour.
-            TimeOfDayHours += Time.deltaTime / 60f;
+            float deltaHours = Time.deltaTime / 60f;
+            TimeOfDayHours += deltaHours;
             if (TimeOfDayHours >= 23.95f)
             {
                 TimeOfDayHours = 23.95f;
@@ -177,6 +196,39 @@ namespace PRJ3.Simulator
                 {
                     _lateNightReminderShownToday = true;
                     RaiseToast("Đã gần nửa đêm (23:57)! Hãy về giường ngủ để sang ngày mới.");
+                }
+            }
+
+            // Realistic time-based survival drain
+            Hunger = Mathf.Clamp(Hunger - HungerDrainPerHour * deltaHours, 0f, 100f);
+            Thirst = Mathf.Clamp(Thirst - ThirstDrainPerHour * deltaHours, 0f, 100f);
+            Fatigue = Mathf.Clamp(Fatigue + FatigueRisePerHour * deltaHours, 0f, 100f);
+
+            if (Hunger <= 5f || Thirst <= 5f)
+            {
+                Health = Mathf.Clamp(Health - StarvationHealthDrainPerHour * deltaHours, 0f, 100f);
+
+                if (Time.unscaledTime >= _nextSurvivalWarningTime)
+                {
+                    _nextSurvivalWarningTime = Time.unscaledTime + 20f;
+                    if (Hunger <= 5f && Thirst <= 5f)
+                    {
+                        RaiseToast("Cảnh báo: Đang rất đói & khát! Máu đang giảm — hãy ăn uống ngay!");
+                    }
+                    else if (Hunger <= 5f)
+                    {
+                        RaiseToast("Cảnh báo: Bụng đói cồn cào! Máu đang giảm — hãy ăn gì đó ngay!");
+                    }
+                    else
+                    {
+                        RaiseToast("Cảnh báo: Khát khô cổ! Máu đang giảm — hãy uống nước ngay!");
+                    }
+                }
+
+                if (Health <= 0f)
+                {
+                    TriggerHospitalEmergency(fromCrash: false);
+                    return;
                 }
             }
 
@@ -477,8 +529,10 @@ namespace PRJ3.Simulator
 
             Today.AteMorningSausage = true;
             AdvanceTimeMinutes(15);
-            AdjustEnergy(15);
+            AdjustHunger(35f);
+            AdjustFatigue(-6f);
             AdjustLinhAffection(2);
+            FirstPersonActionAnimRequested?.Invoke(FirstPersonActionAnimType.EatSausage);
 
             if (Today.IsMorningRoutineComplete && !Today.DroppedLinhAtDinhThon)
             {
@@ -490,7 +544,7 @@ namespace PRJ3.Simulator
                 RaiseDialogue("Linh", "Anh ăn xúc xích nóng đi rồi vào đánh răng rửa mặt nhé, xong đưa em ra Đình Thôn với!");
             }
 
-            RaiseToast("Đã ăn sáng xúc xích Linh nấu (+15 năng lượng).");
+            RaiseToast("Đã ăn sáng xúc xích Linh nấu (+35% Đói, -6% Mệt).");
             RecomputeStage();
             NotifyStateChanged();
         }
@@ -510,7 +564,9 @@ namespace PRJ3.Simulator
 
             Today.BrushedAndWashed = true;
             AdvanceTimeMinutes(10);
-            AdjustEnergy(5);
+            AdjustFatigue(-10f);
+            AdjustThirst(8f);
+            FirstPersonActionAnimRequested?.Invoke(FirstPersonActionAnimType.BrushAndWash);
 
             if (Today.IsMorningRoutineComplete && !Today.DroppedLinhAtDinhThon)
             {
@@ -522,7 +578,52 @@ namespace PRJ3.Simulator
                 RaiseDialogue("Linh", "Đánh răng xong ra ăn xúc xích em rán sẵn cho nóng nha anh!");
             }
 
-            RaiseToast("Đã đánh răng & rửa mặt sạch sẽ (+5 năng lượng).");
+            RaiseToast("Đã đánh răng & rửa mặt sạch sẽ (-10% Mệt, +8% Khát).");
+            RecomputeStage();
+            NotifyStateChanged();
+        }
+
+        public void PerformDrinkWater()
+        {
+            if (IsMonthEnded)
+            {
+                return;
+            }
+
+            AdjustThirst(45f);
+            AdjustFatigue(-5f);
+            AdvanceTimeMinutes(2);
+            RaiseToast("Đã uống nước mát giải khát (+45% Khát)");
+            RecomputeStage();
+            NotifyStateChanged();
+        }
+
+        /// <summary>
+        /// Applies scooter crash impact damage based on collision speed, triggers HUD crash flash,
+        /// and evacuates the player to Bệnh viện 19-8 if Health drops to 0.
+        /// </summary>
+        public void ApplyScooterCrashDamage(float impactSpeedKmh)
+        {
+            if (IsMonthEnded)
+            {
+                return;
+            }
+
+            float damage = Mathf.Clamp((impactSpeedKmh - 18f) * 0.85f, 10f, 38f);
+            float damageNorm = Mathf.Clamp01(damage / 38f);
+
+            Health = Mathf.Clamp(Health - damage, 0f, 100f);
+            Fatigue = Mathf.Clamp(Fatigue + 8f, 0f, 100f);
+
+            CrashFeedbackRequested?.Invoke(damageNorm);
+            RaiseToast($"Ngã xe! Mất {Mathf.RoundToInt(damage)} máu (Còn {Mathf.RoundToInt(Health)}% Máu).");
+
+            if (Health <= 0f)
+            {
+                TriggerHospitalEmergency(fromCrash: true);
+                return;
+            }
+
             RecomputeStage();
             NotifyStateChanged();
         }
@@ -597,18 +698,22 @@ namespace PRJ3.Simulator
                 return;
             }
 
+            Floor18TeleportRegistry.EnsureSubscribed();
+
             if (goingUpTo18)
             {
                 if (!HasFloor18Card)
                 {
-                    RaiseDialogue("Lễ tân 789", "Anh ơi cần thẻ từ mới bấm được tầng 18! Ra quầy lễ tân đổi CCCD lấy thẻ trước nhé.");
-                    RaiseToast("Chưa có thẻ tầng 18! Hãy đổi CCCD tại Lễ tân Cao ốc 789 trước.");
+                    const string noCardWarning = "Bạn cần ra Quầy Lễ Tân bên cạnh đổi CCCD lấy thẻ tầng 18 trước!";
+                    RaiseDialogue("Lễ tân 789", noCardWarning);
+                    RaiseToast(noCardWarning);
                     return;
                 }
 
                 IsOnFloor18 = true;
                 AdvanceTimeMinutes(3);
                 Floor18TransitionRequested?.Invoke(true);
+                Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(true);
                 RaiseToast("Thang máy Cao ốc 789 → Tầng 18 (Goldmoon Media).");
             }
             else
@@ -616,6 +721,7 @@ namespace PRJ3.Simulator
                 IsOnFloor18 = false;
                 AdvanceTimeMinutes(3);
                 Floor18TransitionRequested?.Invoke(false);
+                Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(false);
 
                 if (TimeOfDayHours >= 17.5f && Today.CheckedInFingerprint && !Today.CheckedOutFingerprint)
                 {
@@ -713,9 +819,12 @@ namespace PRJ3.Simulator
                 AdvanceTimeMinutes(30);
             }
 
-            AdjustEnergy(30);
+            AdjustHunger(40f);
+            AdjustThirst(30f);
+            AdjustFatigue(-32f);
+            AdjustHealth(10f);
             RaiseDialogue("Đồng nghiệp Goldmoon", "Ăn trưa với chợp mắt 30 phút ở văn phòng tỉnh táo hẳn! Vào ca chiều chiến tiếp chốt deal LED nào!");
-            RaiseToast("Đã ăn trưa & nghỉ trưa (+30 năng lượng).");
+            RaiseToast("Đã ăn trưa & nghỉ trưa (+40% Đói, +30% Khát, -32% Mệt, +10% Máu).");
             RecomputeStage();
             NotifyStateChanged();
         }
@@ -786,7 +895,7 @@ namespace PRJ3.Simulator
             IsLinhRidingWithPlayer = false;
             Today.CookedDinner = true;
             AdvanceTimeMinutes(35);
-            AdjustEnergy(-8);
+            AdjustFatigue(5f);
             AdjustLinhAffection(3);
 
             RaiseDialogue("Linh", "Thơm quá anh ơi! Canh chua với thịt rang cháy cạnh xong rồi, anh đi tắm đi rồi ra ăn cơm cho mát!");
@@ -817,9 +926,10 @@ namespace PRJ3.Simulator
             IsLinhRidingWithPlayer = false;
             Today.Showered = true;
             AdvanceTimeMinutes(20);
-            AdjustEnergy(18);
+            AdjustFatigue(-20f);
+            AdjustHealth(8f);
 
-            RaiseToast("Tắm nước ấm xong sảng khoái hẳn (+18 năng lượng)!");
+            RaiseToast("Tắm nước ấm xong sảng khoái hẳn (-20% Mệt, +8% Máu)!");
             RecomputeStage();
             NotifyStateChanged();
         }
@@ -846,11 +956,14 @@ namespace PRJ3.Simulator
             IsLinhRidingWithPlayer = false;
             Today.AteDinner = true;
             AdvanceTimeMinutes(30);
-            AdjustEnergy(22);
+            AdjustHunger(50f);
+            AdjustThirst(25f);
+            AdjustFatigue(-15f);
+            AdjustHealth(15f);
             AdjustLinhAffection(3);
 
             RaiseDialogue("Linh", "Cơm nhà vẫn ngon nhất anh nhỉ! Hôm nay gọi khách sale LED có nhiều đơn tiềm năng không? Ăn xong rửa bát rồi nghỉ sớm nhé.");
-            RaiseToast("Đã ăn cơm tối cùng Linh (+22 năng lượng, +3 thiện cảm).");
+            RaiseToast("Đã ăn cơm tối cùng Linh (+50% Đói, +25% Khát, -15% Mệt, +15% Máu).");
             RecomputeStage();
             NotifyStateChanged();
         }
@@ -877,7 +990,7 @@ namespace PRJ3.Simulator
             IsLinhRidingWithPlayer = false;
             Today.WashedDishes = true;
             AdvanceTimeMinutes(15);
-            AdjustEnergy(-4);
+            AdjustFatigue(3f);
             AdjustLinhAffection(4);
 
             RaiseDialogue("Linh", "Cảm ơn anh rửa bát giúp em nha! Cả ngày chạy ngoài đường mệt rồi, lên giường nghỉ ngơi chuẩn bị cho ngày mai thôi.");
@@ -894,7 +1007,7 @@ namespace PRJ3.Simulator
                 return;
             }
 
-            bool canSleep = TimeOfDayHours >= 19.5f || Today.WashedDishes || Energy <= 15 || Today.CheckedOutFingerprint;
+            bool canSleep = TimeOfDayHours >= 19.5f || Today.WashedDishes || Energy <= 15 || Fatigue >= 85f || Today.CheckedOutFingerprint;
             if (!canSleep)
             {
                 RaiseToast("Vẫn đang ban ngày! Hãy hoàn thành công việc ở Goldmoon Media rồi tối về ngủ nhé.");
@@ -936,7 +1049,10 @@ namespace PRJ3.Simulator
             IsOnFloor18 = false;
             HasFloor18Card = false;
             HasCccd = true;
-            Energy = 100;
+            Fatigue = 10f;
+            Health = Mathf.Min(100f, Health + 35f);
+            Hunger = 70f;
+            Thirst = 72f;
             ResetDailyReminderFlags();
 
             // Roll forward any pending booked meetings from earlier days so the player never loses a warm client.
@@ -952,10 +1068,11 @@ namespace PRJ3.Simulator
             if (wasOnFloor18)
             {
                 Floor18TransitionRequested?.Invoke(false);
+                Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(false);
             }
 
             RaiseDialogue("Linh", $"Chào buổi sáng ngày {CurrentDay}/{TotalDaysInMonth} anh ơi! Em rán xúc xích xong rồi, dậy ăn sáng nhé!");
-            RaiseToast($"Ngày {CurrentDay}/{TotalDaysInMonth} — 07:00. Năng lượng hồi đầy 100%!");
+            RaiseToast($"Ngày {CurrentDay}/{TotalDaysInMonth} — 07:00. Ngủ ngon hồi phục thể lực!");
             SaveProgress();
             RecomputeStage();
             _lastBroadcastMinute = GetTotalMinutes();
@@ -977,7 +1094,7 @@ namespace PRJ3.Simulator
 
             TrimStoredLeadsIfNeeded();
             AdvanceTimeMinutes(10);
-            AdjustEnergy(-4);
+            AdjustFatigue(3.5f);
 
             string industryName = SalesPipelineEngine.GetIndustryNameVi(industry);
             RaiseToast($"Quét {channel}: tìm thấy {generated.Length} liên hệ ngành {industryName}!");
@@ -1017,7 +1134,7 @@ namespace PRJ3.Simulator
             }
 
             AdvanceTimeMinutes(5);
-            AdjustEnergy(-3);
+            AdjustFatigue(2.5f);
 
             if (positive)
             {
@@ -1059,7 +1176,7 @@ namespace PRJ3.Simulator
 
             TotalProposalsSent++;
             AdvanceTimeMinutes(15);
-            AdjustEnergy(-4);
+            AdjustFatigue(3.5f);
 
             if (booked)
             {
@@ -1125,7 +1242,7 @@ namespace PRJ3.Simulator
 
             bool closed = _pipeline.ResolveClientMeeting(lead, pitchIndex, CalculateMoodBonus(), out outcome, out signed);
             AdvanceTimeMinutes(45);
-            AdjustEnergy(-10);
+            AdjustFatigue(5.0f);
 
             if (closed && signed != null)
             {
@@ -1193,7 +1310,7 @@ namespace PRJ3.Simulator
             contract.NeedsPhotoAcceptance = false;
             PhotosAcceptedCount++;
             AdvanceTimeMinutes(20);
-            AdjustEnergy(-5);
+            AdjustFatigue(4.0f);
 
             LedScreenInfo screenInfo = SalesPipelineEngine.GetLedScreenInfo(screen);
             message = $"Đã chụp nghiệm thu màn LED {screenInfo.DisplayName} và gửi Zalo cho {contract.ContactName} ({contract.ClientCompany})!";
@@ -1212,6 +1329,8 @@ namespace PRJ3.Simulator
             {
                 return;
             }
+
+            float previousHours = TimeOfDayHours;
 
             if (TimeOfDayHours < 9.0f)
             {
@@ -1247,6 +1366,14 @@ namespace PRJ3.Simulator
                 return;
             }
 
+            float skippedHours = Mathf.Max(0f, TimeOfDayHours - previousHours);
+            if (skippedHours > 0f)
+            {
+                Hunger = Mathf.Clamp(Hunger - HungerDrainPerHour * skippedHours * 0.6f, 8f, 100f);
+                Thirst = Mathf.Clamp(Thirst - ThirstDrainPerHour * skippedHours * 0.6f, 8f, 100f);
+                Fatigue = Mathf.Clamp(Fatigue + FatigueRisePerHour * skippedHours * 0.6f, 0f, 92f);
+            }
+
             CheckTimeMilestones();
             RecomputeStage();
             _lastBroadcastMinute = GetTotalMinutes();
@@ -1265,7 +1392,10 @@ namespace PRJ3.Simulator
             IsOnFloor18 = false;
             HasFloor18Card = false;
             HasCccd = true;
-            Energy = 100;
+            Health = 100f;
+            Hunger = 72f;
+            Thirst = 75f;
+            Fatigue = 15f;
             LinhAffection = 75;
             TotalCommissionVnd = 0L;
             TotalCallsMade = 0;
@@ -1294,6 +1424,7 @@ namespace PRJ3.Simulator
             if (wasOnFloor18)
             {
                 Floor18TransitionRequested?.Invoke(false);
+                Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(false);
             }
 
             RecomputeStage();
@@ -1317,6 +1448,11 @@ namespace PRJ3.Simulator
                     HasFloor18Card = HasFloor18Card,
                     HasCccd = HasCccd,
                     Energy = Energy,
+                    Health = Health,
+                    Hunger = Hunger,
+                    Thirst = Thirst,
+                    Fatigue = Fatigue,
+                    HasSurvivalFields = true,
                     LinhAffection = LinhAffection,
                     TotalCommissionVnd = TotalCommissionVnd,
                     TotalCallsMade = TotalCallsMade,
@@ -1370,7 +1506,20 @@ namespace PRJ3.Simulator
                 IsOnFloor18 = payload.IsOnFloor18;
                 HasFloor18Card = payload.HasFloor18Card;
                 HasCccd = payload.HasCccd;
-                Energy = Mathf.Clamp(payload.Energy, 0, 100);
+                if (payload.HasSurvivalFields)
+                {
+                    Health = Mathf.Clamp(payload.Health, 1f, 100f);
+                    Hunger = Mathf.Clamp(payload.Hunger, 0f, 100f);
+                    Thirst = Mathf.Clamp(payload.Thirst, 0f, 100f);
+                    Fatigue = Mathf.Clamp(payload.Fatigue, 0f, 100f);
+                }
+                else
+                {
+                    Health = 100f;
+                    Hunger = 72f;
+                    Thirst = 75f;
+                    Fatigue = Mathf.Clamp(100f - Mathf.Clamp(payload.Energy, 0, 100), 0f, 100f);
+                }
                 LinhAffection = Mathf.Clamp(payload.LinhAffection, 0, 100);
                 TotalCommissionVnd = Math.Max(0L, payload.TotalCommissionVnd);
                 TotalCallsMade = Math.Max(0, payload.TotalCallsMade);
@@ -1437,7 +1586,53 @@ namespace PRJ3.Simulator
 
         private void AdjustEnergy(int delta)
         {
-            Energy = Mathf.Clamp(Energy + delta, 0, 100);
+            AdjustFatigue(-delta);
+        }
+
+        private void AdjustHealth(float delta)
+        {
+            Health = Mathf.Clamp(Health + delta, 0f, 100f);
+        }
+
+        private void AdjustHunger(float delta)
+        {
+            Hunger = Mathf.Clamp(Hunger + delta, 0f, 100f);
+        }
+
+        private void AdjustThirst(float delta)
+        {
+            Thirst = Mathf.Clamp(Thirst + delta, 0f, 100f);
+        }
+
+        private void AdjustFatigue(float delta)
+        {
+            Fatigue = Mathf.Clamp(Fatigue + delta, 0f, 100f);
+        }
+
+        private void TriggerHospitalEmergency(bool fromCrash)
+        {
+            if (TimeOfDayHours < 22.0f)
+            {
+                TimeOfDayHours = Mathf.Min(22.0f, TimeOfDayHours + 2.0f);
+            }
+
+            Health = 65f;
+            Fatigue = 35f;
+            Thirst = 65f;
+            Hunger = 65f;
+            TotalCommissionVnd = Math.Max(0L, TotalCommissionVnd - HospitalEmergencyFeeVnd);
+
+            string emergencyMsg = fromCrash
+                ? "Bạn bị ngã xe kiệt sức và được đưa vào cấp cứu tại Bệnh viện 19-8 (viện phí 500.000 đ). Hãy chạy xe cẩn thận, ăn uống và nghỉ ngơi đầy đủ nhé!"
+                : "Bạn bị ngã xe kiệt sức và được đưa vào cấp cứu tại Bệnh viện 19-8 do suy nhược (viện phí 500.000 đ). Hãy nhớ ăn uống đầy đủ nhé!";
+
+            RaiseDialogue("Bệnh viện 19-8", emergencyMsg);
+            RaiseToast("Cấp cứu Bệnh viện 19-8 (+2h, -500.000 đ viện phí, hồi 65% Máu).");
+
+            CheckTimeMilestones();
+            RecomputeStage();
+            _lastBroadcastMinute = GetTotalMinutes();
+            NotifyStateChanged();
         }
 
         private void AdjustLinhAffection(int delta)
@@ -1463,6 +1658,7 @@ namespace PRJ3.Simulator
             _leaveOfficeToastShownToday = false;
             _latePickupDialogueShownToday = false;
             _lateNightReminderShownToday = false;
+            _nextSurvivalWarningTime = 0f;
         }
 
         private void CheckTimeMilestones()

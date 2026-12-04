@@ -1,10 +1,13 @@
+using System;
+using PRJ3.Simulator;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace PRJ3.Scooter
 {
     /// <summary>
-    /// Server-authoritative networked minimalist motor scooter with zero-lag local driver control visuals.
+    /// Server-authoritative networked minimalist motor scooter with zero-lag local driver control visuals,
+    /// live handlebar LCD dashboard + odometer, dusk/night headlight lighting, and high-speed collision / skid crash physics.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     [RequireComponent(typeof(NetworkObject))]
@@ -34,15 +37,32 @@ namespace PRJ3.Scooter
         [SerializeField] private float collisionProbeHeight = 0.56f;
         [SerializeField] private float collisionClearance = 0.62f;
 
+        [Header("Crash Physics")]
+        [SerializeField] private float crashCollisionSpeedMs = 6.8f;  // ~24.5 km/h
+        [SerializeField] private float skidEntrySpeedMs = 14.5f;      // ~52.2 km/h
+        [SerializeField] private float skidSustainSeconds = 0.55f;
+        [SerializeField] private float crashedSideRollDegrees = 74f;
+        [SerializeField] private float crashCooldownSeconds = 1.5f;
+
         public NetworkVariable<ulong> DriverClientId = new NetworkVariable<ulong>(NoDriverId);
         public NetworkVariable<float> CurrentSpeedKmh = new NetworkVariable<float>(0f);
         public NetworkVariable<float> CurrentSteer = new NetworkVariable<float>(0f);
         public NetworkVariable<float> CurrentThrottle = new NetworkVariable<float>(0f);
         public NetworkVariable<float> CurrentBrake = new NetworkVariable<float>(0f);
+        public NetworkVariable<bool> CrashedState = new NetworkVariable<bool>(false);
+        public NetworkVariable<float> CrashRollSide = new NetworkVariable<float>(1f);
 
         public ScooterRigRefs Rig { get; private set; }
         public bool IsOccupied => DriverClientId.Value != NoDriverId;
         public bool IsDrivenBy(ulong clientId) => DriverClientId.Value == clientId;
+        public bool IsCrashed => _localCrashedOverride || CrashedState.Value;
+        public float OdometerKm { get; private set; }
+
+        /// <summary>
+        /// Fired on the driver's machine when this scooter suffers a high-speed collision, extreme skid fall,
+        /// or scripted crash. Passes impact speed in km/h.
+        /// </summary>
+        public event Action<float> DriverCrashed;
 
         // Server simulation state
         private float _serverThrottle;
@@ -52,6 +72,13 @@ namespace PRJ3.Scooter
         private float _forwardSpeedMs;
         private float _verticalVelocity;
         private float _reverseHoldTimer;
+        private float _skidFallTimer;
+        private float _skidPeakSpeedMs;
+        private float _crashCooldownUntil;
+
+        // Fallback crash state if triggered outside NGO spawn (e.g., unit/offline scene tests)
+        private bool _localCrashedOverride;
+        private float _localCrashRollSide = 1f;
 
         // Local predicted driver visuals (zero-lag feedback for local rider)
         private bool _hasLocalPrediction;
@@ -65,20 +92,28 @@ namespace PRJ3.Scooter
         private float _visBrake;
         private float _visLeanDeg;
         private float _visPitchDeg;
+        private float _crashFallBlend;
 
-        // Cached base local rotations from procedural rig
+        // Cached base local transforms from procedural rig
         private Quaternion _handlebarBaseRot = Quaternion.identity;
         private Quaternion _throttleBaseRot = Quaternion.identity;
         private Quaternion _leftLeverBaseRot = Quaternion.identity;
         private Quaternion _rightLeverBaseRot = Quaternion.identity;
         private Quaternion _bodyBaseRot = Quaternion.identity;
+        private Vector3 _bodyBaseLocalPos = Vector3.zero;
         private bool _baseRotationsCached;
+
         private Material _taillightMat;
         private bool _taillightBraking;
+        private Material _headlightMat;
+        private bool _headlightBright;
+        private bool _headlightRegistered;
 
         private static readonly int EmissionColorProp = Shader.PropertyToID("_EmissionColor");
         private static readonly Color TaillightIdleEmission = new Color(0.95f, 0.12f, 0.12f, 1f) * 1.5f;
         private static readonly Color TaillightBrakeEmission = new Color(1.0f, 0.10f, 0.10f, 1f) * 3.4f;
+        private static readonly Color HeadlightDayEmission = new Color(1.0f, 0.96f, 0.84f, 1f) * 1.4f;
+        private static readonly Color HeadlightNightEmission = new Color(1.0f, 0.96f, 0.86f, 1f) * 3.8f;
 
         private void Awake()
         {
@@ -90,6 +125,7 @@ namespace PRJ3.Scooter
             base.OnNetworkSpawn();
             EnsureVisualBuilt();
             ScooterVisualBuilder.ApplyBodyColor(Rig, bodyColor);
+            RegisterHeadlightWithLightingSystem();
 
             DriverClientId.OnValueChanged += HandleDriverChanged;
 
@@ -108,7 +144,13 @@ namespace PRJ3.Scooter
                 NetworkManager.OnClientDisconnectCallback -= HandleClientDisconnected;
             }
 
+            UnregisterHeadlightFromLightingSystem();
             base.OnNetworkDespawn();
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterHeadlightFromLightingSystem();
         }
 
         /// <summary>
@@ -134,6 +176,106 @@ namespace PRJ3.Scooter
             _localPredSteer = Mathf.Clamp(steer, -1f, 1f);
         }
 
+        /// <summary>
+        /// Triggers a crash immediately (for automated Play Mode verification or scripted events).
+        /// Works from both server/host and client (relays to server when spawned as a client).
+        /// </summary>
+        public void TriggerScriptedCrash(float impactSpeedKmh)
+        {
+            float clampedKmh = Mathf.Clamp(impactSpeedKmh > 0.1f ? impactSpeedKmh : 36f, 18f, 95f);
+            float side = Mathf.Abs(_visSteer) > 0.1f ? -Mathf.Sign(_visSteer) : 1f;
+
+            if (!IsSpawned)
+            {
+                _localCrashedOverride = true;
+                _localCrashRollSide = side;
+                _forwardSpeedMs = 0f;
+                ResetServerInputs();
+                DriverCrashed?.Invoke(clampedKmh);
+                return;
+            }
+
+            if (IsServer)
+            {
+                TriggerCrash(clampedKmh, side, ignoreCooldown: true);
+            }
+            else
+            {
+                RequestScriptedCrashServerRpc(clampedKmh, side);
+            }
+        }
+
+        /// <summary>
+        /// Server-side crash handler: halts scooter, tips body visual onto its side, notifies driver to tumble,
+        /// and ejects the driver so the bike lies crashed on the asphalt until re-mounted.
+        /// </summary>
+        public void TriggerCrash(float impactSpeedKmh, float fallSide = 1f, bool ignoreCooldown = false)
+        {
+            if (!ignoreCooldown && Time.time < _crashCooldownUntil)
+            {
+                return;
+            }
+
+            _crashCooldownUntil = Time.time + crashCooldownSeconds;
+            float clampedKmh = Mathf.Clamp(impactSpeedKmh, 18f, 95f);
+            float resolvedSide = fallSide >= 0f ? 1f : -1f;
+
+            _forwardSpeedMs = Mathf.Clamp(_forwardSpeedMs * 0.12f, -1f, 1.2f);
+            _skidFallTimer = 0f;
+            _skidPeakSpeedMs = 0f;
+            ResetServerInputs();
+
+            if (IsSpawned && IsServer)
+            {
+                ulong crashedDriverId = DriverClientId.Value;
+                CrashedState.Value = true;
+                CrashRollSide.Value = resolvedSide;
+                CurrentSpeedKmh.Value = _forwardSpeedMs * 3.6f;
+                CurrentThrottle.Value = 0f;
+                CurrentBrake.Value = 0f;
+
+                // Notify driver BEFORE clearing DriverClientId so NetworkPlayerController enters crash-tumble mode
+                NotifyDriverCrashedClientRpc(crashedDriverId, clampedKmh, resolvedSide);
+
+                if (crashedDriverId != NoDriverId)
+                {
+                    DriverClientId.Value = NoDriverId;
+                }
+            }
+            else if (!IsSpawned)
+            {
+                _localCrashedOverride = true;
+                _localCrashRollSide = resolvedSide;
+                DriverCrashed?.Invoke(clampedKmh);
+            }
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        private void RequestScriptedCrashServerRpc(float impactSpeedKmh, float fallSide)
+        {
+            TriggerCrash(impactSpeedKmh, fallSide, ignoreCooldown: true);
+        }
+
+        [Rpc(SendTo.Everyone)]
+        private void NotifyDriverCrashedClientRpc(ulong crashedDriverClientId, float impactSpeedKmh, float fallSide)
+        {
+            _localCrashRollSide = fallSide >= 0f ? 1f : -1f;
+            _hasLocalPrediction = false;
+            _localPredThrottle = 0f;
+            _localPredBrake = 0f;
+            _localPredSteer = 0f;
+
+            bool isTargetDriver =
+                NetworkManager == null ||
+                crashedDriverClientId == NoDriverId ||
+                NetworkManager.LocalClientId == crashedDriverClientId;
+
+            if (isTargetDriver)
+            {
+                DriverCrashed?.Invoke(impactSpeedKmh);
+            }
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         public void RequestMountServerRpc(RpcParams rpcParams = default)
         {
@@ -141,6 +283,13 @@ namespace PRJ3.Scooter
             {
                 return;
             }
+
+            // Smoothly upright the scooter when the rider picks it back up and mounts
+            if (CrashedState.Value)
+            {
+                CrashedState.Value = false;
+            }
+            _localCrashedOverride = false;
 
             DriverClientId.Value = rpcParams.Receive.SenderClientId;
             ResetServerInputs();
@@ -166,6 +315,12 @@ namespace PRJ3.Scooter
                 return;
             }
 
+            if (IsCrashed)
+            {
+                ResetServerInputs();
+                return;
+            }
+
             _serverThrottle = Mathf.Clamp01(throttle);
             _serverBrake = Mathf.Clamp01(brake);
             _serverSteer = Mathf.Clamp(steer, -1f, 1f);
@@ -173,20 +328,31 @@ namespace PRJ3.Scooter
 
         /// <summary>
         /// Returns an unobstructed world-space position next to the scooter for safe dismounting.
-        /// Checks DismountPointLeft first, then DismountPointRight, then a rear fallback.
+        /// When crashed on its side, prefers the upright side away from the fallen body first.
         /// </summary>
         public Vector3 GetSafeDismountPosition()
         {
             EnsureVisualBuilt();
 
-            if (Rig != null && Rig.DismountPointLeft != null && IsDismountSpotClear(Rig.DismountPointLeft.position, out Vector3 leftPos))
+            Transform firstChoice = Rig != null ? Rig.DismountPointLeft : null;
+            Transform secondChoice = Rig != null ? Rig.DismountPointRight : null;
+
+            // Positive roll around +Z tips the scooter toward -X (left), so eject to +X (right) first
+            float rollSide = IsSpawned ? CrashRollSide.Value : _localCrashRollSide;
+            if (IsCrashed && rollSide > 0f)
             {
-                return leftPos;
+                firstChoice = Rig != null ? Rig.DismountPointRight : null;
+                secondChoice = Rig != null ? Rig.DismountPointLeft : null;
             }
 
-            if (Rig != null && Rig.DismountPointRight != null && IsDismountSpotClear(Rig.DismountPointRight.position, out Vector3 rightPos))
+            if (firstChoice != null && IsDismountSpotClear(firstChoice.position, out Vector3 primaryPos))
             {
-                return rightPos;
+                return primaryPos;
+            }
+
+            if (secondChoice != null && IsDismountSpotClear(secondChoice.position, out Vector3 secondaryPos))
+            {
+                return secondaryPos;
             }
 
             Vector3 rearFallback = transform.position - transform.forward * 1.45f + Vector3.up * 0.1f;
@@ -206,7 +372,7 @@ namespace PRJ3.Scooter
 
             float dt = Time.fixedDeltaTime;
 
-            if (!IsOccupied)
+            if (!IsOccupied || IsCrashed)
             {
                 ResetServerInputs();
             }
@@ -228,9 +394,9 @@ namespace PRJ3.Scooter
 
             bool isLocalDriver = IsSpawned && NetworkManager != null && IsDrivenBy(NetworkManager.LocalClientId);
 
-            float targetThrottle = (isLocalDriver && _hasLocalPrediction) ? _localPredThrottle : CurrentThrottle.Value;
-            float targetBrake = (isLocalDriver && _hasLocalPrediction) ? _localPredBrake : CurrentBrake.Value;
-            float targetSteer = (isLocalDriver && _hasLocalPrediction) ? _localPredSteer : CurrentSteer.Value;
+            float targetThrottle = (isLocalDriver && _hasLocalPrediction && !IsCrashed) ? _localPredThrottle : CurrentThrottle.Value;
+            float targetBrake = (isLocalDriver && _hasLocalPrediction && !IsCrashed) ? _localPredBrake : CurrentBrake.Value;
+            float targetSteer = (isLocalDriver && _hasLocalPrediction && !IsCrashed) ? _localPredSteer : CurrentSteer.Value;
 
             float dt = Time.deltaTime;
             float smooth = 1f - Mathf.Exp(-18f * dt);
@@ -239,27 +405,56 @@ namespace PRJ3.Scooter
             _visThrottle = Mathf.Lerp(_visThrottle, targetThrottle, smooth);
             _visBrake = Mathf.Lerp(_visBrake, targetBrake, smooth);
 
-            float speedMs = CurrentSpeedKmh.Value / 3.6f;
+            float speedKmh = CurrentSpeedKmh.Value;
+            float speedMs = speedKmh / 3.6f;
 
-            // 1. Handlebar steering around angled steering column
-            if (Rig.HandlebarPivot != null)
+            // Integrate odometer cleanly while moving (single source of truth, no host double-counting)
+            if (Mathf.Abs(speedMs) > 0.05f && dt > 0f)
             {
-                Rig.HandlebarPivot.localRotation = _handlebarBaseRot * Quaternion.Euler(0f, _visSteer * 28f, 0f);
+                OdometerKm += Mathf.Abs(speedMs) * dt * 0.001f;
             }
 
-            // 2. Subtle lean into turns + crisp suspension pitch
+            // Smooth crash lay-down & mount upright blend
+            bool crashedNow = IsCrashed;
+            float fallSpeed = crashedNow ? 10.5f : 6.5f;
+            _crashFallBlend = Mathf.Lerp(_crashFallBlend, crashedNow ? 1f : 0f, 1f - Mathf.Exp(-fallSpeed * dt));
+            if (!crashedNow && _crashFallBlend < 0.001f)
+            {
+                _crashFallBlend = 0f;
+            }
+
+            float rollSide = IsSpawned ? CrashRollSide.Value : _localCrashRollSide;
+            if (Mathf.Abs(rollSide) < 0.5f)
+            {
+                rollSide = 1f;
+            }
+
+            // 1. Handlebar steering around angled steering column (kicks naturally when lying crashed)
+            if (Rig.HandlebarPivot != null)
+            {
+                float crashedSteerDeg = rollSide * 26f;
+                float steerDeg = Mathf.Lerp(_visSteer * 28f, crashedSteerDeg, _crashFallBlend);
+                Rig.HandlebarPivot.localRotation = _handlebarBaseRot * Quaternion.Euler(0f, steerDeg, 0f);
+            }
+
+            // 2. Subtle lean into turns + crisp suspension pitch + dramatic 74 deg crash roll onto asphalt
             if (Rig.BodyVisualRoot != null)
             {
                 float speedFactor = Mathf.Clamp01(Mathf.Abs(speedMs) / 10f);
                 float directionSign = speedMs >= -0.05f ? 1f : -1f;
-                float targetLean = -_visSteer * speedFactor * 12f * directionSign;
-                float targetPitch = (-_visThrottle * 1.2f + (_visBrake > 0.05f && speedMs > 1f ? _visBrake * 2.0f : 0f));
+                float rideLean = -_visSteer * speedFactor * 12f * directionSign;
+                float ridePitch = (-_visThrottle * 1.2f + (_visBrake > 0.05f && speedMs > 1f ? _visBrake * 2.0f : 0f));
 
                 float bodySmooth = 1f - Mathf.Exp(-10f * dt);
-                _visLeanDeg = Mathf.Lerp(_visLeanDeg, targetLean, bodySmooth);
-                _visPitchDeg = Mathf.Lerp(_visPitchDeg, targetPitch, bodySmooth);
+                _visLeanDeg = Mathf.Lerp(_visLeanDeg, crashedNow ? 0f : rideLean, bodySmooth);
+                _visPitchDeg = Mathf.Lerp(_visPitchDeg, crashedNow ? 0f : ridePitch, bodySmooth);
 
-                Rig.BodyVisualRoot.localRotation = _bodyBaseRot * Quaternion.Euler(_visPitchDeg, 0f, _visLeanDeg);
+                float finalRollDeg = Mathf.Lerp(_visLeanDeg, rollSide * crashedSideRollDegrees, _crashFallBlend);
+                float finalPitchDeg = Mathf.Lerp(_visPitchDeg, 3.5f, _crashFallBlend);
+                Rig.BodyVisualRoot.localRotation = _bodyBaseRot * Quaternion.Euler(finalPitchDeg, 0f, finalRollDeg);
+
+                // Keep fallen side fairing & bar-end resting flush on asphalt (no deep ground clipping)
+                Rig.BodyVisualRoot.localPosition = _bodyBaseLocalPos + new Vector3(0f, 0.08f * _crashFallBlend, 0f);
             }
 
             // 3. Spin both wheels proportional to speed
@@ -296,10 +491,10 @@ namespace PRJ3.Scooter
                 Rig.RightBrakeLeverPivot.localRotation = _rightLeverBaseRot * Quaternion.Euler(0f, leverSqueeze * 24f, 0f);
             }
 
-            // 6. Optional minimalist dash speedometer bar & brake light glow
+            // 6. Legacy dash bar (if present on any older rig) + brake taillight glow
             if (Rig.DashSpeedBarFill != null)
             {
-                float normSpeed = Mathf.Clamp01(Mathf.Abs(CurrentSpeedKmh.Value) / (maxForwardSpeedMs * 3.6f));
+                float normSpeed = Mathf.Clamp01(Mathf.Abs(speedKmh) / (maxForwardSpeedMs * 3.6f));
                 Vector3 barScale = Rig.DashSpeedBarFill.localScale;
                 barScale.x = Mathf.Lerp(0.04f, 1.0f, normSpeed);
                 Rig.DashSpeedBarFill.localScale = barScale;
@@ -320,11 +515,125 @@ namespace PRJ3.Scooter
                     _taillightBraking = brakingNow;
                 }
             }
+
+            // 7. Live Digital LCD Dashboard + Dusk/Night Headlight Spot
+            if (Application.isPlaying)
+            {
+                GoldmoonGameState state = GoldmoonGameState.Instance;
+                float timeHours = state != null ? state.TimeOfDayHours : 7.5f;
+                string clockText = state != null ? state.GetFormattedTime() : "07:30";
+                bool headlightOn = timeHours >= 18f || timeHours < 6.2f;
+
+                UpdateHeadlightVisuals(headlightOn, timeHours);
+
+                ScooterDigitalDashboard dash = Rig.EnsureDashboard();
+                if (dash != null)
+                {
+                    dash.FuelLevel01 = Mathf.Clamp(0.86f - OdometerKm * 0.012f, 0.22f, 1f);
+                    dash.UpdateDashboard(Mathf.Abs(speedKmh), _visThrottle, _visBrake, _visSteer, OdometerKm, clockText, headlightOn);
+                }
+            }
+        }
+
+        private void UpdateHeadlightVisuals(bool headlightOn, float timeHours)
+        {
+            if (Rig == null)
+            {
+                return;
+            }
+
+            HanoiTimeOfDayLighting tod = HanoiTimeOfDayLighting.Instance;
+            bool duskOrNight = headlightOn || timeHours >= 17.5f || (tod != null && tod.AreNightLightsActive);
+
+            if (Rig.HeadlightSpot != null)
+            {
+                if (duskOrNight)
+                {
+                    if (!Rig.HeadlightSpot.enabled)
+                    {
+                        Rig.HeadlightSpot.enabled = true;
+                    }
+
+                    // If HanoiTimeOfDayLighting is absent, drive soft dusk/night beam directly
+                    if (tod == null)
+                    {
+                        float duskT = timeHours >= 17.5f
+                            ? Mathf.Clamp01((timeHours - 17.5f) / 1.2f)
+                            : 1f;
+                        Rig.HeadlightSpot.intensity = Mathf.Lerp(2.2f, 9.5f, duskT);
+                        Rig.HeadlightSpot.range = Mathf.Lerp(24f, 36f, duskT);
+                    }
+                    else if (Rig.HeadlightSpot.intensity < 1.2f)
+                    {
+                        Rig.HeadlightSpot.intensity = 6.5f;
+                    }
+                }
+                else if (Rig.HeadlightSpot.enabled)
+                {
+                    Rig.HeadlightSpot.intensity = 0f;
+                    Rig.HeadlightSpot.enabled = false;
+                }
+            }
+
+            if (Rig.HeadlightLensRenderer != null)
+            {
+                if (_headlightMat == null)
+                {
+                    _headlightMat = Rig.HeadlightLensRenderer.material;
+                    _headlightBright = !duskOrNight;
+                }
+
+                if (_headlightMat != null && duskOrNight != _headlightBright && _headlightMat.HasProperty(EmissionColorProp))
+                {
+                    _headlightMat.SetColor(EmissionColorProp, duskOrNight ? HeadlightNightEmission : HeadlightDayEmission);
+                    _headlightBright = duskOrNight;
+                }
+            }
         }
 
         private void SimulateServerDrive(float dt)
         {
             _smoothedServerSteer = Mathf.MoveTowards(_smoothedServerSteer, _serverSteer, steerResponseSpeed * dt);
+
+            // When crashed, rapidly skid to a complete stop on the asphalt
+            if (IsCrashed)
+            {
+                _skidFallTimer = 0f;
+                _skidPeakSpeedMs = 0f;
+                _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, 0f, 16f * dt);
+                ApplyGroundAndPosition(transform.position + transform.forward * (_forwardSpeedMs * dt), dt);
+                return;
+            }
+
+            // Detect sustained extreme high-speed braking skid (>52 km/h, full brake >0.8, hard steer >0.85 for >0.55s)
+            bool hardBrakeSteer = IsOccupied && _serverBrake > 0.8f && Mathf.Abs(_serverSteer) > 0.85f;
+            bool isSkidding = false;
+            if (hardBrakeSteer && (_forwardSpeedMs >= skidEntrySpeedMs || (_skidFallTimer > 0f && _forwardSpeedMs >= 7.5f)))
+            {
+                isSkidding = true;
+                if (_skidFallTimer <= 0f)
+                {
+                    _skidPeakSpeedMs = _forwardSpeedMs;
+                }
+                else
+                {
+                    _skidPeakSpeedMs = Mathf.Max(_skidPeakSpeedMs, _forwardSpeedMs);
+                }
+
+                _skidFallTimer += dt;
+                if (_skidFallTimer > skidSustainSeconds)
+                {
+                    float impactKmh = Mathf.Max(_forwardSpeedMs, _skidPeakSpeedMs * 0.85f) * 3.6f;
+                    float fallSide = -Mathf.Sign(_serverSteer);
+                    TriggerCrash(impactKmh, fallSide);
+                    return;
+                }
+            }
+            else
+            {
+                _skidFallTimer = 0f;
+                _skidPeakSpeedMs = 0f;
+            }
 
             // Longitudinal acceleration / braking / gentle reverse / natural coasting
             if (_serverThrottle > 0.02f)
@@ -354,7 +663,9 @@ namespace PRJ3.Scooter
                 if (_forwardSpeedMs > 0.12f)
                 {
                     _reverseHoldTimer = 0f;
-                    _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, 0f, brakeDeceleration * _serverBrake * dt);
+                    // Locked-wheel slide loses some traction while skidding hard
+                    float effectiveBrake = isSkidding ? brakeDeceleration * 0.55f : brakeDeceleration;
+                    _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, 0f, effectiveBrake * _serverBrake * dt);
                 }
                 else
                 {
@@ -389,7 +700,7 @@ namespace PRJ3.Scooter
                 transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y + deltaYaw, 0f);
             }
 
-            // Horizontal movement with gentle obstacle collision check (kinematic-safe)
+            // Horizontal movement with obstacle collision check + high-speed crash detection
             Vector3 currentPos = transform.position;
             Vector3 desiredDisplacement = transform.forward * (_forwardSpeedMs * dt);
 
@@ -401,12 +712,32 @@ namespace PRJ3.Scooter
 
                 if (TryFindBlockingObstacle(probeOrigin, moveDir, moveDist + collisionClearance, out RaycastHit hit))
                 {
-                    // Slide smoothly along wall normal if glancing, stop if head-on
+                    float preImpactSpeedMs = _forwardSpeedMs;
                     Vector3 flatNormal = new Vector3(hit.normal.x, 0f, hit.normal.z);
+                    float intoWall = 1f;
                     if (flatNormal.sqrMagnitude > 0.001f)
                     {
                         flatNormal.Normalize();
-                        float intoWall = Vector3.Dot(moveDir, -flatNormal);
+                        intoWall = Vector3.Dot(moveDir, -flatNormal);
+                    }
+
+                    bool hitTrafficVehicle = IsTrafficVehicleCollider(hit.collider);
+                    bool significantImpact = hitTrafficVehicle ? intoWall > 0.18f : intoWall > 0.34f;
+
+                    if (IsOccupied && preImpactSpeedMs >= crashCollisionSpeedMs && significantImpact)
+                    {
+                        float impactKmh = preImpactSpeedMs * 3.6f;
+                        float sideDot = Vector3.Dot(transform.right, flatNormal);
+                        float fallSide = Mathf.Abs(_smoothedServerSteer) > 0.15f
+                            ? -Mathf.Sign(_smoothedServerSteer)
+                            : (sideDot >= 0f ? 1f : -1f);
+                        TriggerCrash(impactKmh, fallSide);
+                        return;
+                    }
+
+                    // Low-speed bump or gentle grazing: slide smoothly along wall normal
+                    if (flatNormal.sqrMagnitude > 0.001f)
+                    {
                         if (intoWall > 0.72f)
                         {
                             desiredDisplacement = Vector3.zero;
@@ -436,9 +767,11 @@ namespace PRJ3.Scooter
                 }
             }
 
-            Vector3 nextPos = currentPos + desiredDisplacement;
+            ApplyGroundAndPosition(currentPos + desiredDisplacement, dt);
+        }
 
-            // Ground clamping
+        private void ApplyGroundAndPosition(Vector3 nextPos, float dt)
+        {
             if (TrySampleGround(nextPos, out float groundY))
             {
                 float heightDiff = groundY - nextPos.y;
@@ -470,6 +803,26 @@ namespace PRJ3.Scooter
             }
 
             transform.position = nextPos;
+        }
+
+        private static bool IsTrafficVehicleCollider(Collider col)
+        {
+            if (col == null)
+            {
+                return false;
+            }
+
+            if (col.attachedRigidbody != null)
+            {
+                return true;
+            }
+
+            string n = col.gameObject.name;
+            return !string.IsNullOrEmpty(n) &&
+                   (n.IndexOf("Traffic", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Vehicle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Car", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Bus", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         private void SyncNetworkVariables()
@@ -635,6 +988,31 @@ namespace PRJ3.Scooter
             _serverSteer = 0f;
         }
 
+        private void RegisterHeadlightWithLightingSystem()
+        {
+            if (_headlightRegistered || Rig == null || Rig.HeadlightSpot == null)
+            {
+                return;
+            }
+
+            HanoiTimeOfDayLighting.RegisterHeadlight(Rig.HeadlightSpot);
+            _headlightRegistered = true;
+        }
+
+        private void UnregisterHeadlightFromLightingSystem()
+        {
+            if (!_headlightRegistered)
+            {
+                return;
+            }
+
+            if (Rig != null && Rig.HeadlightSpot != null)
+            {
+                HanoiTimeOfDayLighting.UnregisterHeadlight(Rig.HeadlightSpot);
+            }
+            _headlightRegistered = false;
+        }
+
         private void EnsureVisualBuilt()
         {
             if (Rig == null)
@@ -649,6 +1027,7 @@ namespace PRJ3.Scooter
                 _leftLeverBaseRot = Rig.LeftBrakeLeverPivot != null ? Rig.LeftBrakeLeverPivot.localRotation : Quaternion.identity;
                 _rightLeverBaseRot = Rig.RightBrakeLeverPivot != null ? Rig.RightBrakeLeverPivot.localRotation : Quaternion.identity;
                 _bodyBaseRot = Rig.BodyVisualRoot != null ? Rig.BodyVisualRoot.localRotation : Quaternion.identity;
+                _bodyBaseLocalPos = Rig.BodyVisualRoot != null ? Rig.BodyVisualRoot.localPosition : Vector3.zero;
                 _baseRotationsCached = true;
             }
         }

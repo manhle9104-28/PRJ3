@@ -16,6 +16,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace PRJ3.Editor
 {
@@ -113,6 +114,22 @@ namespace PRJ3.Editor
             public Material LedScreenBaseCyan;
             public Material LedScreenBaseCrimson;
             public Material LedScreenBaseEmerald;
+            public Material WoodSlatWarm;
+            public Material CeramicWhite;
+            public Material WaterBottleBlue;
+            public Material WaterHotRed;
+            public Material WaterColdBlue;
+            public Material BacksplashTile;
+            public Material FridgeSilver;
+            public Material CurtainSheer;
+            public Material ArtCanvasGold;
+            public Material ArtCanvasTeal;
+            public Material RugWarm;
+            public Material BrassGlow;
+            public Material CeilingPanelGlow;
+            public Material CoffeeDark;
+            public Material MirrorGlass;
+            public Material ScreenDoohShowcase;
         }
 
         [MenuItem("PRJ3/Build Hanoi Goldmoon Simulator World")]
@@ -370,7 +387,7 @@ namespace PRJ3.Editor
             lightGo.transform.rotation = Quaternion.Euler(46f, -34f, 0f);
             RenderSettings.sun = sun;
 
-            // URP Global Volume: ACES Tonemapping + subtle Bloom for daylight & glowing LED screens
+            // URP Global Volume: ACES Tonemapping + soft Bloom + subtle Vignette + vibrant Color Adjustments
             GameObject volumeGo = new GameObject("Global Volume");
             Volume volume = volumeGo.AddComponent<Volume>();
             volume.isGlobal = true;
@@ -397,11 +414,35 @@ namespace PRJ3.Editor
             }
             bloom.active = true;
             bloom.threshold.overrideState = true;
-            bloom.threshold.value = 1.05f;
+            bloom.threshold.value = 0.95f;
             bloom.intensity.overrideState = true;
-            bloom.intensity.value = 0.24f;
+            bloom.intensity.value = 0.35f;
             bloom.scatter.overrideState = true;
-            bloom.scatter.value = 0.62f;
+            bloom.scatter.value = 0.64f;
+
+            if (!profile.TryGet(out Vignette vignette))
+            {
+                vignette = profile.Add<Vignette>(true);
+            }
+            vignette.active = true;
+            vignette.color.overrideState = true;
+            vignette.color.value = new Color(0.05f, 0.07f, 0.12f, 1f);
+            vignette.intensity.overrideState = true;
+            vignette.intensity.value = 0.16f;
+            vignette.smoothness.overrideState = true;
+            vignette.smoothness.value = 0.38f;
+
+            if (!profile.TryGet(out ColorAdjustments colorAdj))
+            {
+                colorAdj = profile.Add<ColorAdjustments>(true);
+            }
+            colorAdj.active = true;
+            colorAdj.postExposure.overrideState = true;
+            colorAdj.postExposure.value = 0.06f;
+            colorAdj.contrast.overrideState = true;
+            colorAdj.contrast.value = 6f;
+            colorAdj.saturation.overrideState = true;
+            colorAdj.saturation.value = 10f;
 
             EditorUtility.SetDirty(profile);
             volume.sharedProfile = profile;
@@ -720,6 +761,10 @@ namespace PRJ3.Editor
             // Open front door faces +Z toward (-150, 0, -123) and the 3 scooters!
             CreateBox("InteriorFloor", home.transform, new Vector3(0f, 0.022f, 0f), Quaternion.identity, new Vector3(11.0f, 0.04f, 10.2f), pal.WoodFloorWarm, false);
             CreateBox("BathroomTileFloor", home.transform, new Vector3(3.8f, 0.028f, 2.8f), Quaternion.identity, new Vector3(3.2f, 0.04f, 3.8f), pal.TileBath, false);
+            // Cozy woven rugs & welcome mat (zero colliders)
+            CreateBox("LivingAreaRug", home.transform, new Vector3(-0.4f, 0.046f, -1.6f), Quaternion.identity, new Vector3(3.8f, 0.012f, 2.8f), pal.RugWarm, false);
+            CreateBox("BedsideRug", home.transform, new Vector3(2.9f, 0.046f, -1.2f), Quaternion.identity, new Vector3(2.2f, 0.012f, 1.4f), pal.FabricSky, false);
+            CreateBox("FrontDoorMat", home.transform, new Vector3(0f, 0.046f, 4.55f), Quaternion.identity, new Vector3(1.55f, 0.014f, 0.72f), pal.WoodOak, false);
 
             // Outer walls (wide 3.4m open front entrance facing +Z at local Z = +5.1)
             CreateBox("Wall_Back", home.transform, new Vector3(0f, 1.75f, -5.1f), Quaternion.identity, new Vector3(11.4f, 3.5f, 0.25f), pal.WallCream, true);
@@ -730,14 +775,29 @@ namespace PRJ3.Editor
             CreateBox("Wall_FrontRight", home.transform, new Vector3(3.65f, 1.75f, 5.1f), Quaternion.identity, new Vector3(3.9f, 3.5f, 0.25f), pal.WallPlasterWarm, true);
             CreateBox("Wall_FrontHeader", home.transform, new Vector3(0f, 3.12f, 5.1f), Quaternion.identity, new Vector3(3.6f, 0.76f, 0.28f), pal.WallPlasterWarm, true);
 
+            // Warm oak baseboards along all interior walls (visual-only)
+            CreateBox("Baseboard_Back", home.transform, new Vector3(0f, 0.095f, -4.95f), Quaternion.identity, new Vector3(10.85f, 0.11f, 0.05f), pal.WoodDark, false);
+            CreateBox("Baseboard_Left", home.transform, new Vector3(-5.40f, 0.095f, 0f), Quaternion.identity, new Vector3(0.05f, 0.11f, 9.95f), pal.WoodDark, false);
+            CreateBox("Baseboard_Right", home.transform, new Vector3(5.40f, 0.095f, -2.1f), Quaternion.identity, new Vector3(0.05f, 0.11f, 5.75f), pal.WoodDark, false);
+            CreateBox("Baseboard_FrontL", home.transform, new Vector3(-3.62f, 0.095f, 4.95f), Quaternion.identity, new Vector3(3.55f, 0.11f, 0.05f), pal.WoodDark, false);
+            CreateBox("Baseboard_FrontR", home.transform, new Vector3(3.62f, 0.095f, 4.95f), Quaternion.identity, new Vector3(3.55f, 0.11f, 0.05f), pal.WoodDark, false);
+
             // Warm wood doorway frame & cozy front porch awning
             CreateBox("DoorFrame_L", home.transform, new Vector3(-1.72f, 1.38f, 5.12f), Quaternion.identity, new Vector3(0.14f, 2.76f, 0.34f), pal.WoodDark, false);
             CreateBox("DoorFrame_R", home.transform, new Vector3(1.72f, 1.38f, 5.12f), Quaternion.identity, new Vector3(0.14f, 2.76f, 0.34f), pal.WoodDark, false);
             CreateBox("DoorFrame_Top", home.transform, new Vector3(0f, 2.74f, 5.12f), Quaternion.identity, new Vector3(3.58f, 0.14f, 0.34f), pal.WoodDark, false);
             CreateBox("PorchAwning", home.transform, new Vector3(0f, 3.05f, 5.95f), Quaternion.Euler(8f, 0f, 0f), new Vector3(5.4f, 0.14f, 1.7f), pal.RoofTerracotta, false);
 
+            // Front windows + bright backlit bedroom/living interior window with curtains
             CreateBox("FrontWindow_L", home.transform, new Vector3(-3.7f, 1.7f, 5.24f), Quaternion.identity, new Vector3(1.8f, 1.3f, 0.05f), pal.GlassTintBlue, false);
             CreateBox("FrontWindow_R", home.transform, new Vector3(3.7f, 1.7f, 5.24f), Quaternion.identity, new Vector3(1.8f, 1.3f, 0.05f), pal.GlassTintBlue, false);
+            BuildWindowWithCurtains("HomeInteriorWindow_Back", home.transform, new Vector3(-1.55f, 1.92f, -4.92f), Quaternion.identity, 2.15f, 1.40f, pal);
+            BuildWindowWithCurtains("HomeInteriorWindow_Right", home.transform, new Vector3(5.36f, 1.92f, -2.55f), Quaternion.Euler(0f, -90f, 0f), 1.85f, 1.35f, pal);
+
+            // Framed Vietnamese wall paintings (Hanoi autumn sunset & West Lake lotus — clear of fridge!)
+            BuildFramedPainting("Painting_HanoiSunset", home.transform, new Vector3(3.2f, 1.96f, -4.94f), Quaternion.identity, 1.45f, 0.96f, pal.ArtCanvasGold, pal.GoldAccent, pal);
+            BuildFramedPainting("Painting_WestLake", home.transform, new Vector3(-5.39f, 2.28f, -3.72f), Quaternion.Euler(0f, 90f, 0f), 1.18f, 0.84f, pal.ArtCanvasTeal, pal.FabricOchre, pal);
+            BuildFramedPainting("Painting_KitchenMini", home.transform, new Vector3(-2.65f, 2.02f, 4.94f), Quaternion.Euler(0f, 180f, 0f), 0.72f, 0.56f, pal.ArtCanvasGold, pal.FabricCoral, pal);
 
             // Modern Hanoi townhouse 2nd-story facade crown
             CreateBox("RoofSlab", home.transform, new Vector3(0f, 3.60f, 0f), Quaternion.identity, new Vector3(11.8f, 0.24f, 10.8f), pal.WallCream, true);
@@ -748,73 +808,175 @@ namespace PRJ3.Editor
             CreateBox("UpperWindow_Center", home.transform, new Vector3(0f, 5.45f, 4.42f), Quaternion.identity, new Vector3(4.6f, 2.0f, 0.08f), pal.GlassTintBlue, false);
             CreateBox("UpperRoofCap", home.transform, new Vector3(0f, 7.12f, -0.4f), Quaternion.identity, new Vector3(11.4f, 0.26f, 10.2f), pal.RoofTerracotta, false);
 
-            CreatePointLight("HomeWarmLight_Main", home.transform, new Vector3(-0.5f, 3.1f, 0.5f), new Color(1f, 0.94f, 0.84f, 1f), 7.5f, 14f);
-            CreatePointLight("HomeWarmLight_Bed", home.transform, new Vector3(3.2f, 3.0f, -2.5f), new Color(1f, 0.90f, 0.76f, 1f), 5.0f, 10f);
+            // Ceiling fixtures + warm interior point lights
+            BuildPendantLamp("HomeCeilingPendant_Dining", home.transform, new Vector3(-1.8f, 3.48f, -1.6f), 0.72f, pal);
+            CreateBox("HomeCeilingLightBar_Kitchen", home.transform, new Vector3(-3.6f, 3.44f, 1.8f), Quaternion.identity, new Vector3(0.35f, 0.05f, 2.2f), pal.CeilingPanelGlow, false);
+            CreatePointLight("HomeWarmLight_Main", home.transform, new Vector3(-0.6f, 3.15f, 0.6f), new Color(1f, 0.94f, 0.84f, 1f), 8.2f, 15f);
+            CreatePointLight("HomeWarmLight_Bed", home.transform, new Vector3(2.8f, 2.85f, -2.5f), new Color(1f, 0.88f, 0.72f, 1f), 5.6f, 11f);
+            CreatePointLight("HomeWarmLight_Bath", home.transform, new Vector3(3.8f, 2.95f, 2.8f), new Color(0.96f, 0.98f, 1f, 1f), 4.6f, 7.5f);
 
+            // Bathroom tiled partition wall
             CreateBox("BathPartition", home.transform, new Vector3(2.15f, 1.45f, 2.8f), Quaternion.identity, new Vector3(0.14f, 2.9f, 3.4f), pal.WallCream, true);
+            CreateBox("BathWallTile_East", home.transform, new Vector3(5.38f, 1.15f, 2.8f), Quaternion.identity, new Vector3(0.05f, 2.2f, 3.65f), pal.TileBath, false);
+            CreateBox("BathWallTile_North", home.transform, new Vector3(3.8f, 1.15f, 4.92f), Quaternion.identity, new Vector3(3.1f, 2.2f, 0.05f), pal.TileBath, false);
 
-            // Station 1: Kitchen Stove + Sizzling Sausages
+            // Cozy Shoe Rack right inside the open front door (East side of door frame, clear of walk path!)
+            GameObject shoeRack = new GameObject("EntryShoeRack");
+            shoeRack.transform.SetParent(home.transform, false);
+            shoeRack.transform.localPosition = new Vector3(-2.45f, 0f, 4.62f);
+            CreateBox("RackTop", shoeRack.transform, new Vector3(0f, 0.62f, 0f), Quaternion.identity, new Vector3(1.18f, 0.05f, 0.36f), pal.WoodOak, false);
+            CreateBox("RackShelfMid", shoeRack.transform, new Vector3(0f, 0.34f, 0f), Quaternion.identity, new Vector3(1.12f, 0.04f, 0.32f), pal.WoodOak, false);
+            CreateBox("RackShelfLow", shoeRack.transform, new Vector3(0f, 0.12f, 0f), Quaternion.identity, new Vector3(1.12f, 0.04f, 0.32f), pal.WoodOak, false);
+            CreateBox("RackLeg_L", shoeRack.transform, new Vector3(-0.54f, 0.31f, 0f), Quaternion.identity, new Vector3(0.05f, 0.62f, 0.34f), pal.WoodDark, false);
+            CreateBox("RackLeg_R", shoeRack.transform, new Vector3( 0.54f, 0.31f, 0f), Quaternion.identity, new Vector3(0.05f, 0.62f, 0.34f), pal.WoodDark, false);
+            // Neat pairs of everyday shoes + key bowl on top
+            CreateBox("ShoePair1_L", shoeRack.transform, new Vector3(-0.32f, 0.18f, 0.02f), Quaternion.identity, new Vector3(0.11f, 0.08f, 0.24f), pal.DarkSteel, false);
+            CreateBox("ShoePair1_R", shoeRack.transform, new Vector3(-0.18f, 0.18f, 0.02f), Quaternion.identity, new Vector3(0.11f, 0.08f, 0.24f), pal.DarkSteel, false);
+            CreateBox("ShoePair2_L", shoeRack.transform, new Vector3( 0.16f, 0.18f, 0.02f), Quaternion.identity, new Vector3(0.10f, 0.07f, 0.22f), pal.FabricCoral, false);
+            CreateBox("ShoePair2_R", shoeRack.transform, new Vector3( 0.30f, 0.18f, 0.02f), Quaternion.identity, new Vector3(0.10f, 0.07f, 0.22f), pal.FabricCoral, false);
+            CreateBox("ShoePair3_L", shoeRack.transform, new Vector3(-0.22f, 0.40f, 0.02f), Quaternion.identity, new Vector3(0.11f, 0.08f, 0.24f), pal.CeramicWhite, false);
+            CreateBox("ShoePair3_R", shoeRack.transform, new Vector3(-0.08f, 0.40f, 0.02f), Quaternion.identity, new Vector3(0.11f, 0.08f, 0.24f), pal.CeramicWhite, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "KeyTray", shoeRack.transform, new Vector3(0.32f, 0.67f, 0f), Quaternion.identity, new Vector3(0.22f, 0.025f, 0.22f), pal.GoldAccent);
+
+            // Station 1: Kitchen Stove + Upper Cabinets + Tiled Backsplash + Gas Burners + Pan & Golden Sausages
             GameObject kitchenGo = new GameObject("Station_KitchenStove");
             kitchenGo.transform.SetParent(home.transform, false);
             kitchenGo.transform.localPosition = new Vector3(-4.2f, 0f, 3.2f);
-            CreateBox("KitchenCounter", kitchenGo.transform, new Vector3(0f, 0.46f, 0f), Quaternion.identity, new Vector3(1.1f, 0.92f, 2.2f), pal.WallOfficeLight, true);
-            CreateBox("StoveTop", kitchenGo.transform, new Vector3(0.05f, 0.935f, 0.1f), Quaternion.identity, new Vector3(0.68f, 0.04f, 0.85f), pal.StoveDark, false);
-            CreateDecorativePrimitive(PrimitiveType.Cylinder, "FryingPan", kitchenGo.transform, new Vector3(0.05f, 0.98f, 0.1f), Quaternion.identity, new Vector3(0.42f, 0.03f, 0.42f), pal.DarkSteel);
-            CreateBox("PanHandle", kitchenGo.transform, new Vector3(0.32f, 1.00f, 0.1f), Quaternion.identity, new Vector3(0.28f, 0.03f, 0.04f), pal.DarkSteel, false);
-            CreateDecorativePrimitive(PrimitiveType.Capsule, "Sausage_1", kitchenGo.transform, new Vector3(-0.02f, 1.01f, 0.02f), Quaternion.Euler(0f, 20f, 90f), new Vector3(0.055f, 0.12f, 0.055f), pal.SausageBrown);
-            CreateDecorativePrimitive(PrimitiveType.Capsule, "Sausage_2", kitchenGo.transform, new Vector3(0.06f, 1.01f, 0.12f), Quaternion.Euler(0f, -15f, 90f), new Vector3(0.055f, 0.12f, 0.055f), pal.SausageBrown);
-            CreateDecorativePrimitive(PrimitiveType.Capsule, "Sausage_3", kitchenGo.transform, new Vector3(0.11f, 1.01f, 0.21f), Quaternion.Euler(0f, 10f, 90f), new Vector3(0.055f, 0.12f, 0.055f), pal.SausageBrown);
+            CreateBox("KitchenCounter", kitchenGo.transform, new Vector3(0f, 0.45f, 0f), Quaternion.identity, new Vector3(1.1f, 0.90f, 2.2f), pal.WoodOak, true);
+            CreateBox("KitchenCounterTop", kitchenGo.transform, new Vector3(0.02f, 0.92f, 0f), Quaternion.identity, new Vector3(1.14f, 0.05f, 2.24f), pal.MarbleFloor, false);
+            CreateBox("KitchenCabinetDoor_A", kitchenGo.transform, new Vector3(0.56f, 0.45f, -0.52f), Quaternion.identity, new Vector3(0.03f, 0.76f, 0.96f), pal.WallCream, false);
+            CreateBox("KitchenCabinetDoor_B", kitchenGo.transform, new Vector3(0.56f, 0.45f,  0.52f), Quaternion.identity, new Vector3(0.03f, 0.76f, 0.96f), pal.WallCream, false);
+            CreateBox("KitchenHandle_A", kitchenGo.transform, new Vector3(0.59f, 0.56f, -0.14f), Quaternion.identity, new Vector3(0.02f, 0.16f, 0.025f), pal.ChromeMetal, false);
+            CreateBox("KitchenHandle_B", kitchenGo.transform, new Vector3(0.59f, 0.56f,  0.14f), Quaternion.identity, new Vector3(0.02f, 0.16f, 0.025f), pal.ChromeMetal, false);
+
+            // Subway tiled backsplash + upper cabinets + under-cabinet LED strip spanning stove & sink
+            CreateBox("KitchenBacksplash", kitchenGo.transform, new Vector3(-1.18f, 1.44f, -1.5f), Quaternion.identity, new Vector3(0.05f, 0.96f, 5.0f), pal.BacksplashTile, false);
+            CreateBox("UpperCabinet_Main", kitchenGo.transform, new Vector3(-0.92f, 2.30f, -1.45f), Quaternion.identity, new Vector3(0.58f, 0.84f, 4.6f), pal.WoodOak, false);
+            CreateBox("UpperCabinet_Face1", kitchenGo.transform, new Vector3(-0.62f, 2.30f,  0.15f), Quaternion.identity, new Vector3(0.03f, 0.76f, 1.32f), pal.WallCream, false);
+            CreateBox("UpperCabinet_Face2", kitchenGo.transform, new Vector3(-0.62f, 2.30f, -1.45f), Quaternion.identity, new Vector3(0.03f, 0.76f, 1.32f), pal.WallCream, false);
+            CreateBox("UpperCabinet_Face3", kitchenGo.transform, new Vector3(-0.62f, 2.30f, -3.05f), Quaternion.identity, new Vector3(0.03f, 0.76f, 1.32f), pal.WallCream, false);
+            CreateBox("UnderCabinetLed", kitchenGo.transform, new Vector3(-0.74f, 1.87f, -1.45f), Quaternion.identity, new Vector3(0.06f, 0.025f, 4.2f), pal.BrassGlow, false);
+            CreateBox("RangeHood", kitchenGo.transform, new Vector3(-0.84f, 2.02f, 0.10f), Quaternion.identity, new Vector3(0.76f, 0.18f, 0.92f), pal.ChromeMetal, false);
+
+            // Gas stove with dual burners, grate rings, knobs, pan & 3 golden sausages
+            CreateBox("StoveTop", kitchenGo.transform, new Vector3(0.05f, 0.955f, 0.1f), Quaternion.identity, new Vector3(0.68f, 0.04f, 0.96f), pal.StoveDark, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "GasBurner_Front", kitchenGo.transform, new Vector3(0.05f, 0.985f, 0.10f), Quaternion.identity, new Vector3(0.28f, 0.014f, 0.28f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "GasBurner_Back", kitchenGo.transform, new Vector3(0.05f, 0.985f, -0.24f), Quaternion.identity, new Vector3(0.24f, 0.014f, 0.24f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "BurnerFlameGlow", kitchenGo.transform, new Vector3(0.05f, 0.992f, 0.10f), Quaternion.identity, new Vector3(0.22f, 0.008f, 0.22f), pal.LaptopScreenGlow);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "StoveKnob_1", kitchenGo.transform, new Vector3(0.41f, 0.965f,  0.22f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.05f, 0.03f, 0.05f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "StoveKnob_2", kitchenGo.transform, new Vector3(0.41f, 0.965f, -0.04f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.05f, 0.03f, 0.05f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "FryingPan", kitchenGo.transform, new Vector3(0.05f, 1.015f, 0.10f), Quaternion.identity, new Vector3(0.42f, 0.03f, 0.42f), pal.DarkSteel);
+            CreateBox("PanHandle", kitchenGo.transform, new Vector3(0.32f, 1.03f, 0.10f), Quaternion.identity, new Vector3(0.28f, 0.03f, 0.04f), pal.DarkSteel, false);
+            CreateDecorativePrimitive(PrimitiveType.Capsule, "Sausage_1", kitchenGo.transform, new Vector3(-0.02f, 1.045f, 0.02f), Quaternion.Euler(0f, 20f, 90f), new Vector3(0.058f, 0.125f, 0.058f), pal.SausageBrown);
+            CreateDecorativePrimitive(PrimitiveType.Capsule, "Sausage_2", kitchenGo.transform, new Vector3(0.06f, 1.045f, 0.12f), Quaternion.Euler(0f, -15f, 90f), new Vector3(0.058f, 0.125f, 0.058f), pal.SausageBrown);
+            CreateDecorativePrimitive(PrimitiveType.Capsule, "Sausage_3", kitchenGo.transform, new Vector3(0.11f, 1.045f, 0.21f), Quaternion.Euler(0f, 10f, 90f), new Vector3(0.058f, 0.125f, 0.058f), pal.SausageBrown);
+            // Spice jars & wooden cutting board
+            CreateBox("CuttingBoard", kitchenGo.transform, new Vector3(0.04f, 0.96f, -0.78f), Quaternion.identity, new Vector3(0.34f, 0.025f, 0.44f), pal.WoodFloorWarm, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "SpiceJar_A", kitchenGo.transform, new Vector3(-0.34f, 1.02f, -0.72f), Quaternion.identity, new Vector3(0.08f, 0.08f, 0.08f), pal.FabricCoral);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "SpiceJar_B", kitchenGo.transform, new Vector3(-0.34f, 1.02f, -0.88f), Quaternion.identity, new Vector3(0.08f, 0.08f, 0.08f), pal.FabricMint);
             ConfigureStation(kitchenGo, StationType.KitchenStove, "Bếp nhà Phú Đô — Xúc xích & Cơm tối", 2.8f, false);
 
             // Station 2: Dish Sink
             GameObject sinkGo = new GameObject("Station_DishSink");
             sinkGo.transform.SetParent(home.transform, false);
             sinkGo.transform.localPosition = new Vector3(-4.2f, 0f, 0.2f);
-            CreateBox("SinkCabinet", sinkGo.transform, new Vector3(0f, 0.46f, 0f), Quaternion.identity, new Vector3(1.1f, 0.92f, 2.0f), pal.WoodOak, true);
-            CreateBox("SinkBasin", sinkGo.transform, new Vector3(0.05f, 0.93f, 0f), Quaternion.identity, new Vector3(0.65f, 0.04f, 0.90f), pal.ChromeMetal, false);
-            CreateBox("FaucetStem", sinkGo.transform, new Vector3(-0.34f, 1.12f, 0f), Quaternion.identity, new Vector3(0.06f, 0.36f, 0.06f), pal.ChromeMetal, false);
-            CreateBox("FaucetSpout", sinkGo.transform, new Vector3(-0.20f, 1.28f, 0f), Quaternion.identity, new Vector3(0.28f, 0.05f, 0.05f), pal.ChromeMetal, false);
+            CreateBox("SinkCabinet", sinkGo.transform, new Vector3(0f, 0.45f, 0f), Quaternion.identity, new Vector3(1.1f, 0.90f, 2.0f), pal.WoodOak, true);
+            CreateBox("SinkCounterTop", sinkGo.transform, new Vector3(0.02f, 0.92f, 0f), Quaternion.identity, new Vector3(1.14f, 0.05f, 2.04f), pal.MarbleFloor, false);
+            CreateBox("SinkBasin", sinkGo.transform, new Vector3(0.05f, 0.945f, 0f), Quaternion.identity, new Vector3(0.65f, 0.04f, 0.90f), pal.ChromeMetal, false);
+            CreateBox("FaucetStem", sinkGo.transform, new Vector3(-0.34f, 1.14f, 0f), Quaternion.identity, new Vector3(0.06f, 0.36f, 0.06f), pal.ChromeMetal, false);
+            CreateBox("FaucetSpout", sinkGo.transform, new Vector3(-0.20f, 1.30f, 0f), Quaternion.identity, new Vector3(0.28f, 0.05f, 0.05f), pal.ChromeMetal, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "DishSoapBottle", sinkGo.transform, new Vector3(-0.28f, 1.04f, 0.56f), Quaternion.identity, new Vector3(0.08f, 0.10f, 0.08f), pal.FabricMint);
             ConfigureStation(sinkGo, StationType.DishSink, "Bồn rửa bát", 2.7f, false);
 
-            // Station 3: Dining Table + 2 Chairs
+            // Brushed-silver 2-door Refrigerator beside kitchen
+            GameObject fridgeGo = new GameObject("HomeRefrigerator");
+            fridgeGo.transform.SetParent(home.transform, false);
+            fridgeGo.transform.localPosition = new Vector3(-4.85f, 0f, -1.95f);
+            CreateBox("FridgeBody", fridgeGo.transform, new Vector3(0f, 0.95f, 0f), Quaternion.identity, new Vector3(0.86f, 1.90f, 0.88f), pal.FridgeSilver, true);
+            CreateBox("FridgeSeam", fridgeGo.transform, new Vector3(0.44f, 1.24f, 0f), Quaternion.identity, new Vector3(0.02f, 0.025f, 0.86f), pal.DarkSteel, false);
+            CreateBox("FridgeHandle_Upper", fridgeGo.transform, new Vector3(0.46f, 1.50f, -0.30f), Quaternion.identity, new Vector3(0.03f, 0.34f, 0.035f), pal.ChromeMetal, false);
+            CreateBox("FridgeHandle_Lower", fridgeGo.transform, new Vector3(0.46f, 0.94f, -0.30f), Quaternion.identity, new Vector3(0.03f, 0.42f, 0.035f), pal.ChromeMetal, false);
+            CreateBox("FridgeNote_A", fridgeGo.transform, new Vector3(0.445f, 1.58f, 0.14f), Quaternion.identity, new Vector3(0.01f, 0.14f, 0.14f), pal.FabricOchre, false);
+            CreateBox("FridgeNote_B", fridgeGo.transform, new Vector3(0.445f, 1.42f, 0.22f), Quaternion.identity, new Vector3(0.01f, 0.12f, 0.12f), pal.FabricCoral, false);
+
+            // Station 2B: Bình lọc nước uống Phú Đô (StationType.WaterDispenser, radius 3.2m)
+            BuildWaterDispenser(
+                "Station_HomeWaterDispenser",
+                home.transform,
+                new Vector3(-4.68f, 0f, -3.72f),
+                Quaternion.Euler(0f, 90f, 0f),
+                "Bình lọc nước uống Phú Đô",
+                3.2f,
+                pal);
+
+            // Station 3: Dining Table + Plates + Ceramic Cups + 2 Chairs
             GameObject diningGo = new GameObject("Station_DiningTable");
             diningGo.transform.SetParent(home.transform, false);
             diningGo.transform.localPosition = new Vector3(-1.8f, 0f, -1.6f);
             CreateBox("TableTop", diningGo.transform, new Vector3(0f, 0.78f, 0f), Quaternion.identity, new Vector3(1.55f, 0.08f, 1.05f), pal.WoodOak, true);
             CreateBox("Leg1", diningGo.transform, new Vector3(-0.68f, 0.39f, -0.42f), Quaternion.identity, new Vector3(0.08f, 0.78f, 0.08f), pal.WoodDark, false);
-            CreateBox("Leg2", diningGo.transform, new Vector3(0.68f, 0.39f, -0.42f), Quaternion.identity, new Vector3(0.08f, 0.78f, 0.08f), pal.WoodDark, false);
-            CreateBox("Leg3", diningGo.transform, new Vector3(-0.68f, 0.39f, 0.42f), Quaternion.identity, new Vector3(0.08f, 0.78f, 0.08f), pal.WoodDark, false);
-            CreateBox("Leg4", diningGo.transform, new Vector3(0.68f, 0.39f, 0.42f), Quaternion.identity, new Vector3(0.08f, 0.78f, 0.08f), pal.WoodDark, false);
+            CreateBox("Leg2", diningGo.transform, new Vector3( 0.68f, 0.39f, -0.42f), Quaternion.identity, new Vector3(0.08f, 0.78f, 0.08f), pal.WoodDark, false);
+            CreateBox("Leg3", diningGo.transform, new Vector3(-0.68f, 0.39f,  0.42f), Quaternion.identity, new Vector3(0.08f, 0.78f, 0.08f), pal.WoodDark, false);
+            CreateBox("Leg4", diningGo.transform, new Vector3( 0.68f, 0.39f,  0.42f), Quaternion.identity, new Vector3(0.08f, 0.78f, 0.08f), pal.WoodDark, false);
             CreateSimpleChair("Chair_A", diningGo.transform, new Vector3(0f, 0f, -0.82f), Quaternion.identity, pal.WoodDark, pal.FabricCream);
-            CreateSimpleChair("Chair_B", diningGo.transform, new Vector3(0f, 0f, 0.82f), Quaternion.Euler(0f, 180f, 0f), pal.WoodDark, pal.FabricCream);
-            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Plate_A", diningGo.transform, new Vector3(-0.35f, 0.835f, 0f), Quaternion.identity, new Vector3(0.28f, 0.015f, 0.28f), pal.FabricCream);
-            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Plate_B", diningGo.transform, new Vector3(0.35f, 0.835f, 0f), Quaternion.identity, new Vector3(0.28f, 0.015f, 0.28f), pal.FabricCream);
+            CreateSimpleChair("Chair_B", diningGo.transform, new Vector3(0f, 0f,  0.82f), Quaternion.Euler(0f, 180f, 0f), pal.WoodDark, pal.FabricCream);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Plate_A", diningGo.transform, new Vector3(-0.36f, 0.835f,  0.04f), Quaternion.identity, new Vector3(0.28f, 0.015f, 0.28f), pal.CeramicWhite);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Plate_B", diningGo.transform, new Vector3( 0.36f, 0.835f, -0.04f), Quaternion.identity, new Vector3(0.28f, 0.015f, 0.28f), pal.CeramicWhite);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Cup_A", diningGo.transform, new Vector3(-0.16f, 0.875f,  0.24f), Quaternion.identity, new Vector3(0.085f, 0.055f, 0.085f), pal.FabricSky);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Cup_B", diningGo.transform, new Vector3( 0.16f, 0.875f, -0.24f), Quaternion.identity, new Vector3(0.085f, 0.055f, 0.085f), pal.FabricCoral);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "CenterVase", diningGo.transform, new Vector3(0f, 0.90f, 0f), Quaternion.identity, new Vector3(0.10f, 0.08f, 0.10f), pal.CeramicWhite);
+            CreateDecorativePrimitive(PrimitiveType.Sphere, "CenterFlower", diningGo.transform, new Vector3(0f, 1.02f, 0f), Quaternion.identity, new Vector3(0.16f, 0.12f, 0.16f), pal.FoliageB);
             ConfigureStation(diningGo, StationType.DiningTable, "Bàn ăn cùng Linh", 2.8f, false);
 
-            // Station 4: Bathroom Sink / Shower Nook
+            // Station 4: Tiled Bathroom — Mirror + Ceramic Sink + Toothbrush Cup + Shower Curtain + Towel Rack
             GameObject bathGo = new GameObject("Station_BathroomSink");
             bathGo.transform.SetParent(home.transform, false);
             bathGo.transform.localPosition = new Vector3(3.8f, 0f, 2.8f);
             CreateBox("Vanity", bathGo.transform, new Vector3(1.05f, 0.44f, 0f), Quaternion.identity, new Vector3(0.65f, 0.88f, 1.35f), pal.WallOfficeLight, true);
-            CreateBox("WashBasin", bathGo.transform, new Vector3(1.00f, 0.90f, 0f), Quaternion.identity, new Vector3(0.45f, 0.06f, 0.65f), pal.FabricCream, false);
-            CreateBox("Mirror", bathGo.transform, new Vector3(1.36f, 1.65f, 0f), Quaternion.identity, new Vector3(0.04f, 0.95f, 0.85f), pal.GlassTintBlue, false);
-            CreateBox("ShowerGlass", bathGo.transform, new Vector3(0.2f, 1.15f, 1.15f), Quaternion.identity, new Vector3(1.6f, 2.2f, 0.06f), pal.GlassClear, false);
-            CreateBox("ShowerHeadPipe", bathGo.transform, new Vector3(1.25f, 1.8f, 1.6f), Quaternion.identity, new Vector3(0.06f, 1.1f, 0.06f), pal.ChromeMetal, false);
+            CreateBox("WashBasin", bathGo.transform, new Vector3(1.00f, 0.91f, 0f), Quaternion.identity, new Vector3(0.46f, 0.07f, 0.68f), pal.CeramicWhite, false);
+            CreateBox("BathFaucet", bathGo.transform, new Vector3(1.22f, 1.02f, 0f), Quaternion.identity, new Vector3(0.14f, 0.16f, 0.05f), pal.ChromeMetal, false);
+            // Toothbrush cup & twin colorful toothbrushes
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "ToothbrushCup", bathGo.transform, new Vector3(1.12f, 0.96f, 0.46f), Quaternion.identity, new Vector3(0.085f, 0.06f, 0.085f), pal.CeramicWhite);
+            CreateBox("Toothbrush_Blue", bathGo.transform, new Vector3(1.11f, 1.05f, 0.44f), Quaternion.Euler(10f, 0f, 8f), new Vector3(0.016f, 0.16f, 0.016f), pal.WaterColdBlue, false);
+            CreateBox("Toothbrush_Coral", bathGo.transform, new Vector3(1.13f, 1.05f, 0.48f), Quaternion.Euler(-12f, 0f, -6f), new Vector3(0.016f, 0.16f, 0.016f), pal.FabricCoral, false);
+            // Reflective framed mirror + top vanity bar light
+            CreateBox("MirrorFrame", bathGo.transform, new Vector3(1.37f, 1.66f, 0f), Quaternion.identity, new Vector3(0.04f, 1.02f, 0.94f), pal.ChromeMetal, false);
+            CreateBox("Mirror", bathGo.transform, new Vector3(1.34f, 1.66f, 0f), Quaternion.identity, new Vector3(0.03f, 0.92f, 0.84f), pal.MirrorGlass, false);
+            CreateBox("MirrorLightBar", bathGo.transform, new Vector3(1.30f, 2.24f, 0f), Quaternion.identity, new Vector3(0.10f, 0.06f, 0.76f), pal.CeilingPanelGlow, false);
+            // Shower rod + pleated shower curtain + chrome showerhead
+            CreateBox("ShowerRod", bathGo.transform, new Vector3(0.25f, 2.22f, 1.15f), Quaternion.identity, new Vector3(1.85f, 0.035f, 0.035f), pal.ChromeMetal, false);
+            CreateBox("ShowerGlass", bathGo.transform, new Vector3(0.55f, 1.15f, 1.15f), Quaternion.identity, new Vector3(1.05f, 2.15f, 0.04f), pal.GlassClear, false);
+            CreateBox("ShowerCurtain_A", bathGo.transform, new Vector3(-0.34f, 1.15f, 1.15f), Quaternion.identity, new Vector3(0.46f, 2.08f, 0.05f), pal.CurtainSheer, false);
+            CreateBox("ShowerCurtain_B", bathGo.transform, new Vector3(-0.08f, 1.15f, 1.12f), Quaternion.identity, new Vector3(0.26f, 2.08f, 0.06f), pal.FabricSky, false);
+            CreateBox("ShowerHeadPipe", bathGo.transform, new Vector3(1.25f, 1.8f, 1.6f), Quaternion.identity, new Vector3(0.05f, 1.1f, 0.05f), pal.ChromeMetal, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "ShowerHead", bathGo.transform, new Vector3(1.08f, 2.30f, 1.6f), Quaternion.Euler(0f, 0f, 35f), new Vector3(0.18f, 0.03f, 0.18f), pal.ChromeMetal);
+            // Towel rack on partition wall with folded towels
+            CreateBox("TowelRackBar", bathGo.transform, new Vector3(-1.50f, 1.32f, 0.15f), Quaternion.identity, new Vector3(0.08f, 0.03f, 0.72f), pal.ChromeMetal, false);
+            CreateBox("Towel_Coral", bathGo.transform, new Vector3(-1.46f, 1.06f, -0.04f), Quaternion.identity, new Vector3(0.06f, 0.54f, 0.28f), pal.FabricCoral, false);
+            CreateBox("Towel_Cream", bathGo.transform, new Vector3(-1.46f, 1.08f,  0.32f), Quaternion.identity, new Vector3(0.06f, 0.50f, 0.26f), pal.FabricCream, false);
             ConfigureStation(bathGo, StationType.BathroomSink, "Phòng tắm — Đánh răng & Tắm rửa", 2.8f, false);
 
-            // Station 5: Cozy Double Bed
+            // Station 5: Cozy Double Bed with Headboard + 2 Pillows + Folded Blanket + Bedside Lamp
             GameObject bedGo = new GameObject("Station_Bed");
             bedGo.transform.SetParent(home.transform, false);
             bedGo.transform.localPosition = new Vector3(3.2f, 0f, -3.1f);
             CreateBox("BedFrame", bedGo.transform, new Vector3(0f, 0.22f, 0f), Quaternion.identity, new Vector3(2.15f, 0.44f, 2.35f), pal.WoodOak, true);
-            CreateBox("Headboard", bedGo.transform, new Vector3(0f, 0.82f, -1.12f), Quaternion.identity, new Vector3(2.20f, 1.10f, 0.14f), pal.WoodDark, false);
+            CreateBox("Headboard", bedGo.transform, new Vector3(0f, 0.88f, -1.12f), Quaternion.identity, new Vector3(2.22f, 1.18f, 0.14f), pal.WoodDark, false);
+            CreateBox("HeadboardCushion", bedGo.transform, new Vector3(0f, 0.94f, -1.03f), Quaternion.identity, new Vector3(1.96f, 0.62f, 0.08f), pal.RugWarm, false);
             CreateBox("Mattress", bedGo.transform, new Vector3(0f, 0.50f, 0.02f), Quaternion.identity, new Vector3(2.00f, 0.22f, 2.15f), pal.FabricCream, false);
-            CreateBox("BlanketCoral", bedGo.transform, new Vector3(0f, 0.56f, 0.40f), Quaternion.identity, new Vector3(2.04f, 0.14f, 1.32f), pal.FabricCoral, false);
-            CreateBox("Pillow_L", bedGo.transform, new Vector3(-0.48f, 0.68f, -0.78f), Quaternion.identity, new Vector3(0.68f, 0.16f, 0.42f), pal.FabricCream, false);
-            CreateBox("Pillow_R", bedGo.transform, new Vector3(0.48f, 0.68f, -0.78f), Quaternion.identity, new Vector3(0.68f, 0.16f, 0.42f), pal.FabricCream, false);
+            CreateBox("BlanketCoral", bedGo.transform, new Vector3(0f, 0.56f, 0.38f), Quaternion.identity, new Vector3(2.04f, 0.14f, 1.36f), pal.FabricCoral, false);
+            CreateBox("FoldedFootThrow", bedGo.transform, new Vector3(0f, 0.64f, 0.82f), Quaternion.identity, new Vector3(2.06f, 0.07f, 0.44f), pal.FabricOchre, false);
+            CreateBox("Pillow_L", bedGo.transform, new Vector3(-0.48f, 0.69f, -0.76f), Quaternion.Euler(10f, 0f, 0f), new Vector3(0.70f, 0.18f, 0.44f), pal.FabricCream, false);
+            CreateBox("Pillow_R", bedGo.transform, new Vector3( 0.48f, 0.69f, -0.76f), Quaternion.Euler(10f, 0f, 0f), new Vector3(0.70f, 0.18f, 0.44f), pal.FabricCream, false);
             CreateBox("Nightstand", bedGo.transform, new Vector3(-1.42f, 0.28f, -0.82f), Quaternion.identity, new Vector3(0.55f, 0.56f, 0.55f), pal.WoodDark, false);
-            CreateDecorativePrimitive(PrimitiveType.Cylinder, "LampShade", bedGo.transform, new Vector3(-1.42f, 0.80f, -0.82f), Quaternion.identity, new Vector3(0.28f, 0.24f, 0.28f), pal.GoldGlow);
+            CreateBox("NightstandDrawer", bedGo.transform, new Vector3(-1.42f, 0.36f, -0.53f), Quaternion.identity, new Vector3(0.46f, 0.22f, 0.03f), pal.WoodOak, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "LampBase", bedGo.transform, new Vector3(-1.42f, 0.60f, -0.82f), Quaternion.identity, new Vector3(0.16f, 0.04f, 0.16f), pal.GoldAccent);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "LampStem", bedGo.transform, new Vector3(-1.42f, 0.72f, -0.82f), Quaternion.identity, new Vector3(0.03f, 0.10f, 0.03f), pal.GoldAccent);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "LampShade", bedGo.transform, new Vector3(-1.42f, 0.90f, -0.82f), Quaternion.identity, new Vector3(0.30f, 0.22f, 0.30f), pal.BrassGlow);
             ConfigureStation(bedGo, StationType.Bed, "Giường ngủ", 2.9f, false);
+
+            // Indoor cozy plant near living window
+            BuildPottedPlant(home.transform, "HomeLivingPlant", new Vector3(4.55f, 0.04f, -4.35f), pal);
 
             // Linh Anchor Transforms inside & outside Phú Đô Home
             homeKitchenPoint = CreateAnchor("Linh_HomeKitchenPoint", home.transform, new Vector3(-3.0f, 0.03f, 3.2f), Quaternion.Euler(0f, -90f, 0f));
@@ -840,14 +1002,38 @@ namespace PRJ3.Editor
             // Stylized modern office block facing South (-Z) toward Phố Đình Thôn road
             CreateBox("OfficeMainBlock", root.transform, new Vector3(0f, 7.0f, 6.5f), Quaternion.identity, new Vector3(16.5f, 14f, 11.5f), pal.WallOfficeLight, true);
             CreateBox("OfficeAccentBand", root.transform, new Vector3(0f, 10.4f, 0.72f), Quaternion.identity, new Vector3(16.0f, 1.4f, 0.26f), pal.FabricMint, false);
-            CreateBox("OfficeGlassCurtain", root.transform, new Vector3(0f, 5.6f, 0.70f), Quaternion.identity, new Vector3(12.6f, 6.4f, 0.22f), pal.GlassTintBlue, false);
+            CreateBox("OfficeGlassCurtain", root.transform, new Vector3(0f, 6.8f, 0.70f), Quaternion.identity, new Vector3(13.2f, 6.4f, 0.22f), pal.GlassTintBlue, false);
+            // Ground-floor glass office front with aluminum mullions & warm glowing reception backdrop
+            CreateBox("OfficeGroundGlass", root.transform, new Vector3(0f, 1.80f, 0.68f), Quaternion.identity, new Vector3(13.2f, 3.4f, 0.16f), pal.GlassClear, false);
+            CreateBox("OfficeLobbyInteriorGlow", root.transform, new Vector3(0f, 1.80f, 0.80f), Quaternion.identity, new Vector3(12.2f, 3.0f, 0.06f), pal.WallPlasterWarm, false);
+            CreateBox("OfficeDoorFrame_L", root.transform, new Vector3(-1.35f, 1.45f, 0.62f), Quaternion.identity, new Vector3(0.12f, 2.9f, 0.18f), pal.DarkSteel, false);
+            CreateBox("OfficeDoorFrame_R", root.transform, new Vector3( 1.35f, 1.45f, 0.62f), Quaternion.identity, new Vector3(0.12f, 2.9f, 0.18f), pal.DarkSteel, false);
+            CreateBox("OfficeDoorHandle_L", root.transform, new Vector3(-0.18f, 1.22f, 0.56f), Quaternion.identity, new Vector3(0.04f, 0.55f, 0.06f), pal.ChromeMetal, false);
+            CreateBox("OfficeDoorHandle_R", root.transform, new Vector3( 0.18f, 1.22f, 0.56f), Quaternion.identity, new Vector3(0.04f, 0.55f, 0.06f), pal.ChromeMetal, false);
+            for (float mx = -6.0f; mx <= 6.0f; mx += 2.4f)
+            {
+                CreateBox($"OfficeMullion_{mx:F1}", root.transform, new Vector3(mx, 5.2f, 0.60f), Quaternion.identity, new Vector3(0.12f, 10.0f, 0.14f), pal.DarkSteel, false);
+            }
             CreateBox("OfficeRoofCap", root.transform, new Vector3(0f, 14.25f, 6.5f), Quaternion.identity, new Vector3(17.1f, 0.5f, 12.1f), pal.DarkSteel, false);
 
-            // Entrance canopy projecting South (-Z) over the waiting bay
-            CreateBox("EntranceCanopy", root.transform, new Vector3(0f, 3.65f, -0.8f), Quaternion.identity, new Vector3(7.6f, 0.24f, 3.6f), pal.FabricMint, false);
-            CreateBox("CanopyPillar_L", root.transform, new Vector3(-3.3f, 1.82f, -2.3f), Quaternion.identity, new Vector3(0.28f, 3.65f, 0.28f), pal.DarkSteel, true);
-            CreateBox("CanopyPillar_R", root.transform, new Vector3( 3.3f, 1.82f, -2.3f), Quaternion.identity, new Vector3(0.28f, 3.65f, 0.28f), pal.DarkSteel, true);
-            CreateBox("SignStrip", root.transform, new Vector3(0f, 3.92f, -2.62f), Quaternion.identity, new Vector3(5.8f, 0.56f, 0.14f), pal.ScannerGlow, false);
+            // Architectural slatted awning canopy projecting South (-Z) over the waiting bay
+            CreateBox("EntranceCanopy", root.transform, new Vector3(0f, 3.65f, -0.8f), Quaternion.identity, new Vector3(8.4f, 0.22f, 3.6f), pal.DarkSteel, false);
+            for (int sl = -5; sl <= 5; sl++)
+            {
+                CreateBox($"CanopySlat_{sl}", root.transform, new Vector3(sl * 0.72f, 3.52f, -0.8f), Quaternion.identity, new Vector3(0.28f, 0.06f, 3.3f), pal.WoodSlatWarm, false);
+            }
+            CreateBox("CanopyPillar_L", root.transform, new Vector3(-3.6f, 1.82f, -2.3f), Quaternion.identity, new Vector3(0.26f, 3.65f, 0.26f), pal.DarkSteel, true);
+            CreateBox("CanopyPillar_R", root.transform, new Vector3( 3.6f, 1.82f, -2.3f), Quaternion.identity, new Vector3(0.26f, 3.65f, 0.26f), pal.DarkSteel, true);
+            CreateBox("SignStrip", root.transform, new Vector3(0f, 3.96f, -2.62f), Quaternion.identity, new Vector3(6.4f, 0.62f, 0.16f), pal.WallGoldmoonNavy, false);
+            CreateBox("SignStripAccent", root.transform, new Vector3(0f, 3.66f, -2.66f), Quaternion.identity, new Vector3(6.4f, 0.08f, 0.10f), pal.ScannerGlow, false);
+            CreateWorldSignText("DinhThonSignText", root.transform, new Vector3(0f, 3.97f, -2.72f), Vector3.back, "PHỐ ĐÌNH THÔN · VĂN PHÒNG LINH", 5.8f, 0.52f, 34, new Color(0.95f, 0.99f, 1f, 1f));
+
+            // Sidewalk benches & planter boxes flanking the drop-off bay (clear of center drop-off!)
+            BuildSidewalkBench("DinhThonBench_L", root.transform, new Vector3(-5.8f, 0.02f, -1.5f), Quaternion.Euler(0f, 180f, 0f), pal);
+            BuildSidewalkBench("DinhThonBench_R", root.transform, new Vector3( 5.8f, 0.02f, -1.5f), Quaternion.Euler(0f, 180f, 0f), pal);
+            BuildPlanterBox("DinhThonPlanter_L", root.transform, new Vector3(-7.6f, 0.02f, -1.6f), Quaternion.identity, 1.5f, pal);
+            BuildPlanterBox("DinhThonPlanter_R", root.transform, new Vector3( 7.6f, 0.02f, -1.6f), Quaternion.identity, 1.5f, pal);
+            CreatePointLight("DinhThonCanopyLight", root.transform, new Vector3(0f, 3.25f, -1.0f), new Color(1f, 0.95f, 0.86f, 1f), 5.5f, 10f);
 
             // Station: DinhThonStop at world (-65, 0, -7.5) right beside the curb (AllowWhileRiding=true, radius 6.5m)
             GameObject stopStation = new GameObject("Station_DinhThonStop");
@@ -894,8 +1080,11 @@ namespace PRJ3.Editor
             lobby.transform.SetParent(towerGroup.transform, false);
             lobby.transform.position = new Vector3(135.5f, 0.43f, 351.2f);
 
-            // Solid polished marble floor slab (world Y = 0.00..0.43) + two smooth granite entry steps down to forecourt
+            // Solid polished marble floor slab (world Y = 0.00..0.43) + subtle gold lobby inlay border + granite entry steps
+            // Completely clear obstacle-free walking floor from entrance to Reception, GroundLobbySpawn, and Elevator!
             CreateBox("LobbyMarbleFloor", lobby.transform, new Vector3(0f, -0.215f, 0f), Quaternion.identity, new Vector3(13.6f, 0.43f, 6.2f), pal.MarbleFloor, true);
+            CreateBox("LobbyInlayBorder_N", lobby.transform, new Vector3(0f, 0.004f,  2.35f), Quaternion.identity, new Vector3(10.8f, 0.008f, 0.08f), pal.GoldAccent, false);
+            CreateBox("LobbyInlayBorder_S", lobby.transform, new Vector3(0f, 0.004f, -2.35f), Quaternion.identity, new Vector3(10.8f, 0.008f, 0.08f), pal.GoldAccent, false);
             CreateBox("LobbyEntryStep_Upper", lobby.transform, new Vector3(0f, -0.285f, 3.45f), Quaternion.identity, new Vector3(6.6f, 0.29f, 0.9f), pal.SidewalkStone, true);
             CreateBox("LobbyEntryStep_Lower", lobby.transform, new Vector3(0f, -0.355f, 4.15f), Quaternion.identity, new Vector3(6.6f, 0.15f, 0.9f), pal.SidewalkStone, true);
 
@@ -904,48 +1093,92 @@ namespace PRJ3.Editor
             CreateBox("LobbyWall_East", lobby.transform, new Vector3( 6.8f, 2.55f, 0f), Quaternion.identity, new Vector3(0.24f, 5.1f, 6.2f), pal.GlassClear, true);
             CreateBox("LobbyWall_South", lobby.transform, new Vector3(0f, 2.55f, -3.0f), Quaternion.identity, new Vector3(13.8f, 5.1f, 0.24f), pal.WallOfficeLight, true);
 
+            // Warm vertical wood-slat accent wall along South lobby feature wall + glowing "789" plaque
+            for (float sx = -6.2f; sx <= 6.2f; sx += 0.34f)
+            {
+                // Leave clean inset openings for the central 789 feature panel and the East elevator surround
+                if ((sx > -1.8f && sx < 1.1f) || (sx > 1.3f && sx < 4.3f)) continue;
+                CreateBox($"LobbySlat_{sx:F2}", lobby.transform, new Vector3(sx, 2.52f, -2.84f), Quaternion.identity, new Vector3(0.14f, 4.85f, 0.08f), pal.WoodSlatWarm, false);
+            }
+            CreateBox("LobbyPlaqueBack_Navy", lobby.transform, new Vector3(-0.35f, 2.75f, -2.84f), Quaternion.identity, new Vector3(2.75f, 1.85f, 0.10f), pal.WallGoldmoonNavy, false);
+            CreateBox("LobbyPlaqueTrim_Top", lobby.transform, new Vector3(-0.35f, 3.68f, -2.79f), Quaternion.identity, new Vector3(2.80f, 0.09f, 0.06f), pal.GoldGlow, false);
+            CreateBox("LobbyPlaqueTrim_Bot", lobby.transform, new Vector3(-0.35f, 1.82f, -2.79f), Quaternion.identity, new Vector3(2.80f, 0.09f, 0.06f), pal.GoldGlow, false);
+            CreateWorldSignText("LobbyPlaque789_Num", lobby.transform, new Vector3(-0.35f, 2.94f, -2.76f), Vector3.forward, "789", 2.4f, 1.10f, 128, new Color(1.0f, 0.86f, 0.36f, 1f));
+            CreateWorldSignText("LobbyPlaque789_Sub", lobby.transform, new Vector3(-0.35f, 2.18f, -2.76f), Vector3.forward, "CAO ỐC 789 · 147 HOÀNG QUỐC VIỆT", 2.6f, 0.36f, 22, new Color(0.95f, 0.97f, 1.0f, 1f));
+
             // Front North glass panels leaving wide 5.6m open walk-in entrance (local X in [-2.8, +2.8])
             CreateBox("LobbyFront_Left", lobby.transform, new Vector3(-4.8f, 2.55f, 3.0f), Quaternion.identity, new Vector3(4.0f, 5.1f, 0.20f), pal.GlassClear, true);
             CreateBox("LobbyFront_Right", lobby.transform, new Vector3( 4.8f, 2.55f, 3.0f), Quaternion.identity, new Vector3(4.0f, 5.1f, 0.20f), pal.GlassClear, true);
 
-            // Architectural roof slab + Goldmoon navy/gold entrance marquee facing North (+Z) toward Hoàng Quốc Việt
+            // Architectural roof slab, glowing ceiling light strips + Goldmoon navy/gold entrance marquee facing North (+Z)
             CreateBox("LobbyRoof", lobby.transform, new Vector3(0f, 5.25f, 0f), Quaternion.identity, new Vector3(14.4f, 0.34f, 6.9f), pal.DarkSteel, true);
+            CreateBox("LobbyCeilingStrip_L", lobby.transform, new Vector3(-3.2f, 5.04f, 0f), Quaternion.identity, new Vector3(4.2f, 0.06f, 0.36f), pal.CeilingPanelGlow, false);
+            CreateBox("LobbyCeilingStrip_R", lobby.transform, new Vector3( 3.2f, 5.04f, 0f), Quaternion.identity, new Vector3(4.2f, 0.06f, 0.36f), pal.CeilingPanelGlow, false);
             CreateBox("LobbyMarquee_Navy", lobby.transform, new Vector3(0f, 4.88f, 3.40f), Quaternion.identity, new Vector3(10.0f, 0.92f, 0.42f), pal.WallGoldmoonNavy, false);
             CreateBox("LobbyMarquee_GoldStrip", lobby.transform, new Vector3(0f, 4.46f, 3.62f), Quaternion.identity, new Vector3(9.8f, 0.14f, 0.10f), pal.GoldGlow, false);
+            CreateWorldSignText("LobbyMarqueeText", lobby.transform, new Vector3(0f, 4.92f, 3.64f), Vector3.forward, "SẢNH LỄ TÂN CAO ỐC 789 · GOLDMOON T18", 9.2f, 0.65f, 42, new Color(1.0f, 0.88f, 0.42f, 1f));
 
-            CreatePointLight("LobbyLight_Center", lobby.transform, new Vector3(0f, 4.4f, 0f), new Color(1f, 0.97f, 0.90f, 1f), 9.5f, 18f);
+            CreatePointLight("LobbyLight_Center", lobby.transform, new Vector3(-0.5f, 4.45f, 0.2f), new Color(1f, 0.97f, 0.90f, 1f), 9.5f, 18f);
+            CreatePointLight("LobbyLight_Elevator", lobby.transform, new Vector3( 3.2f, 4.25f, -0.4f), new Color(1f, 0.96f, 0.88f, 1f), 6.2f, 14f);
 
-            // Reception Counter + Receptionist NPC (West side of lobby)
+            // Curved-profile Reception Counter + Dual Monitor + Card Tray + Receptionist NPC (West side of lobby)
             GameObject receptionGo = new GameObject("Station_Tower789Reception");
             receptionGo.transform.SetParent(lobby.transform, false);
             receptionGo.transform.localPosition = new Vector3(-3.6f, 0f, -0.3f);
 
-            CreateBox("ReceptionDesk_Base", receptionGo.transform, new Vector3(-0.7f, 0.56f, 0f), Quaternion.identity, new Vector3(1.05f, 1.12f, 3.4f), pal.WallGoldmoonNavy, true);
-            CreateBox("ReceptionDesk_Top", receptionGo.transform, new Vector3(-0.7f, 1.15f, 0f), Quaternion.identity, new Vector3(1.20f, 0.08f, 3.6f), pal.MarbleFloor, false);
-            CreateBox("ReceptionDesk_GoldBar", receptionGo.transform, new Vector3(-0.16f, 0.60f, 0f), Quaternion.identity, new Vector3(0.06f, 0.10f, 3.2f), pal.GoldGlow, false);
+            CreateBox("ReceptionDesk_Base", receptionGo.transform, new Vector3(-0.70f, 0.56f, 0f), Quaternion.identity, new Vector3(1.05f, 1.12f, 3.1f), pal.WallGoldmoonNavy, true);
+            CreateBox("ReceptionDesk_WingN", receptionGo.transform, new Vector3(-0.92f, 0.56f,  1.68f), Quaternion.Euler(0f,  26f, 0f), new Vector3(0.96f, 1.12f, 0.72f), pal.WallGoldmoonNavy, false);
+            CreateBox("ReceptionDesk_WingS", receptionGo.transform, new Vector3(-0.92f, 0.56f, -1.68f), Quaternion.Euler(0f, -26f, 0f), new Vector3(0.96f, 1.12f, 0.72f), pal.WallGoldmoonNavy, false);
+            CreateBox("ReceptionDesk_Top", receptionGo.transform, new Vector3(-0.70f, 1.15f, 0f), Quaternion.identity, new Vector3(1.22f, 0.08f, 3.35f), pal.MarbleFloor, false);
+            CreateBox("ReceptionDesk_TopWingN", receptionGo.transform, new Vector3(-0.92f, 1.15f,  1.72f), Quaternion.Euler(0f,  26f, 0f), new Vector3(1.10f, 0.08f, 0.78f), pal.MarbleFloor, false);
+            CreateBox("ReceptionDesk_TopWingS", receptionGo.transform, new Vector3(-0.92f, 1.15f, -1.72f), Quaternion.Euler(0f, -26f, 0f), new Vector3(1.10f, 0.08f, 0.78f), pal.MarbleFloor, false);
+            CreateBox("ReceptionDesk_GoldBar", receptionGo.transform, new Vector3(-0.15f, 0.62f, 0f), Quaternion.identity, new Vector3(0.06f, 0.10f, 3.05f), pal.GoldGlow, false);
+            CreateBox("ReceptionDesk_WoodRib", receptionGo.transform, new Vector3(-0.17f, 0.30f, 0f), Quaternion.identity, new Vector3(0.04f, 0.42f, 2.95f), pal.WoodSlatWarm, false);
 
-            BuildSimpleNpc("Receptionist_NPC", receptionGo.transform, new Vector3(-1.70f, 0.02f, 0f), Quaternion.Euler(0f, 90f, 0f), pal.NpcSkin, pal.NpcHair, pal.NpcUniformCoral, pal.DarkSteel);
+            // Dual monitors & Floor 18 keycard / CCCD tray on reception counter
+            CreateBox("ReceptionMonitor_Stand", receptionGo.transform, new Vector3(-0.92f, 1.30f, 0.12f), Quaternion.identity, new Vector3(0.08f, 0.24f, 0.16f), pal.DarkSteel, false);
+            CreateBox("ReceptionMonitor_L", receptionGo.transform, new Vector3(-0.88f, 1.48f, -0.22f), Quaternion.Euler(0f, -14f, 0f), new Vector3(0.04f, 0.34f, 0.56f), pal.DarkSteel, false);
+            CreateBox("ReceptionMonitor_ScreenL", receptionGo.transform, new Vector3(-0.91f, 1.48f, -0.22f), Quaternion.Euler(0f, -14f, 0f), new Vector3(0.01f, 0.30f, 0.50f), pal.LaptopScreenGlow, false);
+            CreateBox("ReceptionMonitor_R", receptionGo.transform, new Vector3(-0.88f, 1.48f,  0.46f), Quaternion.Euler(0f,  14f, 0f), new Vector3(0.04f, 0.34f, 0.56f), pal.DarkSteel, false);
+            CreateBox("ReceptionMonitor_ScreenR", receptionGo.transform, new Vector3(-0.91f, 1.48f,  0.46f), Quaternion.Euler(0f,  14f, 0f), new Vector3(0.01f, 0.30f, 0.50f), pal.LaptopScreenGlow, false);
+            CreateBox("CardTrayBase", receptionGo.transform, new Vector3(-0.36f, 1.21f, -0.82f), Quaternion.identity, new Vector3(0.32f, 0.03f, 0.46f), pal.GoldAccent, false);
+            CreateBox("Floor18CardStack", receptionGo.transform, new Vector3(-0.36f, 1.245f, -0.82f), Quaternion.identity, new Vector3(0.14f, 0.04f, 0.22f), pal.ScannerGlow, false);
+            CreateBox("ReceptionSignPlate", receptionGo.transform, new Vector3(-0.36f, 1.27f, 0.96f), Quaternion.Euler(0f, 0f, -18f), new Vector3(0.08f, 0.14f, 0.42f), pal.GoldAccent, false);
+
+            BuildSimpleNpc("Receptionist_NPC", receptionGo.transform, new Vector3(-1.72f, 0.02f, 0f), Quaternion.Euler(0f, 90f, 0f), pal.NpcSkin, pal.NpcHair, pal.NpcUniformCoral, pal.DarkSteel);
 
             GameObject receptionStationObj = new GameObject("ReceptionInteractAnchor");
             receptionStationObj.transform.SetParent(receptionGo.transform, false);
             receptionStationObj.transform.localPosition = new Vector3(0.70f, 0f, 0f);
-            ConfigureStation(receptionStationObj, StationType.Tower789Reception, "Lễ tân 789 — Đổi CCCD lấy thẻ T18", 3.8f, false);
+            ConfigureStation(receptionStationObj, StationType.Tower789Reception, "Lễ tân 789 — Đổi CCCD lấy thẻ T18", 4.0f, false);
 
-            // GroundLobbySpawn right inside the grand lobby (~(135.8, 0.53, 351.2)) facing North (+Z) out toward HQV
-            groundLobbySpawn = CreateAnchor("GroundLobbySpawn", lobby.transform, new Vector3(0.3f, 0.10f, 0.2f), Quaternion.identity);
+            // GroundLobbySpawn strictly at world (135.8, 0.55, 351.4) facing North (+Z) out toward HQV on obstacle-free marble!
+            groundLobbySpawn = CreateAnchor("GroundLobbySpawn", lobby.transform, new Vector3(0.3f, 0.12f, 0.2f), Quaternion.identity);
 
-            // Elevator Bank on South-East back wall (local Z = -2.2)
+            // Potted indoor plants tucked neatly in lobby corners (clear of all walking & teleport paths!)
+            BuildPottedPlant(lobby.transform, "LobbyPlant_NW", new Vector3(-5.85f, 0.01f,  2.20f), pal);
+            BuildPottedPlant(lobby.transform, "LobbyPlant_NE", new Vector3( 5.85f, 0.01f,  2.20f), pal);
+            BuildPottedPlant(lobby.transform, "LobbyPlant_SE", new Vector3( 5.85f, 0.01f, -2.15f), pal);
+
+            // Twin Brushed-Steel Elevator Bank on South-East back wall (local Z = -2.2) with glowing "18" indicator
             GameObject elevGroundGo = new GameObject("Station_ElevatorGroundTo18");
             elevGroundGo.transform.SetParent(lobby.transform, false);
             elevGroundGo.transform.localPosition = new Vector3(2.8f, 0f, -2.2f);
 
-            CreateBox("ElevFrame", elevGroundGo.transform, new Vector3(0f, 1.55f, -0.58f), Quaternion.identity, new Vector3(2.8f, 3.1f, 0.24f), pal.WallGoldmoonNavy, false);
-            CreateBox("ElevDoor_L", elevGroundGo.transform, new Vector3(-0.62f, 1.40f, -0.50f), Quaternion.identity, new Vector3(1.18f, 2.75f, 0.10f), pal.ChromeMetal, false);
-            CreateBox("ElevDoor_R", elevGroundGo.transform, new Vector3( 0.62f, 1.40f, -0.50f), Quaternion.identity, new Vector3(1.18f, 2.75f, 0.10f), pal.ChromeMetal, false);
-            CreateBox("ElevIndicatorGlow", elevGroundGo.transform, new Vector3(0f, 3.25f, -0.45f), Quaternion.identity, new Vector3(0.85f, 0.24f, 0.08f), pal.GoldGlow, false);
-            CreateBox("ElevCardReader", elevGroundGo.transform, new Vector3(-1.55f, 1.25f, -0.46f), Quaternion.identity, new Vector3(0.16f, 0.24f, 0.08f), pal.ScannerGlow, false);
+            CreateBox("ElevFrame", elevGroundGo.transform, new Vector3(0f, 1.60f, -0.58f), Quaternion.identity, new Vector3(3.0f, 3.20f, 0.24f), pal.WallGoldmoonNavy, false);
+            CreateBox("ElevTrimGold_L", elevGroundGo.transform, new Vector3(-1.46f, 1.60f, -0.46f), Quaternion.identity, new Vector3(0.08f, 3.16f, 0.05f), pal.GoldAccent, false);
+            CreateBox("ElevTrimGold_R", elevGroundGo.transform, new Vector3( 1.46f, 1.60f, -0.46f), Quaternion.identity, new Vector3(0.08f, 3.16f, 0.05f), pal.GoldAccent, false);
+            CreateBox("ElevDoor_L", elevGroundGo.transform, new Vector3(-0.64f, 1.42f, -0.49f), Quaternion.identity, new Vector3(1.22f, 2.82f, 0.10f), pal.ChromeMetal, false);
+            CreateBox("ElevDoor_R", elevGroundGo.transform, new Vector3( 0.64f, 1.42f, -0.49f), Quaternion.identity, new Vector3(1.22f, 2.82f, 0.10f), pal.ChromeMetal, false);
+            CreateBox("ElevDoorSeam", elevGroundGo.transform, new Vector3(0f, 1.42f, -0.43f), Quaternion.identity, new Vector3(0.03f, 2.80f, 0.02f), pal.DarkSteel, false);
+            CreateBox("ElevIndicatorPanel", elevGroundGo.transform, new Vector3(0f, 3.44f, -0.48f), Quaternion.identity, new Vector3(1.36f, 0.44f, 0.10f), pal.DarkSteel, false);
+            CreateBox("ElevIndicatorGlow", elevGroundGo.transform, new Vector3(0f, 3.22f, -0.45f), Quaternion.identity, new Vector3(1.28f, 0.07f, 0.06f), pal.GoldGlow, false);
+            CreateWorldSignText("ElevFloor18Label", elevGroundGo.transform, new Vector3(0f, 3.45f, -0.41f), Vector3.forward, "18 ▲", 1.24f, 0.38f, 52, new Color(1.0f, 0.86f, 0.34f, 1f));
+            CreateBox("ElevCardReader", elevGroundGo.transform, new Vector3(-1.72f, 1.25f, -0.46f), Quaternion.identity, new Vector3(0.18f, 0.28f, 0.08f), pal.DarkSteel, false);
+            CreateBox("ElevCardReaderPad", elevGroundGo.transform, new Vector3(-1.72f, 1.28f, -0.41f), Quaternion.identity, new Vector3(0.12f, 0.16f, 0.02f), pal.ScannerGlow, false);
+            CreateBox("ElevCallBtn", elevGroundGo.transform, new Vector3(1.70f, 1.18f, -0.45f), Quaternion.identity, new Vector3(0.14f, 0.24f, 0.05f), pal.ChromeMetal, false);
 
-            ConfigureStation(elevGroundGo, StationType.ElevatorGroundTo18, "Thang máy Tầng 1 → Tầng 18 Goldmoon", 3.5f, false, arrivalAnchor: groundLobbySpawn);
+            ConfigureStation(elevGroundGo, StationType.ElevatorGroundTo18, "Thang máy Tầng 1 → Tầng 18 Goldmoon", 4.2f, false, arrivalAnchor: groundLobbySpawn);
         }
 
         // ------------------------------------------------------------------
@@ -978,13 +1211,32 @@ namespace PRJ3.Editor
             // North solid corridor wall & East Goldmoon Branding Wall
             CreateBox("Wall_North", office.transform, new Vector3(0f, 2.1f, 7.1f), Quaternion.identity, new Vector3(18.4f, 4.2f, 0.28f), pal.WallOfficeLight, true);
             CreateBox("Wall_East_GoldmoonBrand", office.transform, new Vector3(9.1f, 2.1f, 0f), Quaternion.identity, new Vector3(0.28f, 4.2f, 14.4f), pal.WallGoldmoonNavy, true);
+            // Warm architectural wood slats flanking the East Goldmoon brand center
+            for (float sz = -6.2f; sz <= 6.2f; sz += 0.44f)
+            {
+                if (sz > -2.8f && sz < 3.4f) continue;
+                if (sz < -2.6f && sz > -5.9f) continue;
+                CreateBox($"OfficeBrandSlat_{sz:F2}", office.transform, new Vector3(8.92f, 2.1f, sz), Quaternion.identity, new Vector3(0.06f, 3.85f, 0.14f), pal.WoodSlatWarm, false);
+            }
 
-            // Goldmoon Media glowing lunar emblem & KPI board on East Branding Wall
-            CreateDecorativePrimitive(PrimitiveType.Cylinder, "GoldmoonLogoMoon", office.transform, new Vector3(8.88f, 2.55f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(1.55f, 0.08f, 1.55f), pal.GoldGlow);
-            CreateBox("GoldmoonBrandBar_Top", office.transform, new Vector3(8.88f, 3.62f, 0f), Quaternion.identity, new Vector3(0.08f, 0.14f, 6.2f), pal.GoldAccent, false);
-            CreateBox("GoldmoonBrandBar_Bot", office.transform, new Vector3(8.88f, 1.48f, 0f), Quaternion.identity, new Vector3(0.08f, 0.14f, 6.2f), pal.GoldAccent, false);
+            // Illuminated "GOLDMOON MEDIA" Logo Wall (East wall facing West -X) + KPI Board + North-East DOOH LED Showcase Display
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "GoldmoonLogoMoon", office.transform, new Vector3(8.88f, 2.95f, 0.30f), Quaternion.Euler(0f, 0f, 90f), new Vector3(1.10f, 0.07f, 1.10f), pal.GoldGlow);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "GoldmoonLogoCrescentCut", office.transform, new Vector3(8.84f, 3.04f, 0.06f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.84f, 0.06f, 0.84f), pal.WallGoldmoonNavy);
+            CreateBox("GoldmoonBrandBar_Top", office.transform, new Vector3(8.88f, 3.74f, 0.30f), Quaternion.identity, new Vector3(0.08f, 0.10f, 5.8f), pal.GoldAccent, false);
+            CreateBox("GoldmoonBrandBar_Bot", office.transform, new Vector3(8.88f, 1.38f, 0.30f), Quaternion.identity, new Vector3(0.08f, 0.10f, 5.8f), pal.GoldGlow, false);
+            CreateWorldSignText("GoldmoonLogoTitle", office.transform, new Vector3(8.82f, 2.12f, 0.30f), Vector3.left, "GOLDMOON MEDIA", 5.4f, 0.72f, 68, new Color(1.0f, 0.86f, 0.34f, 1f));
+            CreateWorldSignText("GoldmoonLogoSub", office.transform, new Vector3(8.82f, 1.64f, 0.30f), Vector3.left, "DOOH LED ADVERTISING · TẦNG 18 CAO ỐC 789", 5.4f, 0.36f, 24, new Color(0.92f, 0.96f, 1.0f, 1f));
+
+            // KPI Board on East wall (South side)
             CreateBox("KpiBoard_Frame", office.transform, new Vector3(8.90f, 2.25f, -4.3f), Quaternion.identity, new Vector3(0.08f, 1.75f, 2.8f), pal.DarkSteel, false);
             CreateBox("KpiBoard_Glow", office.transform, new Vector3(8.84f, 2.25f, -4.3f), Quaternion.identity, new Vector3(0.04f, 1.55f, 2.6f), pal.LaptopScreenGlow, false);
+            CreateWorldSignText("KpiBoardText", office.transform, new Vector3(8.80f, 2.28f, -4.3f), Vector3.left, "KPI THÁNG NÀY\nDOOH LED · 4 MÀN HÌNH\nHÀ NỘI", 2.4f, 1.35f, 30, new Color(0.96f, 0.99f, 1f, 1f));
+
+            // Wall-Mounted DOOH LED Showcase Display on North-East Wall
+            CreateBox("DoohShowcase_Frame", office.transform, new Vector3(5.45f, 2.30f, 6.90f), Quaternion.identity, new Vector3(4.20f, 2.15f, 0.12f), pal.DarkSteel, false);
+            CreateBox("DoohShowcase_Screen", office.transform, new Vector3(5.45f, 2.30f, 6.82f), Quaternion.identity, new Vector3(3.96f, 1.92f, 0.04f), pal.ScreenDoohShowcase, false);
+            CreateBox("DoohShowcase_GoldCrown", office.transform, new Vector3(5.45f, 3.42f, 6.86f), Quaternion.identity, new Vector3(2.40f, 0.10f, 0.08f), pal.GoldGlow, false);
+            CreateWorldSignText("DoohShowcase_Text", office.transform, new Vector3(5.45f, 2.32f, 6.78f), Vector3.back, "GOLDMOON DOOH NETWORK\nOCEAN PARK · ROYAL CITY · SMART CITY · HQV", 3.80f, 1.60f, 32, new Color(0.98f, 0.99f, 1f, 1f));
 
             // Panoramic Glass Curtain Walls looking West toward Tower 789 & West Hanoi skyline, and South!
             CreateBox("PanoramicGlass_West", office.transform, new Vector3(-9.1f, 2.1f, 0f), Quaternion.identity, new Vector3(0.14f, 4.2f, 14.2f), pal.GlassClear, true);
@@ -1001,89 +1253,173 @@ namespace PRJ3.Editor
             CreateBox("WindowSill_W", office.transform, new Vector3(-8.95f, 0.35f, 0f), Quaternion.identity, new Vector3(0.32f, 0.70f, 14.2f), pal.WallOfficeLight, false);
             CreateBox("WindowSill_S", office.transform, new Vector3(0f, 0.35f, -6.95f), Quaternion.identity, new Vector3(18.2f, 0.70f, 0.32f), pal.WallOfficeLight, false);
 
-            CreateBox("CeilingLightPanel_1", office.transform, new Vector3(-3.5f, 4.18f, 1.5f), Quaternion.identity, new Vector3(4.5f, 0.06f, 0.6f), pal.GoldGlow, false);
-            CreateBox("CeilingLightPanel_2", office.transform, new Vector3( 3.5f, 4.18f, 1.5f), Quaternion.identity, new Vector3(4.5f, 0.06f, 0.6f), pal.GoldGlow, false);
-            CreateBox("CeilingLightPanel_3", office.transform, new Vector3(0f, 4.18f, -3.2f), Quaternion.identity, new Vector3(7.0f, 0.06f, 0.6f), pal.GoldGlow, false);
-            CreatePointLight("Floor18Light_A", office.transform, new Vector3(-3f, 3.6f, 1f), new Color(1f, 0.98f, 0.94f, 1f), 9.0f, 20f);
-            CreatePointLight("Floor18Light_B", office.transform, new Vector3( 4f, 3.6f, -1f), new Color(1f, 0.97f, 0.92f, 1f), 9.0f, 20f);
+            // Recessed Architectural Ceiling Panel Lights (6 clean LED panels + 3 bright soft interior point lights)
+            float[] panelXs = { -5.0f, 0.0f, 5.0f };
+            float[] panelZs = { -2.8f, 2.6f };
+            int panelIdx = 0;
+            for (int ix = 0; ix < panelXs.Length; ix++)
+            {
+                for (int iz = 0; iz < panelZs.Length; iz++)
+                {
+                    panelIdx++;
+                    CreateBox($"CeilingLightFrame_{panelIdx}", office.transform, new Vector3(panelXs[ix], 4.20f, panelZs[iz]), Quaternion.identity, new Vector3(3.1f, 0.05f, 0.82f), pal.DarkSteel, false);
+                    CreateBox($"CeilingLightPanel_{panelIdx}", office.transform, new Vector3(panelXs[ix], 4.17f, panelZs[iz]), Quaternion.identity, new Vector3(2.9f, 0.04f, 0.68f), pal.CeilingPanelGlow, false);
+                }
+            }
+            CreatePointLight("Floor18Light_A", office.transform, new Vector3(-4.2f, 3.65f,  1.6f), new Color(1f, 0.98f, 0.94f, 1f), 8.8f, 20f);
+            CreatePointLight("Floor18Light_B", office.transform, new Vector3( 4.2f, 3.65f,  0.5f), new Color(1f, 0.97f, 0.92f, 1f), 9.2f, 20f);
+            CreatePointLight("Floor18Light_C", office.transform, new Vector3(-3.5f, 3.65f, -3.5f), new Color(1f, 0.98f, 0.95f, 1f), 7.5f, 18f);
 
-            // Floor18LobbySpawn + Elevator 18 -> Ground
+            // Floor18LobbySpawn strictly at world (325.5, 64.1, 336.2) on completely clear floor facing South (-Z) into office!
             floor18LobbySpawn = CreateAnchor("Floor18LobbySpawn", office.transform, new Vector3(-4.5f, 0.10f, 4.2f), Quaternion.Euler(0f, 180f, 0f));
 
+            // Twin Brushed-Steel Elevator 18 -> Ground on North wall
             GameObject elev18Go = new GameObject("Station_Elevator18ToGround");
             elev18Go.transform.SetParent(office.transform, false);
             elev18Go.transform.localPosition = new Vector3(-4.5f, 0f, 6.4f);
-            CreateBox("Elev18_Frame", elev18Go.transform, new Vector3(0f, 1.55f, 0.48f), Quaternion.identity, new Vector3(2.8f, 3.1f, 0.24f), pal.WallGoldmoonNavy, false);
-            CreateBox("Elev18_DoorL", elev18Go.transform, new Vector3(-0.62f, 1.40f, 0.40f), Quaternion.identity, new Vector3(1.18f, 2.75f, 0.10f), pal.ChromeMetal, false);
-            CreateBox("Elev18_DoorR", elev18Go.transform, new Vector3( 0.62f, 1.40f, 0.40f), Quaternion.identity, new Vector3(1.18f, 2.75f, 0.10f), pal.ChromeMetal, false);
-            CreateBox("Elev18_GlowSign", elev18Go.transform, new Vector3(0f, 3.25f, 0.36f), Quaternion.identity, new Vector3(0.90f, 0.24f, 0.08f), pal.GoldGlow, false);
-            ConfigureStation(elev18Go, StationType.Elevator18ToGround, "Thang máy Tầng 18 → Sảnh Tầng 1", 3.2f, false, arrivalAnchor: floor18LobbySpawn);
+            CreateBox("Elev18_Frame", elev18Go.transform, new Vector3(0f, 1.60f, 0.48f), Quaternion.identity, new Vector3(3.0f, 3.20f, 0.24f), pal.WallGoldmoonNavy, false);
+            CreateBox("Elev18_DoorL", elev18Go.transform, new Vector3(-0.64f, 1.42f, 0.39f), Quaternion.identity, new Vector3(1.22f, 2.82f, 0.10f), pal.ChromeMetal, false);
+            CreateBox("Elev18_DoorR", elev18Go.transform, new Vector3( 0.64f, 1.42f, 0.39f), Quaternion.identity, new Vector3(1.22f, 2.82f, 0.10f), pal.ChromeMetal, false);
+            CreateBox("Elev18_Seam", elev18Go.transform, new Vector3(0f, 1.42f, 0.33f), Quaternion.identity, new Vector3(0.03f, 2.80f, 0.02f), pal.DarkSteel, false);
+            CreateBox("Elev18_IndicatorBox", elev18Go.transform, new Vector3(0f, 3.44f, 0.38f), Quaternion.identity, new Vector3(1.36f, 0.44f, 0.10f), pal.DarkSteel, false);
+            CreateBox("Elev18_GlowSign", elev18Go.transform, new Vector3(0f, 3.22f, 0.36f), Quaternion.identity, new Vector3(1.28f, 0.07f, 0.06f), pal.GoldGlow, false);
+            CreateWorldSignText("Elev18_Label", elev18Go.transform, new Vector3(0f, 3.45f, 0.31f), Vector3.back, "18 ▼", 1.24f, 0.38f, 52, new Color(1.0f, 0.86f, 0.34f, 1f));
+            ConfigureStation(elev18Go, StationType.Elevator18ToGround, "Thang máy Tầng 18 → Sảnh Tầng 1", 4.2f, false, arrivalAnchor: floor18LobbySpawn);
 
-            // Glowing Biometric Fingerprint Scanner
+            // Glowing Green/Cyan Biometric Fingerprint Scanner Pedestal
             GameObject fpGo = new GameObject("Station_FingerprintScanner");
             fpGo.transform.SetParent(office.transform, false);
             fpGo.transform.localPosition = new Vector3(-1.2f, 0f, 6.45f);
-            CreateBox("ScannerPedestal", fpGo.transform, new Vector3(0f, 1.32f, 0.42f), Quaternion.identity, new Vector3(0.42f, 0.56f, 0.14f), pal.DarkSteel, false);
-            CreateBox("ScannerScreenGlow", fpGo.transform, new Vector3(0f, 1.40f, 0.34f), Quaternion.identity, new Vector3(0.30f, 0.24f, 0.04f), pal.ScannerGlow, false);
-            CreateBox("ScannerSensorPad", fpGo.transform, new Vector3(0f, 1.15f, 0.34f), Quaternion.identity, new Vector3(0.18f, 0.12f, 0.06f), pal.GoldGlow, false);
+            CreateBox("ScannerStandBase", fpGo.transform, new Vector3(0f, 0.04f, 0.36f), Quaternion.identity, new Vector3(0.46f, 0.08f, 0.38f), pal.DarkSteel, false);
+            CreateBox("ScannerStandColumn", fpGo.transform, new Vector3(0f, 0.62f, 0.40f), Quaternion.identity, new Vector3(0.18f, 1.12f, 0.14f), pal.ChromeMetal, false);
+            CreateBox("ScannerPedestal", fpGo.transform, new Vector3(0f, 1.38f, 0.38f), Quaternion.identity, new Vector3(0.48f, 0.74f, 0.16f), pal.DarkSteel, false);
+            CreateBox("ScannerScreenGlow", fpGo.transform, new Vector3(0f, 1.43f, 0.29f), Quaternion.identity, new Vector3(0.36f, 0.26f, 0.04f), pal.ScannerGlow, false);
+            CreateBox("ScannerSensorPad", fpGo.transform, new Vector3(0f, 1.16f, 0.28f), Quaternion.Euler(22f, 0f, 0f), new Vector3(0.20f, 0.14f, 0.08f), pal.GoldGlow, false);
+            CreateWorldSignText("ScannerLabel", fpGo.transform, new Vector3(0f, 1.65f, 0.29f), Vector3.back, "CHẤM CÔNG", 0.44f, 0.12f, 13, new Color(0.22f, 0.96f, 0.84f, 1f));
             ConfigureStation(fpGo, StationType.FingerprintScanner, "Máy chấm công vân tay Goldmoon", 2.9f, false);
 
-            // Executive Goldmoon Laptop Desk facing panoramic West window & Tower 789
+            // Cây nước nóng lạnh Goldmoon Tầng 18 (StationType.WaterDispenser, radius 3.2m)
+            BuildWaterDispenser(
+                "Station_Floor18WaterDispenser",
+                office.transform,
+                new Vector3(1.85f, 0f, 6.38f),
+                Quaternion.Euler(0f, 180f, 0f),
+                "Cây nước nóng lạnh Goldmoon T18",
+                3.2f,
+                pal);
+
+            // Executive Goldmoon Laptop Desk (dual monitors + glowing laptop + chair + desk lamp + desktop plant)
+            // Rotated -90 deg so the glowing screens & executive desk face West (-X) toward the office center & panoramic view!
             GameObject execDeskGo = new GameObject("Station_GoldmoonLaptopDesk");
             execDeskGo.transform.SetParent(office.transform, false);
-            execDeskGo.transform.localPosition = new Vector3(4.2f, 0f, -0.5f);
+            execDeskGo.transform.localPosition = new Vector3(4.8f, 0f, -0.5f);
+            execDeskGo.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
             BuildWorkstationDesk(execDeskGo.transform, pal, isExecutive: true);
-            ConfigureStation(execDeskGo, StationType.GoldmoonLaptopDesk, "Bàn Laptop Sale LED Goldmoon", 3.3f, false);
+            ConfigureStation(execDeskGo, StationType.GoldmoonLaptopDesk, "Bàn Laptop Sale LED Goldmoon", 3.4f, false);
 
-            // 3 Colleague Workstations + Potted Plants
+            // Sleek Glass Conference Zone + Conference Table + 4 Chairs (South-West corner)
+            GameObject confZone = new GameObject("GlassConferenceZone");
+            confZone.transform.SetParent(office.transform, false);
+            confZone.transform.localPosition = new Vector3(-5.2f, 0f, -3.6f);
+            // Glass partition wall with steel mullions (wide 2.0m open doorway on East side!)
+            CreateBox("ConfGlass_North", confZone.transform, new Vector3(-0.3f, 1.45f, 2.55f), Quaternion.identity, new Vector3(5.6f, 2.9f, 0.08f), pal.GlassClear, false);
+            CreateBox("ConfFrame_NorthTop", confZone.transform, new Vector3(-0.3f, 2.92f, 2.55f), Quaternion.identity, new Vector3(5.7f, 0.09f, 0.12f), pal.DarkSteel, false);
+            CreateBox("ConfFrame_NorthBot", confZone.transform, new Vector3(-0.3f, 0.05f, 2.55f), Quaternion.identity, new Vector3(5.7f, 0.09f, 0.12f), pal.DarkSteel, false);
+            CreateBox("ConfFrame_PostL", confZone.transform, new Vector3(-3.05f, 1.46f, 2.55f), Quaternion.identity, new Vector3(0.10f, 2.94f, 0.12f), pal.DarkSteel, false);
+            CreateBox("ConfFrame_PostMid", confZone.transform, new Vector3(-0.30f, 1.46f, 2.55f), Quaternion.identity, new Vector3(0.08f, 2.94f, 0.12f), pal.DarkSteel, false);
+            CreateBox("ConfFrame_PostR", confZone.transform, new Vector3( 2.48f, 1.46f, 2.55f), Quaternion.identity, new Vector3(0.10f, 2.94f, 0.12f), pal.DarkSteel, false);
+            CreateBox("ConfGlass_EastPartial", confZone.transform, new Vector3(2.48f, 1.45f, -0.75f), Quaternion.identity, new Vector3(0.08f, 2.9f, 3.1f), pal.GlassClear, false);
+            CreateBox("ConfFrame_EastTop", confZone.transform, new Vector3(2.48f, 2.92f, -0.75f), Quaternion.identity, new Vector3(0.12f, 0.09f, 3.2f), pal.DarkSteel, false);
+            // Conference rug + long oak table + 4 chairs + notebooks/cups
+            CreateBox("ConfRug", confZone.transform, new Vector3(-0.3f, 0.012f, -0.1f), Quaternion.identity, new Vector3(4.4f, 0.012f, 3.0f), pal.RugWarm, false);
+            CreateBox("ConfTableTop", confZone.transform, new Vector3(-0.3f, 0.76f, -0.1f), Quaternion.identity, new Vector3(3.15f, 0.08f, 1.25f), pal.WoodOak, true);
+            CreateBox("ConfTableLeg_L", confZone.transform, new Vector3(-1.45f, 0.38f, -0.1f), Quaternion.identity, new Vector3(0.14f, 0.76f, 0.92f), pal.DarkSteel, false);
+            CreateBox("ConfTableLeg_R", confZone.transform, new Vector3( 0.85f, 0.38f, -0.1f), Quaternion.identity, new Vector3(0.14f, 0.76f, 0.92f), pal.DarkSteel, false);
+            CreateBox("ConfTablePowerHub", confZone.transform, new Vector3(-0.3f, 0.81f, -0.1f), Quaternion.identity, new Vector3(0.46f, 0.02f, 0.18f), pal.ChromeMetal, false);
+            CreateBox("ConfNotebook_1", confZone.transform, new Vector3(-1.15f, 0.815f,  0.25f), Quaternion.Euler(0f,  8f, 0f), new Vector3(0.26f, 0.02f, 0.34f), pal.WallGoldmoonNavy, false);
+            CreateBox("ConfNotebook_2", confZone.transform, new Vector3( 0.55f, 0.815f, -0.42f), Quaternion.Euler(0f, -12f, 0f), new Vector3(0.26f, 0.02f, 0.34f), pal.FabricCoral, false);
+            CreateSimpleChair("ConfChair_NW", confZone.transform, new Vector3(-1.05f, 0f,  0.92f), Quaternion.Euler(0f, 180f, 0f), pal.DarkSteel, pal.WallGoldmoonNavy);
+            CreateSimpleChair("ConfChair_NE", confZone.transform, new Vector3( 0.45f, 0f,  0.92f), Quaternion.Euler(0f, 180f, 0f), pal.DarkSteel, pal.WallGoldmoonNavy);
+            CreateSimpleChair("ConfChair_SW", confZone.transform, new Vector3(-1.05f, 0f, -1.12f), Quaternion.identity, pal.DarkSteel, pal.WallGoldmoonNavy);
+            CreateSimpleChair("ConfChair_SE", confZone.transform, new Vector3( 0.45f, 0f, -1.12f), Quaternion.identity, pal.DarkSteel, pal.WallGoldmoonNavy);
+
+            // 3 Colleague Workstations arranged cleanly around central aisle
             GameObject col1 = new GameObject("ColleagueDesk_1");
             col1.transform.SetParent(office.transform, false);
-            col1.transform.localPosition = new Vector3(-3.8f, 0f, -2.5f);
-            col1.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            col1.transform.localPosition = new Vector3(-0.2f, 0f, -4.1f);
+            col1.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             BuildWorkstationDesk(col1.transform, pal, isExecutive: false);
 
             GameObject col2 = new GameObject("ColleagueDesk_2");
             col2.transform.SetParent(office.transform, false);
-            col2.transform.localPosition = new Vector3(0.4f, 0f, -3.5f);
-            col2.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            col2.transform.localPosition = new Vector3(-0.2f, 0f, -0.3f);
+            col2.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
             BuildWorkstationDesk(col2.transform, pal, isExecutive: false);
 
             GameObject col3 = new GameObject("ColleagueDesk_3");
             col3.transform.SetParent(office.transform, false);
-            col3.transform.localPosition = new Vector3(4.2f, 0f, 4.0f);
-            col3.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
+            col3.transform.localPosition = new Vector3(4.8f, 0f, 3.6f);
+            col3.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
             BuildWorkstationDesk(col3.transform, pal, isExecutive: false);
 
-            BuildPottedPlant(office.transform, "OfficePlant_SW", new Vector3(-7.6f, 0f, -5.6f), pal);
-            BuildPottedPlant(office.transform, "OfficePlant_NW", new Vector3(-7.6f, 0f,  5.6f), pal);
-            BuildPottedPlant(office.transform, "OfficePlant_NE", new Vector3( 7.6f, 0f,  5.6f), pal);
-            BuildPottedPlant(office.transform, "OfficePlant_SE", new Vector3( 7.6f, 0f, -5.6f), pal);
+            BuildPottedPlant(office.transform, "OfficePlant_SW", new Vector3(-7.8f, 0f, -5.8f), pal);
+            BuildPottedPlant(office.transform, "OfficePlant_NW", new Vector3(-7.8f, 0f,  5.6f), pal);
+            BuildPottedPlant(office.transform, "OfficePlant_NE", new Vector3( 7.8f, 0f,  5.6f), pal);
+            BuildPottedPlant(office.transform, "OfficePlant_SE", new Vector3( 7.8f, 0f, -5.8f), pal);
         }
 
         private static void BuildWorkstationDesk(Transform parent, WorldPalette pal, bool isExecutive)
         {
-            float w = isExecutive ? 2.1f : 1.65f;
-            float d = isExecutive ? 1.0f : 0.85f;
+            float w = isExecutive ? 2.25f : 1.65f;
+            float d = isExecutive ? 1.05f : 0.85f;
             Material topMat = isExecutive ? pal.WoodOak : pal.WallOfficeLight;
 
             CreateBox("DeskTop", parent, new Vector3(0f, 0.76f, 0f), Quaternion.identity, new Vector3(w, 0.07f, d), topMat, true);
             CreateBox("DeskLeg_L", parent, new Vector3(-w * 0.44f, 0.38f, 0f), Quaternion.identity, new Vector3(0.08f, 0.76f, d * 0.88f), pal.DarkSteel, false);
             CreateBox("DeskLeg_R", parent, new Vector3( w * 0.44f, 0.38f, 0f), Quaternion.identity, new Vector3(0.08f, 0.76f, d * 0.88f), pal.DarkSteel, false);
 
-            CreateBox("LaptopBase", parent, new Vector3(0f, 0.81f, 0.04f), Quaternion.identity, new Vector3(0.46f, 0.025f, 0.32f), pal.ChromeMetal, false);
-            CreateBox("LaptopLid", parent, new Vector3(0f, 0.96f, -0.11f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.46f, 0.30f, 0.022f), pal.DarkSteel, false);
-            CreateBox("LaptopScreen", parent, new Vector3(0f, 0.96f, -0.096f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.42f, 0.26f, 0.01f), pal.LaptopScreenGlow, false);
-
-            CreateSimpleChair("OfficeChair", parent, new Vector3(0f, 0f, 0.82f), Quaternion.Euler(0f, 180f, 0f), pal.DarkSteel, isExecutive ? pal.WallGoldmoonNavy : pal.FabricSky);
-
             if (isExecutive)
             {
-                CreateBox("LampBase", parent, new Vector3(0.74f, 0.81f, -0.22f), Quaternion.identity, new Vector3(0.18f, 0.04f, 0.18f), pal.GoldAccent, false);
-                CreateBox("LampStem", parent, new Vector3(0.74f, 1.04f, -0.22f), Quaternion.identity, new Vector3(0.035f, 0.44f, 0.035f), pal.GoldAccent, false);
-                CreateBox("LampHead", parent, new Vector3(0.64f, 1.24f, -0.18f), Quaternion.Euler(0f, 0f, 18f), new Vector3(0.28f, 0.06f, 0.14f), pal.GoldGlow, false);
-                CreateBox("Nameplate", parent, new Vector3(-0.62f, 0.84f, -0.26f), Quaternion.Euler(-20f, 0f, 0f), new Vector3(0.36f, 0.10f, 0.06f), pal.GoldAccent, false);
-                CreateDecorativePrimitive(PrimitiveType.Cylinder, "CoffeeMug", parent, new Vector3(-0.52f, 0.86f, 0.16f), Quaternion.identity, new Vector3(0.09f, 0.06f, 0.09f), pal.FabricCoral);
+                // Executive modesty panel + Dual Monitors on chrome stand + Glowing Laptop + Desk Lamp + Potted Plant!
+                CreateBox("DeskModestyPanel", parent, new Vector3(0f, 0.46f, -d * 0.42f), Quaternion.identity, new Vector3(w * 0.82f, 0.46f, 0.04f), pal.WallGoldmoonNavy, false);
+
+                // Articulated dual-monitor stand behind laptop
+                CreateBox("DualMon_Pole", parent, new Vector3(-0.08f, 0.99f, -0.34f), Quaternion.identity, new Vector3(0.05f, 0.42f, 0.05f), pal.ChromeMetal, false);
+                CreateBox("DualMon_Base", parent, new Vector3(-0.08f, 0.805f, -0.34f), Quaternion.identity, new Vector3(0.28f, 0.025f, 0.20f), pal.DarkSteel, false);
+                CreateBox("DualMon_BezelL", parent, new Vector3(-0.42f, 1.18f, -0.26f), Quaternion.Euler(0f,  14f, 0f), new Vector3(0.62f, 0.38f, 0.03f), pal.DarkSteel, false);
+                CreateBox("DualMon_ScreenL", parent, new Vector3(-0.41f, 1.18f, -0.24f), Quaternion.Euler(0f,  14f, 0f), new Vector3(0.57f, 0.33f, 0.01f), pal.ScreenDoohShowcase, false);
+                CreateBox("DualMon_BezelR", parent, new Vector3( 0.24f, 1.18f, -0.26f), Quaternion.Euler(0f, -14f, 0f), new Vector3(0.62f, 0.38f, 0.03f), pal.DarkSteel, false);
+                CreateBox("DualMon_ScreenR", parent, new Vector3( 0.23f, 1.18f, -0.24f), Quaternion.Euler(0f, -14f, 0f), new Vector3(0.57f, 0.33f, 0.01f), pal.LaptopScreenGlow, false);
+
+                // Glowing Laptop front-center
+                CreateBox("LaptopBase", parent, new Vector3(-0.08f, 0.81f, 0.14f), Quaternion.identity, new Vector3(0.46f, 0.025f, 0.32f), pal.ChromeMetal, false);
+                CreateBox("LaptopLid", parent, new Vector3(-0.08f, 0.96f, -0.01f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.46f, 0.30f, 0.022f), pal.DarkSteel, false);
+                CreateBox("LaptopScreen", parent, new Vector3(-0.08f, 0.96f, 0.005f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.42f, 0.26f, 0.01f), pal.LaptopScreenGlow, false);
+
+                // Brass executive desk lamp
+                CreateBox("LampBase", parent, new Vector3(0.84f, 0.81f, -0.22f), Quaternion.identity, new Vector3(0.18f, 0.04f, 0.18f), pal.GoldAccent, false);
+                CreateBox("LampStem", parent, new Vector3(0.84f, 1.04f, -0.22f), Quaternion.identity, new Vector3(0.035f, 0.44f, 0.035f), pal.GoldAccent, false);
+                CreateBox("LampHead", parent, new Vector3(0.74f, 1.24f, -0.18f), Quaternion.Euler(0f, 0f, 18f), new Vector3(0.28f, 0.06f, 0.14f), pal.BrassGlow, false);
+
+                // Desktop mini potted plant + nameplate + coffee mug
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, "DeskPlantPot", parent, new Vector3(-0.88f, 0.87f, -0.24f), Quaternion.identity, new Vector3(0.18f, 0.09f, 0.18f), pal.CeramicWhite);
+                CreateDecorativePrimitive(PrimitiveType.Sphere, "DeskPlantLeafA", parent, new Vector3(-0.88f, 1.02f, -0.24f), Quaternion.identity, new Vector3(0.24f, 0.20f, 0.24f), pal.FoliageA);
+                CreateDecorativePrimitive(PrimitiveType.Sphere, "DeskPlantLeafB", parent, new Vector3(-0.82f, 1.12f, -0.20f), Quaternion.identity, new Vector3(0.16f, 0.15f, 0.16f), pal.FoliageB);
+                CreateBox("Nameplate", parent, new Vector3(0.62f, 0.84f, 0.24f), Quaternion.Euler(-20f, 0f, 0f), new Vector3(0.36f, 0.10f, 0.06f), pal.GoldAccent, false);
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, "CoffeeMug", parent, new Vector3(-0.62f, 0.86f, 0.22f), Quaternion.identity, new Vector3(0.09f, 0.06f, 0.09f), pal.FabricCoral);
             }
+            else
+            {
+                // Colleague desk: single monitor + laptop
+                CreateBox("ColMonitor_Stand", parent, new Vector3(0.24f, 0.92f, -0.26f), Quaternion.identity, new Vector3(0.06f, 0.26f, 0.06f), pal.DarkSteel, false);
+                CreateBox("ColMonitor_Frame", parent, new Vector3(0.24f, 1.08f, -0.22f), Quaternion.identity, new Vector3(0.56f, 0.34f, 0.03f), pal.DarkSteel, false);
+                CreateBox("ColMonitor_Screen", parent, new Vector3(0.24f, 1.08f, -0.20f), Quaternion.identity, new Vector3(0.51f, 0.29f, 0.01f), pal.LaptopScreenGlow, false);
+                CreateBox("LaptopBase", parent, new Vector3(-0.34f, 0.81f, 0.08f), Quaternion.identity, new Vector3(0.42f, 0.025f, 0.28f), pal.ChromeMetal, false);
+                CreateBox("LaptopLid", parent, new Vector3(-0.34f, 0.95f, -0.05f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.42f, 0.27f, 0.022f), pal.DarkSteel, false);
+                CreateBox("LaptopScreen", parent, new Vector3(-0.34f, 0.95f, -0.036f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.38f, 0.23f, 0.01f), pal.LaptopScreenGlow, false);
+            }
+
+            CreateSimpleChair("OfficeChair", parent, new Vector3(0f, 0f, 0.82f), Quaternion.Euler(0f, 180f, 0f), pal.DarkSteel, isExecutive ? pal.WallGoldmoonNavy : pal.FabricSky);
         }
 
         // ------------------------------------------------------------------
@@ -1102,24 +1438,72 @@ namespace PRJ3.Editor
 
             CreateBox("CafePatioDeck", cafe.transform, new Vector3(0f, 0.025f, 0f), Quaternion.identity, new Vector3(10.5f, 0.05f, 13.5f), pal.WoodFloorWarm, false);
             CreateBox("CafeBackWall", cafe.transform, new Vector3(4.5f, 2.0f, 0f), Quaternion.identity, new Vector3(0.35f, 4.0f, 12.6f), pal.WallPlasterWarm, true);
+            CreateBox("CafeMenuBoard", cafe.transform, new Vector3(4.28f, 2.45f, 2.2f), Quaternion.identity, new Vector3(0.08f, 1.35f, 3.6f), pal.CoffeeDark, false);
+            CreateWorldSignText("CafeMenuText", cafe.transform, new Vector3(4.22f, 2.48f, 2.2f), Vector3.left, "HANOI ROASTERY CAFÉ\nCÀ PHÊ SỮA ĐÁ · BẠC XỈU · TRÀ ĐÀO", 3.3f, 1.1f, 28, new Color(1f, 0.93f, 0.78f, 1f));
             CreateBox("CafeRoof", cafe.transform, new Vector3(1.1f, 4.05f, 0f), Quaternion.identity, new Vector3(8.0f, 0.26f, 13.2f), pal.WoodDark, true);
+            // Wood-slat café awning + terracotta front overhang
             CreateBox("CafeAwningCoral", cafe.transform, new Vector3(-3.2f, 3.65f, 0f), Quaternion.Euler(0f, 0f, 14f), new Vector3(2.8f, 0.14f, 12.4f), pal.RoofTerracotta, false);
+            for (float slz = -5.6f; slz <= 5.6f; slz += 0.70f)
+            {
+                CreateBox($"CafeAwningSlat_{slz:F1}", cafe.transform, new Vector3(-3.0f, 3.44f, slz), Quaternion.Euler(0f, 0f, 14f), new Vector3(2.5f, 0.07f, 0.24f), pal.WoodSlatWarm, false);
+            }
 
             CreateBox("CafePillar_NW", cafe.transform, new Vector3(-2.5f, 2.0f,  5.6f), Quaternion.identity, new Vector3(0.24f, 4.0f, 0.24f), pal.WoodDark, true);
             CreateBox("CafePillar_SW", cafe.transform, new Vector3(-2.5f, 2.0f, -5.6f), Quaternion.identity, new Vector3(0.24f, 4.0f, 0.24f), pal.WoodDark, true);
 
+            // Espresso Bar + Detailed Espresso Machine + Pastry Display Case + Cups
             CreateBox("BarCounter", cafe.transform, new Vector3(2.9f, 0.55f, 2.2f), Quaternion.identity, new Vector3(1.1f, 1.1f, 5.2f), pal.WoodOak, true);
-            CreateBox("EspressoMachine", cafe.transform, new Vector3(2.9f, 1.32f, 2.0f), Quaternion.identity, new Vector3(0.55f, 0.45f, 0.85f), pal.ChromeMetal, false);
-            CreateBox("CafeSignGold", cafe.transform, new Vector3(-2.62f, 4.35f, 0f), Quaternion.identity, new Vector3(0.14f, 0.58f, 5.6f), pal.GoldGlow, false);
+            CreateBox("BarCounterTop", cafe.transform, new Vector3(2.88f, 1.12f, 2.2f), Quaternion.identity, new Vector3(1.22f, 0.06f, 5.32f), pal.MarbleFloor, false);
+            CreateBox("BarFrontSlat", cafe.transform, new Vector3(2.33f, 0.52f, 2.2f), Quaternion.identity, new Vector3(0.04f, 0.90f, 4.95f), pal.WoodSlatWarm, false);
+            CreateBox("EspressoMachine", cafe.transform, new Vector3(2.92f, 1.38f, 2.0f), Quaternion.identity, new Vector3(0.55f, 0.48f, 0.92f), pal.ChromeMetal, false);
+            CreateBox("EspressoTopTrim", cafe.transform, new Vector3(2.92f, 1.64f, 2.0f), Quaternion.identity, new Vector3(0.50f, 0.05f, 0.86f), pal.DarkSteel, false);
+            CreateBox("EspressoGrinder", cafe.transform, new Vector3(2.90f, 1.32f, 2.95f), Quaternion.identity, new Vector3(0.24f, 0.36f, 0.24f), pal.DarkSteel, false);
+            CreateBox("PastryCaseGlass", cafe.transform, new Vector3(2.84f, 1.36f, 0.65f), Quaternion.identity, new Vector3(0.62f, 0.42f, 1.15f), pal.GlassClear, false);
+            CreateBox("PastryTray", cafe.transform, new Vector3(2.84f, 1.19f, 0.65f), Quaternion.identity, new Vector3(0.54f, 0.04f, 1.02f), pal.WoodFloorWarm, false);
+            CreateBox("CafeSignBack", cafe.transform, new Vector3(-2.62f, 4.38f, 0f), Quaternion.identity, new Vector3(0.16f, 0.68f, 5.9f), pal.WallGoldmoonNavy, false);
+            CreateBox("CafeSignGold", cafe.transform, new Vector3(-2.66f, 4.06f, 0f), Quaternion.identity, new Vector3(0.10f, 0.08f, 5.8f), pal.GoldGlow, false);
+            CreateWorldSignText("CafeSignText", cafe.transform, new Vector3(-2.72f, 4.40f, 0f), Vector3.left, "CAFÉ GẶP KHÁCH · GOLDMOON", 5.4f, 0.52f, 38, new Color(1.0f, 0.88f, 0.42f, 1f));
 
+            // Hanging warm brass pendant lamps over bar & seating
+            BuildPendantLamp("CafePendant_1", cafe.transform, new Vector3(2.4f, 3.92f,  3.2f), 1.05f, pal);
+            BuildPendantLamp("CafePendant_2", cafe.transform, new Vector3(2.4f, 3.92f,  1.2f), 1.05f, pal);
+            BuildPendantLamp("CafePendant_3", cafe.transform, new Vector3(-0.7f, 3.92f, -1.2f), 1.10f, pal);
+            BuildPendantLamp("CafePendant_4", cafe.transform, new Vector3(-0.7f, 3.92f,  3.2f), 1.10f, pal);
+
+            // Client meeting table + coffee cups + Client NPC
             CreateBox("MeetingTableTop", cafe.transform, new Vector3(-0.7f, 0.78f, -1.2f), Quaternion.identity, new Vector3(1.5f, 0.08f, 1.1f), pal.WoodOak, true);
             CreateBox("MeetingTableBase", cafe.transform, new Vector3(-0.7f, 0.39f, -1.2f), Quaternion.identity, new Vector3(0.24f, 0.78f, 0.24f), pal.DarkSteel, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "CoffeeCup_A", cafe.transform, new Vector3(-0.42f, 0.87f, -1.05f), Quaternion.identity, new Vector3(0.09f, 0.055f, 0.09f), pal.CeramicWhite);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "CoffeeCup_B", cafe.transform, new Vector3(-0.98f, 0.87f, -1.35f), Quaternion.identity, new Vector3(0.09f, 0.055f, 0.09f), pal.CeramicWhite);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "CoffeeLiquid_A", cafe.transform, new Vector3(-0.42f, 0.922f, -1.05f), Quaternion.identity, new Vector3(0.07f, 0.008f, 0.07f), pal.CoffeeDark);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "CoffeeLiquid_B", cafe.transform, new Vector3(-0.98f, 0.922f, -1.35f), Quaternion.identity, new Vector3(0.07f, 0.008f, 0.07f), pal.CoffeeDark);
             CreateSimpleChair("ClientChair_E", cafe.transform, new Vector3( 0.3f, 0f, -1.2f), Quaternion.Euler(0f, -90f, 0f), pal.WoodDark, pal.FabricCream);
             CreateSimpleChair("ClientChair_W", cafe.transform, new Vector3(-1.7f, 0f, -1.2f), Quaternion.Euler(0f,  90f, 0f), pal.WoodDark, pal.FabricCream);
 
+            // Additional cozy lounge table + cushioned lounge seats
+            CreateBox("LoungeTableTop", cafe.transform, new Vector3(-0.7f, 0.74f, 3.2f), Quaternion.identity, new Vector3(1.25f, 0.07f, 1.0f), pal.WoodOak, false);
+            CreateBox("LoungeTableBase", cafe.transform, new Vector3(-0.7f, 0.37f, 3.2f), Quaternion.identity, new Vector3(0.20f, 0.74f, 0.20f), pal.DarkSteel, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "LoungeCup_A", cafe.transform, new Vector3(-0.52f, 0.82f, 3.35f), Quaternion.identity, new Vector3(0.085f, 0.05f, 0.085f), pal.FabricCoral);
+            CreateSimpleChair("LoungeChair_A", cafe.transform, new Vector3(-1.55f, 0f, 3.2f), Quaternion.Euler(0f,  90f, 0f), pal.WoodDark, pal.FabricOchre);
+            CreateSimpleChair("LoungeChair_B", cafe.transform, new Vector3( 0.15f, 0f, 3.2f), Quaternion.Euler(0f, -90f, 0f), pal.WoodDark, pal.FabricOchre);
+
+            // Wooden planter boxes framing the open café patio
+            BuildPlanterBox("CafePlanter_N", cafe.transform, new Vector3(-3.8f, 0.05f,  4.2f), Quaternion.Euler(0f, 90f, 0f), 2.4f, pal);
+            BuildPlanterBox("CafePlanter_S", cafe.transform, new Vector3(-3.8f, 0.05f, -4.2f), Quaternion.Euler(0f, 90f, 0f), 2.4f, pal);
+
+            // Water / Café Drink Station (StationType.WaterDispenser, radius 3.2m)
+            BuildWaterDispenser(
+                "Station_CafeWaterDispenser",
+                cafe.transform,
+                new Vector3(2.90f, 0.05f, -3.45f),
+                Quaternion.Euler(0f, -90f, 0f),
+                "Quầy nước mát & Trà đá Café",
+                3.2f,
+                pal);
+
             BuildSimpleNpc("Client_NPC", cafe.transform, new Vector3(0.5f, 0.05f, -1.2f), Quaternion.Euler(0f, -90f, 0f), pal.NpcSkin, pal.NpcHair, pal.NpcBlazerNavy, pal.DarkSteel);
 
-            CreatePointLight("CafeWarmLight", cafe.transform, new Vector3(0.2f, 3.3f, 0f), new Color(1f, 0.90f, 0.74f, 1f), 7.5f, 14f);
+            CreatePointLight("CafeWarmLight", cafe.transform, new Vector3(0.2f, 3.3f, 0f), new Color(1f, 0.90f, 0.74f, 1f), 8.2f, 15f);
 
             // Station placed at world (+62, 0, +81.5) — radius 6.5m covers the patio AND riders on the Z=+78 road!
             GameObject cafeStation = new GameObject("Station_ClientMeetingCafe");
@@ -1372,6 +1756,7 @@ namespace PRJ3.Editor
             systemsGo.AddComponent<GameHudBuilder>();
             systemsGo.AddComponent<GoldmoonGameState>();
             systemsGo.AddComponent<HanoiZoneTracker>();
+            systemsGo.AddComponent<HanoiTimeOfDayLighting>();
             systemsGo.AddComponent<GoldmoonLaptopUI>();
             systemsGo.AddComponent<SimulatorHudOverlay>();
             systemsGo.AddComponent<LedPhotoCaptureController>();
@@ -1383,6 +1768,7 @@ namespace PRJ3.Editor
             // - Northbound ground: Phạm Hùng (X=+10.5) -> Mai Dịch -> Phạm Văn Đồng -> Hoàng Quốc Việt Eastbound (Z=+360)
             // - Southbound ground: Hoàng Quốc Việt Westbound (Z=+370) -> Phạm Văn Đồng -> Mai Dịch -> Phạm Hùng (X=-10.5) -> Mễ Trì/Đình Thôn
             // - Overhead Vành Đai 3 expressway: centered X=0 at Y=9.55f (controller auto-runs two-way express sedans at X=+-2.65f!)
+            // - Secondary avenues: Đường Lê Quang Đạo (X=-150) & Đường Mễ Trì / Phố Đình Thôn / Dương Đình Nghệ (Z=-15)
             Vector3[] northboundLane =
             {
                 new Vector3(10.5f, 0f, -75f),
@@ -1413,7 +1799,25 @@ namespace PRJ3.Editor
                 new Vector3(PhamHungX, 9.55f, 405f)
             };
 
+            Vector3[] leQuangDaoLane =
+            {
+                new Vector3(-150f, 0f, -54f),
+                new Vector3(-150f, 0f, MeTriZ),
+                new Vector3(-150f, 0f, 15f),
+                new Vector3(-150f, 0f, 84f)
+            };
+
+            Vector3[] meTriDinhThonLane =
+            {
+                new Vector3(-142f, 0f, MeTriZ),
+                new Vector3(-65f,  0f, MeTriZ),
+                new Vector3(0f,    0f, MeTriZ),
+                new Vector3(48f,   0f, MeTriZ),
+                new Vector3(84f,   0f, MeTriZ)
+            };
+
             traffic.ConfigureHanoiCorridor(northboundLane, southboundLane, overheadViaductLane);
+            traffic.ConfigureSecondaryLanes(leQuangDaoLane, meTriDinhThonLane);
             EditorUtility.SetDirty(traffic);
         }
 
@@ -1452,15 +1856,22 @@ namespace PRJ3.Editor
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
 
-                Material paintMat = CreateOrUpdateLitMaterial(ScooterMaterialsDir + "/" + spec.matAssetName, spec.color, 0.08f, 0.62f);
+                Material paintMat = CreateOrUpdateLitMaterial(ScooterMaterialsDir + "/" + spec.matAssetName, spec.color, 0.08f, 0.66f);
                 ScooterRigRefs rig = instance.GetComponent<ScooterRigRefs>();
-                if (rig != null && rig.AdditionalPaintRenderers != null)
+                if (rig != null)
                 {
-                    for (int r = 0; r < rig.AdditionalPaintRenderers.Length; r++)
+                    if (rig.BodyPaintRenderer != null)
                     {
-                        if (rig.AdditionalPaintRenderers[r] != null)
+                        rig.BodyPaintRenderer.sharedMaterial = paintMat;
+                    }
+                    if (rig.AdditionalPaintRenderers != null)
+                    {
+                        for (int r = 0; r < rig.AdditionalPaintRenderers.Length; r++)
                         {
-                            rig.AdditionalPaintRenderers[r].sharedMaterial = paintMat;
+                            if (rig.AdditionalPaintRenderers[r] != null)
+                            {
+                                rig.AdditionalPaintRenderers[r].sharedMaterial = paintMat;
+                            }
                         }
                     }
                 }
@@ -1539,7 +1950,23 @@ namespace PRJ3.Editor
                 LedScreenBaseGold = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/LedScreenGold.mat", new Color(1.0f, 0.86f, 0.45f, 1f), 0.05f, 0.75f, new Color(1.0f, 0.76f, 0.18f, 1f) * 1.9f),
                 LedScreenBaseCyan = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/LedScreenCyan.mat", new Color(0.45f, 0.88f, 1.0f, 1f), 0.05f, 0.75f, new Color(0.16f, 0.78f, 0.98f, 1f) * 1.9f),
                 LedScreenBaseCrimson = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/LedScreenCrimson.mat", new Color(1.0f, 0.55f, 0.58f, 1f), 0.05f, 0.75f, new Color(0.95f, 0.28f, 0.34f, 1f) * 1.9f),
-                LedScreenBaseEmerald = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/LedScreenEmerald.mat", new Color(0.55f, 0.95f, 0.78f, 1f), 0.05f, 0.75f, new Color(0.24f, 0.90f, 0.62f, 1f) * 1.9f)
+                LedScreenBaseEmerald = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/LedScreenEmerald.mat", new Color(0.55f, 0.95f, 0.78f, 1f), 0.05f, 0.75f, new Color(0.24f, 0.90f, 0.62f, 1f) * 1.9f),
+                WoodSlatWarm = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/WoodSlatWarm.mat", new Color(0.56f, 0.37f, 0.22f, 1f), 0.0f, 0.36f),
+                CeramicWhite = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/CeramicWhite.mat", new Color(0.96f, 0.96f, 0.95f, 1f), 0.02f, 0.78f),
+                WaterBottleBlue = CreateOrUpdateTransparentLitMaterial(WorldMaterialsDir + "/WaterBottleBlue.mat", new Color(0.38f, 0.78f, 0.96f, 0.56f), 0.90f),
+                WaterHotRed = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/WaterHotRed.mat", new Color(0.86f, 0.24f, 0.22f, 1f), 0.04f, 0.56f),
+                WaterColdBlue = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/WaterColdBlue.mat", new Color(0.18f, 0.60f, 0.92f, 1f), 0.04f, 0.56f),
+                BacksplashTile = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/BacksplashTile.mat", new Color(0.88f, 0.93f, 0.91f, 1f), 0.02f, 0.66f),
+                FridgeSilver = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/FridgeSilver.mat", new Color(0.78f, 0.81f, 0.84f, 1f), 0.64f, 0.72f),
+                CurtainSheer = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/CurtainSheer.mat", new Color(0.96f, 0.92f, 0.84f, 1f), 0.0f, 0.14f),
+                ArtCanvasGold = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/ArtCanvasGold.mat", new Color(0.88f, 0.64f, 0.34f, 1f), 0.0f, 0.20f),
+                ArtCanvasTeal = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/ArtCanvasTeal.mat", new Color(0.28f, 0.58f, 0.56f, 1f), 0.0f, 0.22f),
+                RugWarm = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/RugWarm.mat", new Color(0.82f, 0.72f, 0.58f, 1f), 0.0f, 0.12f),
+                BrassGlow = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/BrassGlow.mat", new Color(1.0f, 0.92f, 0.68f, 1f), 0.10f, 0.68f, new Color(1.0f, 0.84f, 0.48f, 1f) * 1.85f),
+                CeilingPanelGlow = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/CeilingPanelGlow.mat", new Color(0.96f, 0.98f, 1.0f, 1f), 0.02f, 0.60f, new Color(0.92f, 0.96f, 1.0f, 1f) * 1.45f),
+                CoffeeDark = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/CoffeeDark.mat", new Color(0.16f, 0.11f, 0.08f, 1f), 0.0f, 0.36f),
+                MirrorGlass = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/MirrorGlass.mat", new Color(0.76f, 0.86f, 0.92f, 1f), 0.90f, 0.96f),
+                ScreenDoohShowcase = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/ScreenDoohShowcase.mat", new Color(0.22f, 0.72f, 0.96f, 1f), 0.08f, 0.84f, new Color(0.18f, 0.72f, 0.98f, 1f) * 1.65f)
             };
         }
 
@@ -1634,6 +2061,167 @@ namespace PRJ3.Editor
             CreateDecorativePrimitive(PrimitiveType.Cylinder, "Stem", plant.transform, new Vector3(0f, 0.72f, 0f), Quaternion.identity, new Vector3(0.08f, 0.35f, 0.08f), pal.TreeTrunk);
             CreateDecorativePrimitive(PrimitiveType.Sphere, "LeavesA", plant.transform, new Vector3(0f, 1.15f, 0f), Quaternion.identity, new Vector3(0.75f, 0.65f, 0.75f), pal.FoliageA);
             CreateDecorativePrimitive(PrimitiveType.Sphere, "LeavesB", plant.transform, new Vector3(0.12f, 1.45f, -0.08f), Quaternion.identity, new Vector3(0.50f, 0.45f, 0.50f), pal.FoliageB);
+        }
+
+        private static void BuildWaterDispenser(
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            Quaternion localRot,
+            string stationTitle,
+            float radius,
+            WorldPalette pal)
+        {
+            GameObject dispenser = new GameObject(name);
+            dispenser.transform.SetParent(parent, false);
+            dispenser.transform.localPosition = localPos;
+            dispenser.transform.localRotation = localRot;
+
+            // Standing ceramic white water cooler cabinet + translucent blue 19L bottle + hot/cold taps + cup stack
+            CreateBox("DispenserBody", dispenser.transform, new Vector3(0f, 0.52f, 0f), Quaternion.identity, new Vector3(0.42f, 1.04f, 0.40f), pal.CeramicWhite, true);
+            CreateBox("DispenserRecess", dispenser.transform, new Vector3(0f, 0.76f, 0.18f), Quaternion.identity, new Vector3(0.32f, 0.28f, 0.08f), pal.DarkSteel, false);
+            CreateBox("DispenserDripTray", dispenser.transform, new Vector3(0f, 0.62f, 0.21f), Quaternion.identity, new Vector3(0.32f, 0.03f, 0.14f), pal.ChromeMetal, false);
+            CreateBox("TapHotRed", dispenser.transform, new Vector3(-0.07f, 0.85f, 0.22f), Quaternion.identity, new Vector3(0.05f, 0.07f, 0.05f), pal.WaterHotRed, false);
+            CreateBox("TapColdBlue", dispenser.transform, new Vector3( 0.07f, 0.85f, 0.22f), Quaternion.identity, new Vector3(0.05f, 0.07f, 0.05f), pal.WaterColdBlue, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "BottleCollar", dispenser.transform, new Vector3(0f, 1.08f, 0f), Quaternion.identity, new Vector3(0.24f, 0.04f, 0.24f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "WaterJug19L", dispenser.transform, new Vector3(0f, 1.34f, 0f), Quaternion.identity, new Vector3(0.30f, 0.24f, 0.30f), pal.WaterBottleBlue);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "PaperCupStack", dispenser.transform, new Vector3(0.26f, 0.82f, 0.04f), Quaternion.identity, new Vector3(0.08f, 0.16f, 0.08f), pal.CeramicWhite);
+
+            ConfigureStation(dispenser, StationType.WaterDispenser, stationTitle, radius, false);
+        }
+
+        private static void BuildFramedPainting(
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            Quaternion localRot,
+            float width,
+            float height,
+            Material canvasMat,
+            Material accentMat,
+            WorldPalette pal)
+        {
+            GameObject art = new GameObject(name);
+            art.transform.SetParent(parent, false);
+            art.transform.localPosition = localPos;
+            art.transform.localRotation = localRot;
+
+            CreateBox("FrameOuter", art.transform, Vector3.zero, Quaternion.identity, new Vector3(width + 0.10f, height + 0.10f, 0.04f), pal.WoodDark, false);
+            CreateBox("CanvasBase", art.transform, new Vector3(0f, 0f, 0.022f), Quaternion.identity, new Vector3(width, height, 0.015f), canvasMat, false);
+            CreateBox("CanvasHorizon", art.transform, new Vector3(0f, -height * 0.22f, 0.032f), Quaternion.identity, new Vector3(width * 0.92f, height * 0.34f, 0.01f), pal.WallGoldmoonNavy, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "CanvasSun", art.transform, new Vector3(width * 0.20f, height * 0.16f, 0.034f), Quaternion.Euler(90f, 0f, 0f), new Vector3(height * 0.26f, 0.01f, height * 0.26f), accentMat);
+        }
+
+        private static void BuildWindowWithCurtains(
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            Quaternion localRot,
+            float width,
+            float height,
+            WorldPalette pal)
+        {
+            GameObject win = new GameObject(name);
+            win.transform.SetParent(parent, false);
+            win.transform.localPosition = localPos;
+            win.transform.localRotation = localRot;
+
+            // Bright daylight window pane + wooden casing + curtain rod + soft flanking curtains
+            CreateBox("WindowFrame", win.transform, Vector3.zero, Quaternion.identity, new Vector3(width + 0.14f, height + 0.14f, 0.08f), pal.WoodOak, false);
+            CreateBox("WindowPaneGlow", win.transform, new Vector3(0f, 0f, 0.02f), Quaternion.identity, new Vector3(width, height, 0.04f), pal.CeilingPanelGlow, false);
+            CreateBox("WindowMullionV", win.transform, new Vector3(0f, 0f, 0.048f), Quaternion.identity, new Vector3(0.05f, height, 0.04f), pal.WoodOak, false);
+            CreateBox("WindowMullionH", win.transform, new Vector3(0f, 0f, 0.048f), Quaternion.identity, new Vector3(width, 0.05f, 0.04f), pal.WoodOak, false);
+            CreateBox("CurtainRod", win.transform, new Vector3(0f, height * 0.5f + 0.16f, 0.14f), Quaternion.identity, new Vector3(width + 0.68f, 0.035f, 0.035f), pal.DarkSteel, false);
+            CreateBox("Curtain_Left", win.transform, new Vector3(-(width * 0.5f + 0.12f), -0.08f, 0.12f), Quaternion.identity, new Vector3(0.36f, height + 0.44f, 0.08f), pal.CurtainSheer, false);
+            CreateBox("Curtain_Right", win.transform, new Vector3( (width * 0.5f + 0.12f), -0.08f, 0.12f), Quaternion.identity, new Vector3(0.36f, height + 0.44f, 0.08f), pal.CurtainSheer, false);
+        }
+
+        private static void BuildPendantLamp(string name, Transform parent, Vector3 ceilingPos, float dropLength, WorldPalette pal)
+        {
+            GameObject lamp = new GameObject(name);
+            lamp.transform.SetParent(parent, false);
+            lamp.transform.localPosition = ceilingPos;
+
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Cord", lamp.transform, new Vector3(0f, -dropLength * 0.5f, 0f), Quaternion.identity, new Vector3(0.02f, dropLength * 0.5f, 0.02f), pal.DarkSteel);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Shade", lamp.transform, new Vector3(0f, -dropLength, 0f), Quaternion.identity, new Vector3(0.32f, 0.12f, 0.32f), pal.DarkSteel);
+            CreateDecorativePrimitive(PrimitiveType.Sphere, "WarmBulb", lamp.transform, new Vector3(0f, -dropLength - 0.08f, 0f), Quaternion.identity, new Vector3(0.18f, 0.16f, 0.18f), pal.BrassGlow);
+        }
+
+        private static void BuildPlanterBox(string name, Transform parent, Vector3 localPos, Quaternion localRot, float length, WorldPalette pal)
+        {
+            GameObject box = new GameObject(name);
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = localPos;
+            box.transform.localRotation = localRot;
+
+            CreateBox("PlanterBody", box.transform, new Vector3(0f, 0.26f, 0f), Quaternion.identity, new Vector3(length, 0.52f, 0.54f), pal.WoodSlatWarm, false);
+            CreateBox("PlanterTrim", box.transform, new Vector3(0f, 0.53f, 0f), Quaternion.identity, new Vector3(length + 0.06f, 0.05f, 0.60f), pal.WoodDark, false);
+            int bushCount = Mathf.Max(2, Mathf.RoundToInt(length / 0.65f));
+            for (int i = 0; i < bushCount; i++)
+            {
+                float t = bushCount == 1 ? 0f : (i / (float)(bushCount - 1)) - 0.5f;
+                float bx = t * (length - 0.45f);
+                CreateDecorativePrimitive(PrimitiveType.Sphere, $"PlanterBush_{i}", box.transform, new Vector3(bx, 0.72f + (i % 2) * 0.06f, 0f), Quaternion.identity, new Vector3(0.54f, 0.48f, 0.48f), i % 2 == 0 ? pal.FoliageA : pal.FoliageB);
+            }
+        }
+
+        private static void BuildSidewalkBench(string name, Transform parent, Vector3 localPos, Quaternion localRot, WorldPalette pal)
+        {
+            GameObject bench = new GameObject(name);
+            bench.transform.SetParent(parent, false);
+            bench.transform.localPosition = localPos;
+            bench.transform.localRotation = localRot;
+
+            CreateBox("BenchSeat", bench.transform, new Vector3(0f, 0.46f, 0f), Quaternion.identity, new Vector3(1.85f, 0.08f, 0.52f), pal.WoodSlatWarm, false);
+            CreateBox("BenchBack", bench.transform, new Vector3(0f, 0.80f, -0.22f), Quaternion.Euler(-10f, 0f, 0f), new Vector3(1.85f, 0.34f, 0.07f), pal.WoodSlatWarm, false);
+            CreateBox("BenchLeg_L", bench.transform, new Vector3(-0.76f, 0.24f, 0f), Quaternion.identity, new Vector3(0.08f, 0.48f, 0.46f), pal.DarkSteel, false);
+            CreateBox("BenchLeg_R", bench.transform, new Vector3( 0.76f, 0.24f, 0f), Quaternion.identity, new Vector3(0.08f, 0.48f, 0.46f), pal.DarkSteel, false);
+        }
+
+        private static void CreateWorldSignText(
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            Vector3 outwardNormalLocal,
+            string content,
+            float widthMeters,
+            float heightMeters,
+            int fontSize,
+            Color textColor)
+        {
+            const float metersPerUnit = 0.005f;
+            GameObject canvasGo = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+            canvasGo.transform.SetParent(parent, false);
+            canvasGo.transform.localPosition = localPos;
+            // World-Space uGUI faces along -Z locally (viewer looks along +Z into the text), so +Z points opposite outwardNormalLocal!
+            Vector3 lookIntoWall = outwardNormalLocal.sqrMagnitude > 0.0001f ? -outwardNormalLocal.normalized : Vector3.forward;
+            canvasGo.transform.localRotation = Quaternion.LookRotation(lookIntoWall, Vector3.up);
+            canvasGo.transform.localScale = Vector3.one * metersPerUnit;
+
+            Canvas canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+
+            RectTransform rt = canvasGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(widthMeters / metersPerUnit, heightMeters / metersPerUnit);
+
+            GameObject textGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            textGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform trt = textGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero;
+            trt.offsetMax = Vector2.zero;
+
+            Text text = textGo.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.text = content;
+            text.fontSize = fontSize;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = textColor;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
         }
 
         private static void PersistMaterialsOnHierarchy(GameObject root, string folderPath)

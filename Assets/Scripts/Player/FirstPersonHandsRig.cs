@@ -1,12 +1,16 @@
+using System.Collections.Generic;
 using PRJ3.Scooter;
+using PRJ3.Simulator;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace PRJ3.Player
 {
     /// <summary>
-    /// Procedural minimalist 3D first-person left & right arms + hands with analytical 2-bone IK.
-    /// Grips scooter handlebars tightly during riding, twists right hand on throttle, and squeezes left fingers on brake.
+    /// Sculpted procedural 3D first-person arms & hands with analytical 2-bone IK, tapered lofted meshes,
+    /// left-wrist dress watch, 5 articulated fingers per hand, smooth scooter mount/dismount grip blending,
+    /// Eat Sausage & Brush/Wash action animations, and defensive crash/fall reflex poses.
+    /// Zero colliders, ShadowCastingMode.Off, URP Lit materials only.
     /// </summary>
     public class FirstPersonHandsRig : MonoBehaviour
     {
@@ -16,19 +20,33 @@ namespace PRJ3.Player
         [SerializeField] private float forearmLength = 0.38f;
 
         [Header("Styling")]
-        [SerializeField] private Color skinColor = new Color(0.89f, 0.70f, 0.57f, 1f);
-        [SerializeField] private Color sleeveColor = new Color(0.16f, 0.18f, 0.22f, 1f);
-        [SerializeField] private Color cuffColor = new Color(0.24f, 0.27f, 0.32f, 1f);
+        [SerializeField] private Color skinColor = new Color(0.90f, 0.72f, 0.58f, 1f);
+        [SerializeField] private Color skinWarmColor = new Color(0.86f, 0.65f, 0.51f, 1f);
+        [SerializeField] private Color sleeveColor = new Color(0.17f, 0.20f, 0.26f, 1f);
+        [SerializeField] private Color cuffColor = new Color(0.24f, 0.28f, 0.35f, 1f);
+
+        private sealed class FingerRig
+        {
+            public Transform ProximalPivot;
+            public Transform DistalPivot;
+            public Quaternion ProximalBaseRot;
+            public Quaternion DistalBaseRot;
+        }
 
         private sealed class ArmVisual
         {
+            public float SideSign;
             public Transform Root;
             public Transform UpperArm;
             public Transform Forearm;
             public Transform HandRoot;
             public Transform WristAttachPoint;
-            public Transform BrakeFingersPivot;
-            public Quaternion BrakeFingersBaseRot;
+
+            public FingerRig Thumb;
+            public FingerRig Index;
+            public FingerRig Middle;
+            public FingerRig Ring;
+            public FingerRig Pinky;
         }
 
         private Transform _armsRoot;
@@ -36,18 +54,65 @@ namespace PRJ3.Player
         private ArmVisual _rightArm;
         private bool _built;
 
+        // Reusable action props (hidden except during active animation)
+        private GameObject _plateProp;
+        private GameObject _forkProp;
+        private Transform _sausageVisual;
+        private Transform[] _steamPuffs;
+        private GameObject _toothbrushProp;
+        private Transform[] _foamPuffs;
+        private GameObject _waterSplashRoot;
+        private Transform[] _waterDroplets;
+        private Vector3[] _waterDropDirs;
+
+        // Runtime generated meshes owned by this rig (cleaned up on OnDestroy)
+        private readonly List<Mesh> _generatedMeshes = new List<Mesh>();
+
         private float _smoothedThrottle;
         private float _smoothedBrake;
+
+        // Active 1st-person action animation state
+        public FirstPersonActionAnimType ActiveActionAnim { get; private set; } = FirstPersonActionAnimType.None;
+        public bool IsPlayingActionAnimation => ActiveActionAnim != FirstPersonActionAnimType.None;
+        public float ActionAnimProgress01 => _actionDuration > 0.001f ? Mathf.Clamp01(_actionElapsed / _actionDuration) : 0f;
+
+        private float _actionElapsed;
+        private float _actionDuration;
 
         private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorProp = Shader.PropertyToID("_Color");
         private static readonly int SmoothnessProp = Shader.PropertyToID("_Smoothness");
         private static readonly int GlossinessProp = Shader.PropertyToID("_Glossiness");
         private static readonly int MetallicProp = Shader.PropertyToID("_Metallic");
+        private static readonly int SurfaceProp = Shader.PropertyToID("_Surface");
+        private static readonly int BlendProp = Shader.PropertyToID("_Blend");
+        private static readonly int SrcBlendProp = Shader.PropertyToID("_SrcBlend");
+        private static readonly int DstBlendProp = Shader.PropertyToID("_DstBlend");
+        private static readonly int ZWriteProp = Shader.PropertyToID("_ZWrite");
 
         private void Awake()
         {
             EnsureBuilt();
+        }
+
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _generatedMeshes.Count; i++)
+            {
+                if (_generatedMeshes[i] != null)
+                {
+                    if (Application.isPlaying)
+                    {
+                        Destroy(_generatedMeshes[i]);
+                    }
+                    else
+                    {
+                        DestroyImmediate(_generatedMeshes[i]);
+                    }
+                }
+            }
+
+            _generatedMeshes.Clear();
         }
 
         /// <summary>
@@ -63,7 +128,90 @@ namespace PRJ3.Player
         }
 
         /// <summary>
+        /// Triggers a scripted 1st-person hand action animation (EatSausage or BrushAndWash).
+        /// Pass durationSeconds &lt;= 0 to use the default choreography duration (2.5s EatSausage, 2.6s BrushAndWash).
+        /// </summary>
+        public void PlayActionAnimation(FirstPersonActionAnimType animType, float durationSeconds = -1f)
+        {
+            EnsureBuilt();
+
+            if (animType == FirstPersonActionAnimType.None)
+            {
+                StopActionAnimation();
+                return;
+            }
+
+            ActiveActionAnim = animType;
+            _actionElapsed = 0f;
+            _actionDuration = durationSeconds > 0.1f
+                ? durationSeconds
+                : (animType == FirstPersonActionAnimType.EatSausage ? 2.5f : 2.6f);
+
+            if (_armsRoot != null && !_armsRoot.gameObject.activeSelf)
+            {
+                _armsRoot.gameObject.SetActive(true);
+            }
+
+            ApplyActionPropVisibility(animType);
+        }
+
+        /// <summary>
+        /// Immediately cancels any active 1st-person action animation and hides its props.
+        /// </summary>
+        public void StopActionAnimation()
+        {
+            ActiveActionAnim = FirstPersonActionAnimType.None;
+            _actionElapsed = 0f;
+            _actionDuration = 0f;
+            ApplyActionPropVisibility(FirstPersonActionAnimType.None);
+        }
+
+        /// <summary>
+        /// Advances the active action animation timer and updates arm/hand/prop poses.
+        /// Returns true while an action animation is still actively driving the hands.
+        /// </summary>
+        public bool UpdateActionAnimation(float deltaTime)
+        {
+            if (!IsPlayingActionAnimation)
+            {
+                return false;
+            }
+
+            EnsureBuilt();
+            Transform cam = ResolveCameraTransform();
+            if (cam == null || _armsRoot == null)
+            {
+                return false;
+            }
+
+            if (!_armsRoot.gameObject.activeSelf)
+            {
+                _armsRoot.gameObject.SetActive(true);
+            }
+
+            _actionElapsed += Mathf.Max(0f, deltaTime);
+            if (_actionElapsed >= _actionDuration)
+            {
+                StopActionAnimation();
+                return false;
+            }
+
+            float progress = Mathf.Clamp01(_actionElapsed / Mathf.Max(0.01f, _actionDuration));
+            if (ActiveActionAnim == FirstPersonActionAnimType.EatSausage)
+            {
+                EvaluateEatSausagePose(cam, progress, _actionElapsed);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.BrushAndWash)
+            {
+                EvaluateBrushAndWashPose(cam, _actionElapsed, _actionDuration);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Positions both hands naturally near the lower-left and lower-right edges of camera view with subtle walking sway.
+        /// If a 1st-person action animation (EatSausage / BrushAndWash) is active, advances and renders it instead.
         /// </summary>
         public void SetWalkingPose(float moveSpeedNormalized, float time)
         {
@@ -74,28 +222,34 @@ namespace PRJ3.Player
                 return;
             }
 
+            if (IsPlayingActionAnimation && UpdateActionAnimation(Time.deltaTime))
+            {
+                return;
+            }
+
+            ApplyActionPropVisibility(FirstPersonActionAnimType.None);
+
             float speed = Mathf.Clamp01(moveSpeedNormalized);
             float walkCycle = time * 7.2f;
             float idleBreath = Mathf.Sin(time * 2.1f) * 0.006f;
 
-            float swayY = Mathf.Abs(Mathf.Sin(walkCycle)) * 0.022f * speed;
-            float swayZ = Mathf.Sin(walkCycle) * 0.038f * speed;
-            float swayX = Mathf.Cos(walkCycle) * 0.012f * speed;
+            float swayY = Mathf.Abs(Mathf.Sin(walkCycle)) * 0.020f * speed;
+            float swayZ = Mathf.Sin(walkCycle) * 0.036f * speed;
+            float swayX = Mathf.Cos(walkCycle) * 0.011f * speed;
 
-            // Reset riding finger/throttle animations smoothly
             float dt = Time.deltaTime;
             float decay = 1f - Mathf.Exp(-14f * dt);
             _smoothedThrottle = Mathf.Lerp(_smoothedThrottle, 0f, decay);
             _smoothedBrake = Mathf.Lerp(_smoothedBrake, 0f, decay);
 
-            if (_leftArm.BrakeFingersPivot != null)
-            {
-                _leftArm.BrakeFingersPivot.localRotation = _leftArm.BrakeFingersBaseRot;
-            }
+            // Natural relaxed curved fingers while walking/standing
+            float relaxBreath = 0.30f + Mathf.Sin(time * 1.9f) * 0.03f;
+            SetHandFingerCurls(_leftArm, 0.24f, relaxBreath, relaxBreath + 0.04f, relaxBreath + 0.08f, relaxBreath + 0.12f);
+            SetHandFingerCurls(_rightArm, 0.24f, relaxBreath, relaxBreath + 0.04f, relaxBreath + 0.08f, relaxBreath + 0.12f);
 
-            // Left hand & arm (lower-left corner, unobtrusive)
+            // Left hand & arm (lower-left corner, wristwatch slightly visible on wrist)
             Vector3 leftHandWorld = cam.TransformPoint(new Vector3(-0.30f + swayX, -0.34f + idleBreath + swayY, 0.44f + swayZ));
-            Quaternion leftHandRot = cam.rotation * Quaternion.Euler(14f - swayZ * 140f, 16f, -12f);
+            Quaternion leftHandRot = cam.rotation * Quaternion.Euler(14f - swayZ * 135f, 16f, -14f);
             _leftArm.HandRoot.SetPositionAndRotation(leftHandWorld, leftHandRot);
 
             Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.32f, -0.05f));
@@ -104,7 +258,7 @@ namespace PRJ3.Player
 
             // Right hand & arm (lower-right corner, opposite walk phase)
             Vector3 rightHandWorld = cam.TransformPoint(new Vector3(0.30f - swayX, -0.34f + idleBreath + swayY, 0.44f - swayZ));
-            Quaternion rightHandRot = cam.rotation * Quaternion.Euler(14f + swayZ * 140f, -16f, 12f);
+            Quaternion rightHandRot = cam.rotation * Quaternion.Euler(14f + swayZ * 135f, -16f, 14f);
             _rightArm.HandRoot.SetPositionAndRotation(rightHandWorld, rightHandRot);
 
             Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.32f, -0.05f));
@@ -113,10 +267,20 @@ namespace PRJ3.Player
         }
 
         /// <summary>
-        /// Locks both hands directly onto the scooter's handlebar grips with visible throttle twist, brake finger squeeze,
-        /// and analytical 2-bone arm IK. Call in LateUpdate after camera and scooter visuals have updated.
+        /// Locks both hands directly onto the scooter's handlebar grips (mountBlend = 1).
+        /// Preserved overload for backward compatibility.
         /// </summary>
         public void SetRidingPose(ScooterRigRefs scooterRig, float steer, float throttle, float brake)
+        {
+            SetRidingPose(scooterRig, steer, throttle, brake, 1f);
+        }
+
+        /// <summary>
+        /// Smoothly blends both sculpted hands from waist/sides (mountBlend = 0) onto the scooter handlebar grips
+        /// (mountBlend = 1) with natural 2-bone IK, right-hand throttle wrist twist, and left-hand index+middle
+        /// finger curl onto the left brake lever.
+        /// </summary>
+        public void SetRidingPose(ScooterRigRefs scooterRig, float steer, float throttle, float brake, float mountBlend)
         {
             EnsureBuilt();
             Transform cam = ResolveCameraTransform();
@@ -125,50 +289,458 @@ namespace PRJ3.Player
                 return;
             }
 
+            if (IsPlayingActionAnimation)
+            {
+                StopActionAnimation();
+            }
+
+            ApplyActionPropVisibility(FirstPersonActionAnimType.None);
+
             if (_armsRoot != null && !_armsRoot.gameObject.activeSelf)
             {
                 _armsRoot.gameObject.SetActive(true);
             }
 
+            float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(mountBlend));
             float dt = Time.deltaTime;
             float smooth = 1f - Mathf.Exp(-20f * dt);
-            _smoothedThrottle = Mathf.Lerp(_smoothedThrottle, Mathf.Clamp01(throttle), smooth);
-            _smoothedBrake = Mathf.Lerp(_smoothedBrake, Mathf.Clamp01(brake), smooth);
+            _smoothedThrottle = Mathf.Lerp(_smoothedThrottle, Mathf.Clamp01(throttle) * blend, smooth);
+            _smoothedBrake = Mathf.Lerp(_smoothedBrake, Mathf.Clamp01(brake) * blend, smooth);
 
-            // Compute world-space shoulder anchors relative to rider camera
-            // Subtle torso shift with steering keeps reach effortless at full lock
-            float steerShift = Mathf.Clamp(steer, -1f, 1f) * 0.025f;
+            float steerShift = Mathf.Clamp(steer, -1f, 1f) * 0.025f * blend;
             Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f + steerShift, -0.28f, -0.05f));
             Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f + steerShift, -0.28f, -0.05f));
-
-            // Elbow pole hints outward and slightly downward so elbows never clip camera or chest
             Vector3 leftPole = cam.TransformPoint(new Vector3(-0.56f, -0.44f, 0.18f));
             Vector3 rightPole = cam.TransformPoint(new Vector3(0.56f, -0.44f, 0.18f));
 
-            // --- LEFT HAND: firmly wrapped on LeftHandGrip + visible index/middle brake finger squeeze ---
-            Transform leftGrip = scooterRig.LeftHandGrip;
-            // HandRoot origin sits at the grip centerline so palm & fingers wrap cleanly around the rubber grip
-            Quaternion leftHandWorldRot = leftGrip.rotation * Quaternion.Euler(4f, 5f, -5f);
-            _leftArm.HandRoot.SetPositionAndRotation(leftGrip.position, leftHandWorldRot);
+            // Arc lift during mount/dismount so hands clear the front apron smoothly
+            Vector3 mountArcLift = cam.up * (Mathf.Sin(blend * Mathf.PI) * 0.055f);
 
-            if (_leftArm.BrakeFingersPivot != null)
+            // Waist/side resting pose (mountBlend == 0)
+            Vector3 leftWaistPos = cam.TransformPoint(new Vector3(-0.31f, -0.35f, 0.36f));
+            Quaternion leftWaistRot = cam.rotation * Quaternion.Euler(16f, 16f, -14f);
+            Vector3 rightWaistPos = cam.TransformPoint(new Vector3(0.31f, -0.35f, 0.36f));
+            Quaternion rightWaistRot = cam.rotation * Quaternion.Euler(16f, -16f, 14f);
+
+            // --- LEFT HAND: firmly wrapped on LeftHandGrip + articulated index & middle brake fingers ---
+            Transform leftGrip = scooterRig.LeftHandGrip;
+            Quaternion leftGripRot = leftGrip.rotation * Quaternion.Euler(4f, 5f, -5f);
+            Vector3 leftHandPos = Vector3.Lerp(leftWaistPos, leftGrip.position, blend) + mountArcLift;
+            Quaternion leftHandRot = Quaternion.Slerp(leftWaistRot, leftGripRot, blend);
+            _leftArm.HandRoot.SetPositionAndRotation(leftHandPos, leftHandRot);
+
+            // Ring & pinky tightly grip bar; index & middle poise on brake lever and curl smoothly when braking
+            float gripThumb = Mathf.Lerp(0.25f, 0.92f, blend);
+            float outerCurl = Mathf.Lerp(0.32f, 0.98f, blend);
+            float brakeFingerReach = Mathf.Lerp(0.30f, 0.18f + _smoothedBrake * 0.72f, blend);
+            SetHandFingerCurls(_leftArm, gripThumb, brakeFingerReach, brakeFingerReach + 0.03f, outerCurl, outerCurl);
+            // Slight upward poise on index/middle so they visually rest across the front brake lever
+            if (blend > 0.25f)
             {
-                // Squeeze left index & middle fingers visibly around the left brake lever
-                // Base poise reaches slightly toward lever; braking curls fingers inward by +28 deg
-                float fingerCurlDeg = _smoothedBrake * 28f;
-                _leftArm.BrakeFingersPivot.localRotation = _leftArm.BrakeFingersBaseRot * Quaternion.Euler(fingerCurlDeg, 0f, 0f);
+                float poiseLift = (1f - _smoothedBrake) * -22f * blend;
+                ApplyFingerPitchOffset(_leftArm.Index, poiseLift, -8f * blend);
+                ApplyFingerPitchOffset(_leftArm.Middle, poiseLift, -8f * blend);
             }
 
             SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
 
             // --- RIGHT HAND: firmly wrapped on RightHandGrip + visible 34-deg backward throttle twist ---
             Transform rightGrip = scooterRig.RightHandGrip;
-            // Negative X rotation in Unity left-handed space rolls knuckles & grip BACKWARD toward the rider
             Quaternion throttleTwist = Quaternion.Euler(-_smoothedThrottle * 34f, 0f, 0f);
-            Quaternion rightHandWorldRot = rightGrip.rotation * throttleTwist * Quaternion.Euler(4f, -5f, 5f);
-            _rightArm.HandRoot.SetPositionAndRotation(rightGrip.position, rightHandWorldRot);
+            Quaternion rightGripRot = rightGrip.rotation * throttleTwist * Quaternion.Euler(4f, -5f, 5f);
+            Vector3 rightHandPos = Vector3.Lerp(rightWaistPos, rightGrip.position, blend) + mountArcLift;
+            Quaternion rightHandRot = Quaternion.Slerp(rightWaistRot, rightGripRot, blend);
+            _rightArm.HandRoot.SetPositionAndRotation(rightHandPos, rightHandRot);
+
+            float rightCurl = Mathf.Lerp(0.32f, 0.96f, blend);
+            SetHandFingerCurls(_rightArm, gripThumb, rightCurl, rightCurl, rightCurl + 0.02f, rightCurl + 0.02f);
 
             SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        /// <summary>
+        /// Defensive crash/fall arms reflex: hands thrust forward/downward to brace against the asphalt,
+        /// hold briefly during ground impact, then push back up off the road as the rider stands up.
+        /// </summary>
+        public void SetCrashPose(float crashProgress)
+        {
+            EnsureBuilt();
+            Transform cam = ResolveCameraTransform();
+            if (cam == null || _armsRoot == null)
+            {
+                return;
+            }
+
+            if (IsPlayingActionAnimation)
+            {
+                StopActionAnimation();
+            }
+
+            ApplyActionPropVisibility(FirstPersonActionAnimType.None);
+
+            if (!_armsRoot.gameObject.activeSelf)
+            {
+                _armsRoot.gameObject.SetActive(true);
+            }
+
+            float p = Mathf.Clamp01(crashProgress);
+            Vector3 leftLocalPos;
+            Vector3 rightLocalPos;
+            Quaternion leftLocalRot;
+            Quaternion rightLocalRot;
+            float fingerCurl;
+
+            if (p < 0.35f)
+            {
+                // Phase 1: Urgent defensive brace forward & downward as rider tumbles
+                float t = Mathf.SmoothStep(0f, 1f, p / 0.35f);
+                float jolt = Mathf.Sin(t * Mathf.PI * 3f) * 0.015f;
+                leftLocalPos = Vector3.Lerp(new Vector3(-0.24f, -0.18f, 0.38f), new Vector3(-0.17f, -0.12f + jolt, 0.44f), t);
+                rightLocalPos = Vector3.Lerp(new Vector3(0.24f, -0.18f, 0.38f), new Vector3(0.17f, -0.12f - jolt, 0.44f), t);
+                leftLocalRot = Quaternion.Slerp(Quaternion.Euler(-18f, 12f, -15f), Quaternion.Euler(-52f, 18f, -26f), t);
+                rightLocalRot = Quaternion.Slerp(Quaternion.Euler(-18f, -12f, 15f), Quaternion.Euler(-52f, -18f, 26f), t);
+                fingerCurl = Mathf.Lerp(0.45f, 0.06f, t); // Fingers splayed wide to catch fall
+            }
+            else if (p < 0.65f)
+            {
+                // Phase 2: Palms planted firmly on asphalt catching the tumble
+                float t = (p - 0.35f) / 0.30f;
+                float impactShake = Mathf.Sin(t * 28f) * (1f - t) * 0.012f;
+                leftLocalPos = new Vector3(-0.19f + impactShake, -0.20f, 0.37f);
+                rightLocalPos = new Vector3(0.19f - impactShake, -0.20f, 0.37f);
+                leftLocalRot = Quaternion.Euler(-66f, 10f, -14f);
+                rightLocalRot = Quaternion.Euler(-66f, -10f, 14f);
+                fingerCurl = 0.08f;
+            }
+            else
+            {
+                // Phase 3: Pushing up off the asphalt back to standing posture
+                float t = Mathf.SmoothStep(0f, 1f, (p - 0.65f) / 0.35f);
+                float pushDip = Mathf.Sin(t * Mathf.PI) * -0.05f;
+                leftLocalPos = Vector3.Lerp(new Vector3(-0.19f, -0.20f, 0.37f), new Vector3(-0.30f, -0.34f, 0.44f), t) + new Vector3(0f, pushDip, 0f);
+                rightLocalPos = Vector3.Lerp(new Vector3(0.19f, -0.20f, 0.37f), new Vector3(0.30f, -0.34f, 0.44f), t) + new Vector3(0f, pushDip, 0f);
+                leftLocalRot = Quaternion.Slerp(Quaternion.Euler(-66f, 10f, -14f), Quaternion.Euler(14f, 16f, -14f), t);
+                rightLocalRot = Quaternion.Slerp(Quaternion.Euler(-66f, -10f, 14f), Quaternion.Euler(14f, -16f, 14f), t);
+                fingerCurl = Mathf.Lerp(0.08f, 0.32f, t);
+            }
+
+            SetHandFingerCurls(_leftArm, fingerCurl, fingerCurl, fingerCurl, fingerCurl, fingerCurl);
+            SetHandFingerCurls(_rightArm, fingerCurl, fingerCurl, fingerCurl, fingerCurl, fingerCurl);
+
+            _leftArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(leftLocalPos), cam.rotation * leftLocalRot);
+            _rightArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(rightLocalPos), cam.rotation * rightLocalRot);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.27f, -0.30f, -0.06f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.27f, -0.30f, -0.06f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.56f, -0.42f, 0.16f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.56f, -0.42f, 0.16f));
+
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        private void EvaluateEatSausagePose(Transform cam, float p, float elapsed)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.EatSausage);
+
+            // Smooth entry (0..0.14) and exit (0.86..1.0) envelope
+            float enterT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.14f));
+            float exitT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - p) / 0.14f));
+            float activeWeight = Mathf.Min(enterT, exitT);
+
+            // LEFT HAND holds ceramic breakfast plate steady in lower-left/center view
+            Vector3 leftRestPos = new Vector3(-0.30f, -0.34f, 0.44f);
+            Quaternion leftRestRot = Quaternion.Euler(14f, 16f, -14f);
+            float plateBob = Mathf.Sin(elapsed * 2.4f) * 0.005f;
+            Vector3 leftHoldPos = new Vector3(-0.145f, -0.185f + plateBob, 0.43f);
+            // Palm turned upward so plate rests comfortably on fingers/palm
+            Quaternion leftHoldRot = Quaternion.Euler(-12f, 26f, 148f);
+
+            Vector3 leftLocalPos = Vector3.Lerp(leftRestPos, leftHoldPos, activeWeight);
+            Quaternion leftLocalRot = Quaternion.Slerp(leftRestRot, leftHoldRot, activeWeight);
+            _leftArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(leftLocalPos), cam.rotation * leftLocalRot);
+            SetHandFingerCurls(_leftArm, 0.35f, 0.25f, 0.22f, 0.25f, 0.30f);
+
+            // RIGHT HAND holds metal fork + sizzling golden-brown sausage for 3 rhythmic bites
+            Vector3 rightRestPos = new Vector3(0.30f, -0.34f, 0.44f);
+            Quaternion rightRestRot = Quaternion.Euler(14f, -16f, 14f);
+            Vector3 forkReadyPos = new Vector3(0.115f, -0.155f, 0.41f);
+            Quaternion forkReadyRot = Quaternion.Euler(18f, -38f, 26f);
+            Vector3 forkMouthPos = new Vector3(0.025f, -0.055f, 0.255f);
+            Quaternion forkMouthRot = Quaternion.Euler(36f, -62f, 18f);
+
+            float biteLift = 0f;
+            int completedBites = 0;
+            if (p >= 0.14f && p <= 0.86f)
+            {
+                float biteWindow = (p - 0.14f) / 0.72f; // 0..1 across 3 bites
+                float scaled = biteWindow * 3f;
+                int biteIndex = Mathf.Clamp(Mathf.FloorToInt(scaled), 0, 2);
+                float localBiteT = scaled - biteIndex;
+
+                // Smooth lift to mouth (0..0.48), chew hold (0.48..0.62), lower back over plate (0.62..1.0)
+                if (localBiteT < 0.48f)
+                {
+                    biteLift = Mathf.SmoothStep(0f, 1f, localBiteT / 0.48f);
+                }
+                else if (localBiteT < 0.62f)
+                {
+                    biteLift = 1f - Mathf.Sin(((localBiteT - 0.48f) / 0.14f) * Mathf.PI) * 0.08f;
+                }
+                else
+                {
+                    biteLift = Mathf.SmoothStep(1f, 0f, (localBiteT - 0.62f) / 0.38f);
+                }
+
+                completedBites = biteIndex + (localBiteT >= 0.52f ? 1 : 0);
+            }
+            else if (p > 0.86f)
+            {
+                completedBites = 3;
+            }
+
+            Vector3 rightActivePos = Vector3.Lerp(forkReadyPos, forkMouthPos, biteLift);
+            Quaternion rightActiveRot = Quaternion.Slerp(forkReadyRot, forkMouthRot, biteLift);
+            Vector3 rightLocalPos = Vector3.Lerp(rightRestPos, rightActivePos, activeWeight);
+            Quaternion rightLocalRot = Quaternion.Slerp(rightRestRot, rightActiveRot, activeWeight);
+            _rightArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(rightLocalPos), cam.rotation * rightLocalRot);
+            SetHandFingerCurls(_rightArm, 0.72f, 0.62f, 0.84f, 0.90f, 0.92f);
+
+            // Shorten sausage smoothly with each bite + animate rising warm steam puffs
+            if (_sausageVisual != null)
+            {
+                float remainFrac = completedBites >= 3 ? 0.14f : Mathf.Lerp(1.0f, 0.36f, completedBites / 2.2f);
+                _sausageVisual.gameObject.SetActive(completedBites < 3 || p < 0.88f);
+                _sausageVisual.localScale = new Vector3(0.025f, 0.048f * remainFrac, 0.025f);
+            }
+
+            if (_steamPuffs != null)
+            {
+                for (int i = 0; i < _steamPuffs.Length; i++)
+                {
+                    Transform puff = _steamPuffs[i];
+                    if (puff == null)
+                    {
+                        continue;
+                    }
+
+                    float cycle = Mathf.Repeat(elapsed * 0.95f + i * 0.33f, 1f);
+                    float y = 0.02f + cycle * 0.065f;
+                    float x = Mathf.Sin(elapsed * 3.2f + i * 2.1f) * 0.012f;
+                    float scale = Mathf.Sin(cycle * Mathf.PI) * 0.022f;
+                    puff.localPosition = new Vector3(x, y, 0.135f);
+                    puff.localScale = Vector3.one * Mathf.Max(0.001f, scale);
+                }
+            }
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.32f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.32f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.54f, -0.48f, 0.16f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.54f, -0.48f, 0.16f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        private void EvaluateBrushAndWashPose(Transform cam, float elapsed, float duration)
+        {
+            const float brushEndSec = 1.5f;
+            float washDuration = Mathf.Max(0.5f, duration - brushEndSec);
+            bool inBrushPhase = elapsed < brushEndSec;
+
+            if (_plateProp != null) _plateProp.SetActive(false);
+            if (_forkProp != null) _forkProp.SetActive(false);
+            if (_toothbrushProp != null) _toothbrushProp.SetActive(inBrushPhase);
+            if (_waterSplashRoot != null) _waterSplashRoot.SetActive(!inBrushPhase);
+
+            Vector3 leftLocalPos;
+            Quaternion leftLocalRot;
+            Vector3 rightLocalPos;
+            Quaternion rightLocalRot;
+
+            if (inBrushPhase)
+            {
+                // Phase 1 (0..1.5s): Right hand holds blue-white toothbrush & scrubs smoothly side-to-side
+                float enterT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / 0.22f));
+                float exitT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((brushEndSec - elapsed) / 0.18f));
+                float w = Mathf.Min(enterT, exitT);
+
+                float scrubX = Mathf.Sin(elapsed * 19.5f) * 0.068f * w;
+                float scrubY = Mathf.Cos(elapsed * 39f) * 0.008f * w;
+                float scrubRoll = Mathf.Sin(elapsed * 19.5f) * 14f * w;
+
+                leftLocalPos = new Vector3(-0.29f, -0.34f, 0.42f);
+                leftLocalRot = Quaternion.Euler(14f, 16f, -14f);
+                SetHandFingerCurls(_leftArm, 0.26f, 0.34f, 0.38f, 0.40f, 0.42f);
+
+                Vector3 brushPos = new Vector3(0.095f + scrubX, -0.105f + scrubY, 0.32f);
+                Quaternion brushRot = Quaternion.Euler(22f, -52f, 18f + scrubRoll);
+                rightLocalPos = Vector3.Lerp(new Vector3(0.30f, -0.34f, 0.44f), brushPos, w);
+                rightLocalRot = Quaternion.Slerp(Quaternion.Euler(14f, -16f, 14f), brushRot, w);
+                SetHandFingerCurls(_rightArm, 0.78f, 0.74f, 0.88f, 0.92f, 0.94f);
+
+                if (_foamPuffs != null)
+                {
+                    for (int i = 0; i < _foamPuffs.Length; i++)
+                    {
+                        Transform foam = _foamPuffs[i];
+                        if (foam != null)
+                        {
+                            float pulse = 0.85f + 0.30f * Mathf.Sin(elapsed * 16f + i * 1.4f);
+                            foam.localScale = Vector3.one * (0.013f * pulse);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                // Phase 2 (1.5..2.6s): Both hands cup together at bottom of frame and scoop water twice toward camera
+                float washT = Mathf.Clamp01((elapsed - brushEndSec) / washDuration);
+                float enterW = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(washT / 0.14f));
+                float exitW = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - washT) / 0.14f));
+                float cupWeight = Mathf.Min(enterW, exitW);
+
+                // 2 distinct scoops across washT
+                float scoopCycle = Mathf.Repeat(washT * 2f, 1f);
+                float scoopUp = Mathf.Sin(scoopCycle * Mathf.PI);
+                float scoopSmooth = scoopUp * scoopUp;
+
+                Vector3 cupLowLeft = new Vector3(-0.072f, -0.255f, 0.36f);
+                Vector3 cupHighLeft = new Vector3(-0.088f, -0.055f, 0.25f);
+                Vector3 cupLowRight = new Vector3(0.072f, -0.255f, 0.36f);
+                Vector3 cupHighRight = new Vector3(0.088f, -0.055f, 0.25f);
+
+                // Palms cupped upward and slightly inward toward each other
+                Quaternion leftCupRot = Quaternion.Slerp(Quaternion.Euler(-20f, 22f, 132f), Quaternion.Euler(-46f, 18f, 118f), scoopSmooth);
+                Quaternion rightCupRot = Quaternion.Slerp(Quaternion.Euler(-20f, -22f, -132f), Quaternion.Euler(-46f, -18f, -118f), scoopSmooth);
+
+                leftLocalPos = Vector3.Lerp(new Vector3(-0.29f, -0.34f, 0.42f), Vector3.Lerp(cupLowLeft, cupHighLeft, scoopSmooth), cupWeight);
+                rightLocalPos = Vector3.Lerp(new Vector3(0.29f, -0.34f, 0.42f), Vector3.Lerp(cupLowRight, cupHighRight, scoopSmooth), cupWeight);
+                leftLocalRot = Quaternion.Slerp(Quaternion.Euler(14f, 16f, -14f), leftCupRot, cupWeight);
+                rightLocalRot = Quaternion.Slerp(Quaternion.Euler(14f, -16f, 14f), rightCupRot, cupWeight);
+
+                // Cupped fingers curved softly together
+                SetHandFingerCurls(_leftArm, 0.30f, 0.42f, 0.45f, 0.48f, 0.50f);
+                SetHandFingerCurls(_rightArm, 0.30f, 0.42f, 0.45f, 0.48f, 0.50f);
+
+                // Shimmering translucent blue water splash droplets arcing out at top of each scoop
+                if (_waterSplashRoot != null && _waterDroplets != null)
+                {
+                    Vector3 splashOrigin = cam.TransformPoint(new Vector3(0f, Mathf.Lerp(-0.20f, -0.04f, scoopSmooth), Mathf.Lerp(0.35f, 0.24f, scoopSmooth)));
+                    _waterSplashRoot.transform.SetPositionAndRotation(splashOrigin, cam.rotation);
+
+                    float burst = Mathf.Clamp01((scoopCycle - 0.25f) / 0.65f);
+                    bool showDrops = scoopCycle >= 0.22f && scoopCycle <= 0.92f && cupWeight > 0.2f;
+                    for (int i = 0; i < _waterDroplets.Length; i++)
+                    {
+                        Transform drop = _waterDroplets[i];
+                        if (drop == null)
+                        {
+                            continue;
+                        }
+
+                        drop.gameObject.SetActive(showDrops);
+                        if (!showDrops)
+                        {
+                            continue;
+                        }
+
+                        Vector3 dir = _waterDropDirs[i];
+                        float gravityArc = -0.14f * burst * burst;
+                        drop.localPosition = dir * (burst * 0.14f) + new Vector3(0f, gravityArc, 0f);
+                        float dropScale = Mathf.Sin(burst * Mathf.PI) * (0.011f + (i % 3) * 0.003f);
+                        drop.localScale = new Vector3(dropScale * 0.85f, dropScale * 1.25f, dropScale * 0.85f);
+                    }
+                }
+            }
+
+            _leftArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(leftLocalPos), cam.rotation * leftLocalRot);
+            _rightArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(rightLocalPos), cam.rotation * rightLocalRot);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.32f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.32f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.54f, -0.48f, 0.16f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.54f, -0.48f, 0.16f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        private void ApplyActionPropVisibility(FirstPersonActionAnimType mode)
+        {
+            if (_plateProp != null) _plateProp.SetActive(mode == FirstPersonActionAnimType.EatSausage);
+            if (_forkProp != null) _forkProp.SetActive(mode == FirstPersonActionAnimType.EatSausage);
+            if (_toothbrushProp != null) _toothbrushProp.SetActive(false);
+            if (_waterSplashRoot != null) _waterSplashRoot.SetActive(false);
+        }
+
+        private static void SetHandFingerCurls(ArmVisual arm, float thumb, float index, float middle, float ring, float pinky)
+        {
+            if (arm == null)
+            {
+                return;
+            }
+
+            SetThumbCurl(arm.Thumb, arm.SideSign, thumb);
+            SetFingerCurl(arm.Index, index);
+            SetFingerCurl(arm.Middle, middle);
+            SetFingerCurl(arm.Ring, ring);
+            SetFingerCurl(arm.Pinky, pinky);
+        }
+
+        private static void SetFingerCurl(FingerRig finger, float curl01)
+        {
+            if (finger == null)
+            {
+                return;
+            }
+
+            float c = Mathf.Clamp01(curl01);
+            if (finger.ProximalPivot != null)
+            {
+                finger.ProximalPivot.localRotation = finger.ProximalBaseRot * Quaternion.Euler(c * 68f, 0f, 0f);
+            }
+
+            if (finger.DistalPivot != null)
+            {
+                finger.DistalPivot.localRotation = finger.DistalBaseRot * Quaternion.Euler(c * 72f, 0f, 0f);
+            }
+        }
+
+        private static void SetThumbCurl(FingerRig thumb, float sideSign, float curl01)
+        {
+            if (thumb == null)
+            {
+                return;
+            }
+
+            float c = Mathf.Clamp01(curl01);
+            float inward = -sideSign;
+            if (thumb.ProximalPivot != null)
+            {
+                thumb.ProximalPivot.localRotation = thumb.ProximalBaseRot * Quaternion.Euler(c * 32f, -inward * c * 18f, inward * c * 12f);
+            }
+
+            if (thumb.DistalPivot != null)
+            {
+                thumb.DistalPivot.localRotation = thumb.DistalBaseRot * Quaternion.Euler(c * 46f, 0f, 0f);
+            }
+        }
+
+        private static void ApplyFingerPitchOffset(FingerRig finger, float proximalDeltaX, float distalDeltaX)
+        {
+            if (finger == null)
+            {
+                return;
+            }
+
+            if (finger.ProximalPivot != null)
+            {
+                finger.ProximalPivot.localRotation *= Quaternion.Euler(proximalDeltaX, 0f, 0f);
+            }
+
+            if (finger.DistalPivot != null)
+            {
+                finger.DistalPivot.localRotation *= Quaternion.Euler(distalDeltaX, 0f, 0f);
+            }
         }
 
         private void SolveTwoBoneArmIK(ArmVisual arm, Vector3 shoulderPos, Vector3 wristPos, Vector3 poleWorldPos)
@@ -185,8 +757,7 @@ namespace PRJ3.Player
 
             Vector3 dir = toWrist / dist;
 
-            // If extreme full-lock + free-look exceeds arm reach, naturally protract the shoulder forward
-            // so the hand stays 100% locked onto the handlebar grip with zero detachment
+            // Naturally protract shoulder forward at full steering lock so hands stay locked onto handlebar grips
             float maxReach = (l1 + l2) - 0.005f;
             if (dist > maxReach)
             {
@@ -202,7 +773,6 @@ namespace PRJ3.Player
             float cosShoulder = Mathf.Clamp((l1 * l1 + clampedDist * clampedDist - l2 * l2) / (2f * l1 * clampedDist), -1f, 1f);
             float sinShoulder = Mathf.Sqrt(Mathf.Max(0f, 1f - cosShoulder * cosShoulder));
 
-            // Orthogonal bend axis toward elbow pole hint
             Vector3 toPole = poleWorldPos - shoulderPos;
             Vector3 bendDir = toPole - Vector3.Dot(toPole, dir) * dir;
             if (bendDir.sqrMagnitude < 1e-5f)
@@ -217,10 +787,7 @@ namespace PRJ3.Player
 
             Vector3 elbowPos = shoulderPos + dir * (l1 * cosShoulder) + bendDir * (l1 * sinShoulder);
 
-            // Position and orient upper arm segment (shoulder -> elbow)
             PositionBoneSegment(arm.UpperArm, shoulderPos, elbowPos, bendDir);
-
-            // Position and orient forearm segment (elbow -> wrist)
             PositionBoneSegment(arm.Forearm, elbowPos, wristPos, bendDir);
         }
 
@@ -274,9 +841,17 @@ namespace PRJ3.Player
                 }
             }
 
-            Material skinMat = CreateMaterial("FPS_Skin", skinColor, 0.0f, 0.28f);
-            Material sleeveMat = CreateMaterial("FPS_Sleeve", sleeveColor, 0.04f, 0.18f);
-            Material cuffMat = CreateMaterial("FPS_Cuff", cuffColor, 0.05f, 0.24f);
+            Material skinMat = CreateMaterial("FPS_Skin", skinColor, 0.0f, 0.24f);
+            Material skinWarmMat = CreateMaterial("FPS_SkinWarm", skinWarmColor, 0.0f, 0.28f);
+            Material nailMat = CreateMaterial("FPS_Nail", new Color(0.95f, 0.84f, 0.77f, 1f), 0.0f, 0.56f);
+            Material sleeveMat = CreateMaterial("FPS_Sleeve", sleeveColor, 0.02f, 0.14f);
+            Material cuffMat = CreateMaterial("FPS_Cuff", cuffColor, 0.03f, 0.18f);
+            Material buttonMat = CreateMaterial("FPS_CuffButton", new Color(0.92f, 0.91f, 0.87f, 1f), 0.05f, 0.65f);
+
+            Material watchStrapMat = CreateMaterial("FPS_WatchStrap", new Color(0.11f, 0.09f, 0.08f, 1f), 0.05f, 0.30f);
+            Material watchSilverMat = CreateMaterial("FPS_WatchSilver", new Color(0.84f, 0.87f, 0.90f, 1f), 0.90f, 0.88f);
+            Material watchDialMat = CreateMaterial("FPS_WatchDial", new Color(0.05f, 0.08f, 0.13f, 1f), 0.25f, 0.92f);
+            Material watchHandMat = CreateMaterial("FPS_WatchHand", new Color(0.96f, 0.97f, 0.99f, 1f), 0.80f, 0.84f);
 
             GameObject rootGo = new GameObject("FirstPersonArmsRoot");
             _armsRoot = rootGo.transform;
@@ -286,80 +861,362 @@ namespace PRJ3.Player
 
             float l1 = Mathf.Max(0.15f, upperArmLength);
             float l2 = Mathf.Max(0.15f, forearmLength);
-            _leftArm = BuildArm("LeftArm", -1f, l1, l2, _armsRoot, skinMat, sleeveMat, cuffMat);
-            _rightArm = BuildArm("RightArm", 1f, l1, l2, _armsRoot, skinMat, sleeveMat, cuffMat);
+
+            _leftArm = BuildArm("LeftArm", -1f, l1, l2, _armsRoot, skinMat, skinWarmMat, nailMat, sleeveMat, cuffMat, buttonMat, watchStrapMat, watchSilverMat, watchDialMat, watchHandMat);
+            _rightArm = BuildArm("RightArm", 1f, l1, l2, _armsRoot, skinMat, skinWarmMat, nailMat, sleeveMat, cuffMat, buttonMat, null, null, null, null);
+
+            BuildActionProps();
+            ApplyActionPropVisibility(FirstPersonActionAnimType.None);
 
             _built = true;
         }
 
-        private static ArmVisual BuildArm(
+        private ArmVisual BuildArm(
             string name,
             float sideSign,
             float l1,
             float l2,
             Transform parent,
             Material skinMat,
+            Material skinWarmMat,
+            Material nailMat,
             Material sleeveMat,
-            Material cuffMat)
+            Material cuffMat,
+            Material buttonMat,
+            Material watchStrapMat,
+            Material watchSilverMat,
+            Material watchDialMat,
+            Material watchHandMat)
         {
-            ArmVisual arm = new ArmVisual();
+            ArmVisual arm = new ArmVisual { SideSign = sideSign };
             arm.Root = CreateEmpty(name, parent, Vector3.zero, Quaternion.identity);
 
-            // --- UPPER ARM (spans exact length l1 along local +Z with isotropic proportions) ---
+            // --- UPPER ARM (smooth tapered lofted sleeve along +Z) ---
             arm.UpperArm = CreateEmpty("UpperArm", arm.Root, Vector3.zero, Quaternion.identity);
-            CreateVisualPart("UpperSleeve", PrimitiveType.Capsule, arm.UpperArm, new Vector3(0f, 0f, l1 * 0.5f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.088f, l1 * 0.52f, 0.088f), sleeveMat);
-            CreateVisualPart("ElbowJoint", PrimitiveType.Sphere, arm.UpperArm, new Vector3(0f, 0f, l1), Quaternion.identity, new Vector3(0.078f, 0.078f, 0.078f), sleeveMat);
+            Mesh upperSleeveMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.056f, 0.044f, l1, 14, 4, 0.94f));
+            CreateCustomMeshPart("UpperSleeve", arm.UpperArm, Vector3.zero, Quaternion.identity, Vector3.one, upperSleeveMesh, sleeveMat);
+            CreateVisualPart("ElbowJoint", PrimitiveType.Sphere, arm.UpperArm, new Vector3(0f, 0f, l1), Quaternion.identity, new Vector3(0.084f, 0.080f, 0.084f), sleeveMat);
 
-            // --- FOREARM (spans exact length l2 along local +Z with isotropic proportions) ---
+            // --- FOREARM (tapered sleeve + warm matte shirt cuff + bare sculpted wrist + left wristwatch) ---
             arm.Forearm = CreateEmpty("Forearm", arm.Root, Vector3.zero, Quaternion.identity);
-            CreateVisualPart("ForearmSleeve", PrimitiveType.Capsule, arm.Forearm, new Vector3(0f, 0f, l2 * 0.44f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.074f, l2 * 0.46f, 0.074f), sleeveMat);
-            CreateVisualPart("WristCuff", PrimitiveType.Cylinder, arm.Forearm, new Vector3(0f, 0f, l2 * 0.86f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.068f, 0.022f, 0.068f), cuffMat);
-            CreateVisualPart("WristSkin", PrimitiveType.Cylinder, arm.Forearm, new Vector3(0f, 0f, l2 * 0.96f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.056f, 0.022f, 0.056f), skinMat);
+            float sleeveLen = l2 * 0.72f;
+            Mesh forearmSleeveMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.045f, 0.038f, sleeveLen, 14, 5, 0.90f));
+            CreateCustomMeshPart("ForearmSleeve", arm.Forearm, Vector3.zero, Quaternion.identity, Vector3.one, forearmSleeveMesh, sleeveMat);
 
-            // --- HAND (origin = handlebar grip centerline so grip sits snugly inside curled hand) ---
+            // Tailored matte shirt cuff + pearl cuff button
+            Mesh cuffMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.041f, 0.039f, l2 * 0.13f, 16, 2, 0.86f));
+            CreateCustomMeshPart("ShirtCuff", arm.Forearm, new Vector3(0f, 0f, l2 * 0.68f), Quaternion.identity, Vector3.one, cuffMesh, cuffMat);
+            CreateVisualPart("CuffButton", PrimitiveType.Cylinder, arm.Forearm, new Vector3(0.040f, 0f, l2 * 0.75f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.011f, 0.003f, 0.011f), buttonMat);
+
+            // Smooth tapered bare wrist skin blending seamlessly from cuff into hand
+            Mesh wristMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.033f, 0.0285f, l2 * 0.25f, 16, 4, 0.76f));
+            CreateCustomMeshPart("BareWrist", arm.Forearm, new Vector3(0f, 0f, l2 * 0.77f), Quaternion.identity, Vector3.one, wristMesh, skinMat);
+
+            // Slim dress wristwatch on LEFT wrist (dark dial + silver bezel + leather strap)
+            if (sideSign < 0f && watchSilverMat != null)
+            {
+                BuildWristWatch(arm.Forearm, l2 * 0.875f, watchStrapMat, watchSilverMat, watchDialMat, watchHandMat);
+            }
+
+            // --- SCULPTED HAND (origin = handlebar grip centerline so grip locks seamlessly) ---
             arm.HandRoot = CreateEmpty("HandRoot", arm.Root, Vector3.zero, Quaternion.identity);
+            arm.WristAttachPoint = CreateEmpty("WristAttachPoint", arm.HandRoot, new Vector3(0f, 0.016f, -0.078f), Quaternion.identity);
 
-            // Wrist attach point sits behind palm so forearm connects seamlessly into hand
-            arm.WristAttachPoint = CreateEmpty("WristAttachPoint", arm.HandRoot, new Vector3(0f, 0.016f, -0.074f), Quaternion.identity);
+            // Sculpted curved palm body (tapered flattened oval loft — ZERO box primitives!)
+            Mesh palmMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.032f, 0.0425f, 0.084f, 16, 4, 0.34f));
+            CreateCustomMeshPart("SculptedPalm", arm.HandRoot, new Vector3(0f, 0.021f, -0.064f), Quaternion.Euler(-7f, 0f, 0f), Vector3.one, palmMesh, skinMat);
 
-            // Palm & back of hand resting snugly over top-rear of grip
-            CreateVisualPart("Palm", PrimitiveType.Cube, arm.HandRoot, new Vector3(0f, 0.025f, -0.020f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.082f, 0.028f, 0.082f), skinMat);
-            CreateVisualPart("KnuckleBridge", PrimitiveType.Capsule, arm.HandRoot, new Vector3(0f, 0.026f, 0.018f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.028f, 0.042f, 0.028f), skinMat);
-
-            // Thumb wrapping inward (-sideSign is toward scooter centerline) and under grip
+            // Subtle anatomical wrist-to-palm bridge + fleshy palm pads (warm skin gradient)
             float inward = -sideSign;
-            CreateVisualPart("ThumbProximal", PrimitiveType.Capsule, arm.HandRoot, new Vector3(inward * 0.044f, 0.008f, -0.016f), Quaternion.Euler(48f, -inward * 24f, inward * 28f), new Vector3(0.022f, 0.028f, 0.022f), skinMat);
-            CreateVisualPart("ThumbDistal", PrimitiveType.Capsule, arm.HandRoot, new Vector3(inward * 0.036f, -0.014f, 0.006f), Quaternion.Euler(78f, -inward * 35f, inward * 18f), new Vector3(0.019f, 0.022f, 0.019f), skinMat);
+            CreateVisualPart("WristBridge", PrimitiveType.Sphere, arm.HandRoot, new Vector3(0f, 0.017f, -0.068f), Quaternion.identity, new Vector3(0.056f, 0.036f, 0.040f), skinMat);
+            CreateVisualPart("ThenarPad", PrimitiveType.Sphere, arm.HandRoot, new Vector3(inward * 0.025f, 0.012f, -0.028f), Quaternion.Euler(0f, 0f, inward * 14f), new Vector3(0.038f, 0.028f, 0.054f), skinWarmMat);
+            CreateVisualPart("HypothenarPad", PrimitiveType.Sphere, arm.HandRoot, new Vector3(-inward * 0.024f, 0.015f, -0.034f), Quaternion.identity, new Vector3(0.032f, 0.025f, 0.056f), skinWarmMat);
+            CreateVisualPart("DorsalArch", PrimitiveType.Sphere, arm.HandRoot, new Vector3(0f, 0.027f, -0.014f), Quaternion.identity, new Vector3(0.080f, 0.022f, 0.056f), skinMat);
 
-            if (sideSign < 0f)
-            {
-                // LEFT HAND:
-                // Outer fingers (ring + pinky on -X side) stay tightly wrapped around the grip
-                CreateVisualPart("OuterFingersUpper", PrimitiveType.Cube, arm.HandRoot, new Vector3(-0.020f, 0.010f, 0.028f), Quaternion.Euler(58f, 0f, 0f), new Vector3(0.038f, 0.022f, 0.038f), skinMat);
-                CreateVisualPart("OuterFingersLower", PrimitiveType.Cube, arm.HandRoot, new Vector3(-0.020f, -0.015f, 0.022f), Quaternion.Euler(126f, 0f, 0f), new Vector3(0.036f, 0.019f, 0.034f), skinMat);
-
-                // Inner fingers (index + middle on +X side) pivot visibly forward/inward to squeeze the left brake lever!
-                Quaternion brakeBaseRot = Quaternion.Euler(-22f, 0f, 0f);
-                arm.BrakeFingersPivot = CreateEmpty("LeftBrakeFingersPivot", arm.HandRoot, new Vector3(0.021f, 0.025f, 0.020f), brakeBaseRot);
-                arm.BrakeFingersBaseRot = brakeBaseRot;
-
-                CreateVisualPart("IndexFingerBase", PrimitiveType.Capsule, arm.BrakeFingersPivot, new Vector3(0.010f, -0.002f, 0.024f), Quaternion.Euler(82f, 0f, 0f), new Vector3(0.018f, 0.026f, 0.018f), skinMat);
-                CreateVisualPart("IndexFingerTip", PrimitiveType.Capsule, arm.BrakeFingersPivot, new Vector3(0.010f, -0.017f, 0.046f), Quaternion.Euler(130f, 0f, 0f), new Vector3(0.016f, 0.022f, 0.016f), skinMat);
-
-                CreateVisualPart("MiddleFingerBase", PrimitiveType.Capsule, arm.BrakeFingersPivot, new Vector3(-0.010f, -0.002f, 0.026f), Quaternion.Euler(82f, 0f, 0f), new Vector3(0.018f, 0.028f, 0.018f), skinMat);
-                CreateVisualPart("MiddleFingerTip", PrimitiveType.Capsule, arm.BrakeFingersPivot, new Vector3(-0.010f, -0.018f, 0.049f), Quaternion.Euler(132f, 0f, 0f), new Vector3(0.016f, 0.023f, 0.016f), skinMat);
-            }
-            else
-            {
-                // RIGHT HAND:
-                // Full curled fingers gripping the twist throttle cleanly
-                CreateVisualPart("CurledFingersUpper", PrimitiveType.Cube, arm.HandRoot, new Vector3(0f, 0.010f, 0.029f), Quaternion.Euler(60f, 0f, 0f), new Vector3(0.078f, 0.022f, 0.040f), skinMat);
-                CreateVisualPart("CurledFingersLower", PrimitiveType.Cube, arm.HandRoot, new Vector3(0f, -0.016f, 0.022f), Quaternion.Euler(128f, 0f, 0f), new Vector3(0.074f, 0.019f, 0.036f), skinMat);
-                // Subtle finger separation grooves via slight rounded index ridge
-                CreateVisualPart("IndexKnuckle", PrimitiveType.Sphere, arm.HandRoot, new Vector3(-0.028f, 0.027f, 0.019f), Quaternion.identity, new Vector3(0.022f, 0.022f, 0.022f), skinMat);
-            }
+            // Distinct 5 articulated fingers: Thumb + Index + Middle + Ring + Pinky (proximal + distal phalanges + nails!)
+            arm.Thumb = BuildThumb(arm.HandRoot, sideSign, skinMat, skinWarmMat, nailMat);
+            arm.Index = BuildFinger("Index", arm.HandRoot, new Vector3(inward * 0.029f, 0.024f, 0.019f), Quaternion.Euler(6f, inward * 4f, 0f), 0.036f, 0.032f, 0.0088f, skinMat, skinWarmMat, nailMat);
+            arm.Middle = BuildFinger("Middle", arm.HandRoot, new Vector3(inward * 0.009f, 0.026f, 0.023f), Quaternion.Euler(6f, 0f, 0f), 0.040f, 0.034f, 0.0090f, skinMat, skinWarmMat, nailMat);
+            arm.Ring = BuildFinger("Ring", arm.HandRoot, new Vector3(-inward * 0.011f, 0.024f, 0.020f), Quaternion.Euler(8f, -inward * 3f, 0f), 0.037f, 0.031f, 0.0084f, skinMat, skinWarmMat, nailMat);
+            arm.Pinky = BuildFinger("Pinky", arm.HandRoot, new Vector3(-inward * 0.029f, 0.020f, 0.013f), Quaternion.Euler(10f, -inward * 7f, 0f), 0.030f, 0.025f, 0.0074f, skinMat, skinWarmMat, nailMat);
 
             return arm;
+        }
+
+        private void BuildWristWatch(
+            Transform forearm,
+            float zPos,
+            Material strapMat,
+            Material silverMat,
+            Material dialMat,
+            Material handMat)
+        {
+            // On LeftArm, SolveTwoBoneArmIK sets Forearm local +Y = Cross(forward, -X_pole) = world DOWN,
+            // so rotating 180 deg around Z flips WatchCase local +Y cleanly UP toward the rider's eyes (tilted slightly inward).
+            Transform watchRoot = CreateEmpty("LeftWristWatch", forearm, new Vector3(0f, 0f, zPos), Quaternion.Euler(0f, 0f, 168f));
+
+            // Matte dark leather strap wrapping cleanly around the oval wrist
+            Mesh strapMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.0335f, 0.0335f, 0.020f, 18, 1, 0.77f));
+            CreateCustomMeshPart("WatchStrap", watchRoot, new Vector3(0f, 0f, -0.010f), Quaternion.identity, Vector3.one, strapMesh, strapMat);
+
+            // Watch case sitting flush on top of the wrist (+Y face)
+            Transform caseRoot = CreateEmpty("WatchCase", watchRoot, new Vector3(0f, 0.027f, 0f), Quaternion.identity);
+            CreateVisualPart("CaseBody", PrimitiveType.Cylinder, caseRoot, Vector3.zero, Quaternion.identity, new Vector3(0.038f, 0.0042f, 0.038f), silverMat);
+            CreateVisualPart("SilverBezel", PrimitiveType.Cylinder, caseRoot, new Vector3(0f, 0.0038f, 0f), Quaternion.identity, new Vector3(0.039f, 0.0018f, 0.039f), silverMat);
+            CreateVisualPart("DarkDial", PrimitiveType.Cylinder, caseRoot, new Vector3(0f, 0.0048f, 0f), Quaternion.identity, new Vector3(0.033f, 0.0010f, 0.033f), dialMat);
+            CreateVisualPart("WatchCrown", PrimitiveType.Cylinder, caseRoot, new Vector3(0f, 0.001f, 0.021f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.006f, 0.003f, 0.006f), silverMat);
+
+            // Crisp silver watch hands & center pin + 4 cardinal hour indices
+            CreateVisualPart("CenterPin", PrimitiveType.Sphere, caseRoot, new Vector3(0f, 0.0060f, 0f), Quaternion.identity, new Vector3(0.0032f, 0.002f, 0.0032f), handMat);
+            CreateVisualPart("HourHand", PrimitiveType.Cube, caseRoot, new Vector3(-0.0035f, 0.0058f, 0.0035f), Quaternion.Euler(0f, -45f, 0f), new Vector3(0.0016f, 0.0008f, 0.010f), handMat);
+            CreateVisualPart("MinuteHand", PrimitiveType.Cube, caseRoot, new Vector3(0.0048f, 0.0059f, 0.0045f), Quaternion.Euler(0f, 42f, 0f), new Vector3(0.0012f, 0.0008f, 0.0135f), handMat);
+            for (int i = 0; i < 4; i++)
+            {
+                float rad = i * 90f * Mathf.Deg2Rad;
+                CreateVisualPart("DialTick" + i, PrimitiveType.Cube, caseRoot, new Vector3(Mathf.Sin(rad) * 0.013f, 0.0056f, Mathf.Cos(rad) * 0.013f), Quaternion.Euler(0f, i * 90f, 0f), new Vector3(0.0016f, 0.0006f, 0.0038f), silverMat);
+            }
+        }
+
+        private FingerRig BuildFinger(
+            string name,
+            Transform handRoot,
+            Vector3 knucklePos,
+            Quaternion baseRot,
+            float proxLen,
+            float distLen,
+            float baseRadius,
+            Material skinMat,
+            Material skinWarmMat,
+            Material nailMat)
+        {
+            // Subtle warm-tinted knuckle dome
+            CreateVisualPart(name + "Knuckle", PrimitiveType.Sphere, handRoot, knucklePos, Quaternion.identity, Vector3.one * (baseRadius * 2.18f), skinWarmMat);
+
+            Transform proxPivot = CreateEmpty(name + "ProximalPivot", handRoot, knucklePos, baseRot);
+            Mesh proxMesh = RegisterMesh(CreateTaperedCapsuleMesh(baseRadius, baseRadius * 0.86f, proxLen, 10, 2, 0.92f));
+            CreateCustomMeshPart(name + "ProximalMesh", proxPivot, Vector3.zero, Quaternion.identity, Vector3.one, proxMesh, skinMat);
+            CreateVisualPart(name + "MidJoint", PrimitiveType.Sphere, proxPivot, new Vector3(0f, 0f, proxLen), Quaternion.identity, Vector3.one * (baseRadius * 1.72f), skinWarmMat);
+
+            Transform distPivot = CreateEmpty(name + "DistalPivot", proxPivot, new Vector3(0f, 0f, proxLen), Quaternion.Euler(8f, 0f, 0f));
+            Mesh distMesh = RegisterMesh(CreateTaperedCapsuleMesh(baseRadius * 0.84f, baseRadius * 0.68f, distLen, 10, 2, 0.88f));
+            CreateCustomMeshPart(name + "DistalMesh", distPivot, Vector3.zero, Quaternion.identity, Vector3.one, distMesh, skinWarmMat);
+            CreateVisualPart(name + "Nail", PrimitiveType.Sphere, distPivot, new Vector3(0f, baseRadius * 0.56f, distLen * 0.84f), Quaternion.identity, new Vector3(baseRadius * 1.05f, baseRadius * 0.34f, distLen * 0.36f), nailMat);
+
+            return new FingerRig
+            {
+                ProximalPivot = proxPivot,
+                DistalPivot = distPivot,
+                ProximalBaseRot = baseRot,
+                DistalBaseRot = Quaternion.Euler(8f, 0f, 0f)
+            };
+        }
+
+        private FingerRig BuildThumb(Transform handRoot, float sideSign, Material skinMat, Material skinWarmMat, Material nailMat)
+        {
+            float inward = -sideSign;
+            Vector3 thumbBasePos = new Vector3(inward * 0.038f, 0.010f, -0.022f);
+            Quaternion thumbBaseRot = Quaternion.Euler(26f, -inward * 26f, inward * 34f);
+
+            Transform proxPivot = CreateEmpty("ThumbProximalPivot", handRoot, thumbBasePos, thumbBaseRot);
+            Mesh proxMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.0112f, 0.0096f, 0.032f, 10, 2, 0.90f));
+            CreateCustomMeshPart("ThumbProximalMesh", proxPivot, Vector3.zero, Quaternion.identity, Vector3.one, proxMesh, skinMat);
+            CreateVisualPart("ThumbJoint", PrimitiveType.Sphere, proxPivot, new Vector3(0f, 0f, 0.032f), Quaternion.identity, Vector3.one * 0.0195f, skinWarmMat);
+
+            Quaternion distBaseRot = Quaternion.Euler(20f, -inward * 12f, 0f);
+            Transform distPivot = CreateEmpty("ThumbDistalPivot", proxPivot, new Vector3(0f, 0f, 0.032f), distBaseRot);
+            Mesh distMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.0094f, 0.0076f, 0.026f, 10, 2, 0.84f));
+            CreateCustomMeshPart("ThumbDistalMesh", distPivot, Vector3.zero, Quaternion.identity, Vector3.one, distMesh, skinWarmMat);
+            CreateVisualPart("ThumbNail", PrimitiveType.Sphere, distPivot, new Vector3(0f, 0.0062f, 0.021f), Quaternion.identity, new Vector3(0.0115f, 0.0035f, 0.011f), nailMat);
+
+            return new FingerRig
+            {
+                ProximalPivot = proxPivot,
+                DistalPivot = distPivot,
+                ProximalBaseRot = thumbBaseRot,
+                DistalBaseRot = distBaseRot
+            };
+        }
+
+        private void BuildActionProps()
+        {
+            // --- 1. EAT SAUSAGE PROPS: Ceramic Plate (left hand) + Metal Fork & Sizzling Sausage (right hand) ---
+            Material plateMat = CreateMaterial("FPS_PlateCeramic", new Color(0.96f, 0.95f, 0.92f, 1f), 0.02f, 0.78f);
+            Material plateRimMat = CreateMaterial("FPS_PlateRim", new Color(0.24f, 0.58f, 0.52f, 1f), 0.05f, 0.72f);
+            Material forkMat = CreateMaterial("FPS_MetalFork", new Color(0.84f, 0.87f, 0.90f, 1f), 0.92f, 0.88f);
+            Material sausageMat = CreateMaterial("FPS_Sausage", new Color(0.76f, 0.34f, 0.14f, 1f), 0.04f, 0.62f);
+            Material searMat = CreateMaterial("FPS_SausageSear", new Color(0.38f, 0.14f, 0.06f, 1f), 0.02f, 0.42f);
+            Material herbMat = CreateMaterial("FPS_Herb", new Color(0.24f, 0.58f, 0.22f, 1f), 0.0f, 0.30f);
+            Material steamMat = CreateTransparentMaterial("FPS_SteamPuff", new Color(1f, 0.98f, 0.94f, 0.42f), 0.1f);
+
+            // Plate sits on palm underside (since left hand flips palm-up during eating, local -Y is upward!)
+            Transform plateRoot = CreateEmpty("EatSausagePlateProp", _leftArm.HandRoot, new Vector3(-0.02f, -0.028f, 0.045f), Quaternion.Euler(180f, 0f, 0f));
+            CreateVisualPart("PlateRim", PrimitiveType.Cylinder, plateRoot, Vector3.zero, Quaternion.identity, new Vector3(0.205f, 0.007f, 0.205f), plateRimMat);
+            CreateVisualPart("PlateBase", PrimitiveType.Cylinder, plateRoot, new Vector3(0f, 0.002f, 0f), Quaternion.identity, new Vector3(0.188f, 0.0075f, 0.188f), plateMat);
+            CreateVisualPart("PlateSausageA", PrimitiveType.Capsule, plateRoot, new Vector3(-0.025f, 0.017f, 0.012f), Quaternion.Euler(0f, 24f, 90f), new Vector3(0.022f, 0.042f, 0.022f), sausageMat);
+            CreateVisualPart("PlateSausageB", PrimitiveType.Capsule, plateRoot, new Vector3(0.024f, 0.017f, -0.014f), Quaternion.Euler(0f, -18f, 90f), new Vector3(0.022f, 0.040f, 0.022f), sausageMat);
+            CreateVisualPart("PlateHerb", PrimitiveType.Sphere, plateRoot, new Vector3(0.032f, 0.016f, 0.028f), Quaternion.identity, new Vector3(0.026f, 0.010f, 0.022f), herbMat);
+            _plateProp = plateRoot.gameObject;
+
+            // Metal fork extending forward from right hand fingers with impaled golden-brown sausage + steam puffs
+            Transform forkRoot = CreateEmpty("EatSausageForkProp", _rightArm.HandRoot, new Vector3(-0.01f, -0.008f, 0.018f), Quaternion.Euler(-14f, -12f, 0f));
+            CreateVisualPart("ForkHandle", PrimitiveType.Capsule, forkRoot, new Vector3(0f, 0f, 0.012f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.009f, 0.068f, 0.005f), forkMat);
+            CreateVisualPart("ForkBridge", PrimitiveType.Cube, forkRoot, new Vector3(0f, 0f, 0.088f), Quaternion.identity, new Vector3(0.024f, 0.003f, 0.012f), forkMat);
+            for (int t = 0; t < 4; t++)
+            {
+                float tx = -0.009f + t * 0.006f;
+                CreateVisualPart("ForkTine" + t, PrimitiveType.Cube, forkRoot, new Vector3(tx, 0f, 0.114f), Quaternion.identity, new Vector3(0.0022f, 0.0022f, 0.042f), forkMat);
+            }
+
+            // Impaled sizzling golden-brown sausage across the fork tines
+            Renderer sausageRend = CreateVisualPart("ForkSausage", PrimitiveType.Capsule, forkRoot, new Vector3(0f, 0.002f, 0.132f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.025f, 0.048f, 0.025f), sausageMat);
+            _sausageVisual = sausageRend != null ? sausageRend.transform : null;
+            if (_sausageVisual != null)
+            {
+                for (int s = -1; s <= 1; s++)
+                {
+                    CreateVisualPart("SausageSear" + (s + 1), PrimitiveType.Cylinder, _sausageVisual, new Vector3(0f, s * 0.34f, 0f), Quaternion.identity, new Vector3(1.04f, 0.07f, 1.04f), searMat);
+                }
+            }
+
+            _steamPuffs = new Transform[3];
+            for (int i = 0; i < _steamPuffs.Length; i++)
+            {
+                Renderer puff = CreateVisualPart("SteamPuff" + i, PrimitiveType.Sphere, forkRoot, new Vector3(0f, 0.03f, 0.135f), Quaternion.identity, Vector3.one * 0.015f, steamMat);
+                _steamPuffs[i] = puff != null ? puff.transform : null;
+            }
+            _forkProp = forkRoot.gameObject;
+
+            // --- 2. BRUSH & WASH PROPS: Blue-White Toothbrush + Foam + Shimmering Water Splash Droplets ---
+            Material brushBlueMat = CreateMaterial("FPS_ToothbrushBlue", new Color(0.16f, 0.60f, 0.94f, 1f), 0.08f, 0.72f);
+            Material brushWhiteMat = CreateMaterial("FPS_ToothbrushWhite", new Color(0.96f, 0.98f, 1.0f, 1f), 0.04f, 0.65f);
+            Material bristleMintMat = CreateMaterial("FPS_ToothbrushBristles", new Color(0.68f, 0.96f, 0.94f, 1f), 0.0f, 0.30f);
+            Material foamMat = CreateMaterial("FPS_ToothpasteFoam", new Color(0.97f, 0.99f, 1.0f, 1f), 0.0f, 0.45f);
+            Material waterMat = CreateTransparentMaterial("FPS_WaterSplash", new Color(0.45f, 0.84f, 1.0f, 0.66f), 0.92f);
+
+            Transform brushRoot = CreateEmpty("ToothbrushProp", _rightArm.HandRoot, new Vector3(-0.01f, -0.005f, 0.012f), Quaternion.Euler(-8f, -14f, 0f));
+            CreateVisualPart("BrushHandleBlue", PrimitiveType.Capsule, brushRoot, new Vector3(0f, 0f, 0.022f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.013f, 0.078f, 0.010f), brushBlueMat);
+            CreateVisualPart("BrushGripWhite", PrimitiveType.Capsule, brushRoot, new Vector3(0f, 0.002f, 0.010f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.010f, 0.042f, 0.012f), brushWhiteMat);
+            CreateVisualPart("BrushNeck", PrimitiveType.Capsule, brushRoot, new Vector3(0f, 0.003f, 0.105f), Quaternion.Euler(84f, 0f, 0f), new Vector3(0.007f, 0.032f, 0.006f), brushWhiteMat);
+            CreateVisualPart("BrushHead", PrimitiveType.Capsule, brushRoot, new Vector3(0f, 0.005f, 0.142f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.013f, 0.022f, 0.007f), brushBlueMat);
+            CreateVisualPart("BrushBristles", PrimitiveType.Cube, brushRoot, new Vector3(-0.008f, 0.005f, 0.142f), Quaternion.identity, new Vector3(0.012f, 0.011f, 0.028f), bristleMintMat);
+
+            _foamPuffs = new Transform[4];
+            for (int i = 0; i < _foamPuffs.Length; i++)
+            {
+                Vector3 fPos = new Vector3(-0.014f, 0.005f + (i % 2 == 0 ? 0.004f : -0.004f), 0.130f + i * 0.008f);
+                Renderer foam = CreateVisualPart("FoamPuff" + i, PrimitiveType.Sphere, brushRoot, fPos, Quaternion.identity, Vector3.one * 0.013f, foamMat);
+                _foamPuffs[i] = foam != null ? foam.transform : null;
+            }
+            _toothbrushProp = brushRoot.gameObject;
+
+            // Shimmering water splash droplets root (positioned in world space near cupped hands during face splash)
+            Transform splashRoot = CreateEmpty("WaterSplashDroplets", _armsRoot, Vector3.zero, Quaternion.identity);
+            const int dropletCount = 12;
+            _waterDroplets = new Transform[dropletCount];
+            _waterDropDirs = new Vector3[dropletCount];
+            for (int i = 0; i < dropletCount; i++)
+            {
+                float angle = (i / (float)dropletCount) * Mathf.PI * 2f;
+                float spread = 0.55f + (i % 3) * 0.28f;
+                _waterDropDirs[i] = new Vector3(Mathf.Cos(angle) * spread, 0.55f + Mathf.Abs(Mathf.Sin(angle)) * 0.65f, -0.25f + (i % 2) * 0.25f).normalized;
+                Renderer drop = CreateVisualPart("WaterDrop" + i, PrimitiveType.Sphere, splashRoot, Vector3.zero, Quaternion.identity, Vector3.one * 0.012f, waterMat);
+                _waterDroplets[i] = drop != null ? drop.transform : null;
+            }
+            _waterSplashRoot = splashRoot.gameObject;
+        }
+
+        private Mesh RegisterMesh(Mesh mesh)
+        {
+            if (mesh != null)
+            {
+                _generatedMeshes.Add(mesh);
+            }
+            return mesh;
+        }
+
+        /// <summary>
+        /// Generates a smooth tapered capsule-like loft along +Z (from z=0 to z=length) with hemispherical end caps
+        /// and optional vertical ovalization (<paramref name="flattenY"/>). Eliminates sharp box edges on arms, wrists,
+        /// sculpted palms, and articulated finger phalanges.
+        /// </summary>
+        private static Mesh CreateTaperedCapsuleMesh(float rStart, float rEnd, float length, int radialSegs, int bodyRings, float flattenY)
+        {
+            Mesh mesh = new Mesh { name = "FPS_TaperedLoft" };
+            int rCount = Mathf.Max(6, radialSegs);
+            int rings = Mathf.Max(1, bodyRings);
+            const int capRings = 2;
+
+            // Profile ring list: start cap (2 rings + pole) + body (rings + 1) + end cap (2 rings + pole)
+            List<Vector2> profile = new List<Vector2>(); // (z, radius)
+            profile.Add(new Vector2(-rStart * 0.65f, 0.0002f));
+            for (int c = capRings - 1; c >= 1; c--)
+            {
+                float a = (c / (float)capRings) * (Mathf.PI * 0.5f);
+                profile.Add(new Vector2(-Mathf.Sin(a) * rStart * 0.65f, Mathf.Cos(a) * rStart));
+            }
+
+            for (int b = 0; b <= rings; b++)
+            {
+                float t = b / (float)rings;
+                profile.Add(new Vector2(t * length, Mathf.Lerp(rStart, rEnd, t)));
+            }
+
+            for (int c = 1; c < capRings; c++)
+            {
+                float a = (c / (float)capRings) * (Mathf.PI * 0.5f);
+                profile.Add(new Vector2(length + Mathf.Sin(a) * rEnd * 0.65f, Mathf.Cos(a) * rEnd));
+            }
+            profile.Add(new Vector2(length + rEnd * 0.65f, 0.0002f));
+
+            int ringVerts = rCount + 1;
+            int totalRings = profile.Count;
+            Vector3[] verts = new Vector3[totalRings * ringVerts];
+            Vector2[] uvs = new Vector2[verts.Length];
+
+            for (int p = 0; p < totalRings; p++)
+            {
+                float z = profile[p].x;
+                float r = profile[p].y;
+                float v = p / (float)(totalRings - 1);
+                for (int s = 0; s <= rCount; s++)
+                {
+                    float u = s / (float)rCount;
+                    float theta = u * Mathf.PI * 2f;
+                    int idx = p * ringVerts + s;
+                    verts[idx] = new Vector3(Mathf.Cos(theta) * r, Mathf.Sin(theta) * r * flattenY, z);
+                    uvs[idx] = new Vector2(u, v);
+                }
+            }
+
+            int[] tris = new int[(totalRings - 1) * rCount * 6];
+            int ti = 0;
+            for (int p = 0; p < totalRings - 1; p++)
+            {
+                int rowA = p * ringVerts;
+                int rowB = (p + 1) * ringVerts;
+                for (int s = 0; s < rCount; s++)
+                {
+                    int a = rowA + s;
+                    int b = rowA + s + 1;
+                    int c = rowB + s;
+                    int d = rowB + s + 1;
+
+                    tris[ti++] = a;
+                    tris[ti++] = b;
+                    tris[ti++] = c;
+
+                    tris[ti++] = b;
+                    tris[ti++] = d;
+                    tris[ti++] = c;
+                }
+            }
+
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private Transform ResolveCameraTransform()
@@ -407,6 +1264,32 @@ namespace PRJ3.Player
             tr.localRotation = localRot;
             tr.localScale = Vector3.one;
             return tr;
+        }
+
+        private static Renderer CreateCustomMeshPart(
+            string name,
+            Transform parent,
+            Vector3 localPos,
+            Quaternion localRot,
+            Vector3 localScale,
+            Mesh mesh,
+            Material material)
+        {
+            GameObject go = new GameObject(name);
+            Transform tr = go.transform;
+            tr.SetParent(parent, false);
+            tr.localPosition = localPos;
+            tr.localRotation = localRot;
+            tr.localScale = localScale;
+
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = material;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            return mr;
         }
 
         private static Renderer CreateVisualPart(
@@ -477,6 +1360,23 @@ namespace PRJ3.Player
                 mat.SetFloat(GlossinessProp, smoothness);
             }
 
+            return mat;
+        }
+
+        private static Material CreateTransparentMaterial(string name, Color color, float smoothness)
+        {
+            Material mat = CreateMaterial(name, color, 0f, smoothness);
+            if (mat.HasProperty(SurfaceProp))
+            {
+                mat.SetFloat(SurfaceProp, 1f);
+                if (mat.HasProperty(BlendProp)) mat.SetFloat(BlendProp, 0f);
+                if (mat.HasProperty(SrcBlendProp)) mat.SetInt(SrcBlendProp, (int)BlendMode.SrcAlpha);
+                if (mat.HasProperty(DstBlendProp)) mat.SetInt(DstBlendProp, (int)BlendMode.OneMinusSrcAlpha);
+                if (mat.HasProperty(ZWriteProp)) mat.SetInt(ZWriteProp, 0);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.renderQueue = (int)RenderQueue.Transparent;
+            }
             return mat;
         }
     }

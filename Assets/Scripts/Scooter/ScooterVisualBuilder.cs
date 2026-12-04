@@ -4,7 +4,11 @@ using UnityEngine;
 namespace PRJ3.Scooter
 {
     /// <summary>
-    /// Procedurally constructs a sleek, minimalist 3D step-through motor scooter using URP Lit materials.
+    /// Procedurally constructs a sleek, modern Vietnamese step-through scooter (SH Mode / Vespa / Lead inspired lines)
+    /// from built-in primitives + URP Lit materials (prefab-safe: every mesh is a built-in asset, zero pink materials).
+    /// Includes a V-crease front apron with vertical LED DRL, chrome-ringed projector headlight + real SpotLight,
+    /// telescopic chrome forks, multi-spoke alloy rims, ribbed floorboard, two-tone saddle, grab rail, dual rear shocks,
+    /// chrome-tipped muffler, LED tail-lamp, white "29-E2 789" plate, and a handlebar-mounted live LCD dashboard anchor.
     /// </summary>
     public static class ScooterVisualBuilder
     {
@@ -20,8 +24,8 @@ namespace PRJ3.Scooter
         private static readonly int EmissionColorProp = Shader.PropertyToID("_EmissionColor");
 
         /// <summary>
-        /// Builds the minimalist scooter visual hierarchy under <paramref name="root"/>.
-        /// Idempotent: returns existing <see cref="ScooterRigRefs"/> if already built.
+        /// Builds the scooter visual hierarchy under <paramref name="root"/>.
+        /// Idempotent: returns existing <see cref="ScooterRigRefs"/> if already built (upgrading outdated rigs in Play Mode).
         /// </summary>
         public static ScooterRigRefs BuildMinimalistScooter(Transform root, Color bodyColor)
         {
@@ -32,7 +36,9 @@ namespace PRJ3.Scooter
 
             Transform existingVisual = root.Find(VisualRootName);
             ScooterRigRefs existingRefs = root.GetComponent<ScooterRigRefs>();
-            if (existingVisual != null && existingRefs != null)
+            bool isOutdatedRig = existingRefs != null && existingRefs.DashboardLcdAnchor == null;
+
+            if (existingVisual != null && existingRefs != null && !(isOutdatedRig && Application.isPlaying))
             {
                 ApplyBodyColor(existingRefs, bodyColor);
                 return existingRefs;
@@ -40,142 +46,248 @@ namespace PRJ3.Scooter
 
             if (existingVisual != null)
             {
+                existingVisual.name = VisualRootName + "_Outdated";
                 SafeDestroy(existingVisual.gameObject);
             }
 
+            DestroyNamedChild(root, "DismountPointLeft");
+            DestroyNamedChild(root, "DismountPointRight");
+
             ScooterRigRefs refs = existingRefs != null ? existingRefs : root.gameObject.AddComponent<ScooterRigRefs>();
+            refs.Dashboard = null;
+            refs.DashSpeedBarFill = null;
             EnsureRootCollider(root.gameObject);
 
-            // Materials (URP Lit with Standard fallback, zero pink shaders)
-            Material bodyMat = CreateMaterial("ScooterBodyPaint", bodyColor, 0.08f, 0.62f);
-            Material charcoalMat = CreateMaterial("ScooterCharcoal", new Color(0.13f, 0.14f, 0.16f, 1f), 0.05f, 0.22f);
-            Material tireMat = CreateMaterial("ScooterTire", new Color(0.09f, 0.095f, 0.11f, 1f), 0.0f, 0.16f);
-            Material seatMat = CreateMaterial("ScooterSeat", new Color(0.19f, 0.17f, 0.16f, 1f), 0.02f, 0.34f);
-            Material aluminumMat = CreateMaterial("ScooterAluminum", new Color(0.76f, 0.79f, 0.82f, 1f), 0.78f, 0.68f);
-            Material dashMat = CreateMaterial("ScooterDash", new Color(0.06f, 0.08f, 0.11f, 1f), 0.10f, 0.88f);
+            // --- Materials (URP Lit with Standard fallback, zero pink shaders) ---
+            Material bodyMat = CreateMaterial("ScooterBodyPaint", bodyColor, 0.08f, 0.66f);
+            Material charcoalMat = CreateMaterial("ScooterCharcoal", new Color(0.12f, 0.13f, 0.15f, 1f), 0.10f, 0.34f);
+            Material satinBlackMat = CreateMaterial("ScooterSatinBlack", new Color(0.07f, 0.075f, 0.085f, 1f), 0.20f, 0.52f);
+            Material tireMat = CreateMaterial("ScooterTire", new Color(0.075f, 0.078f, 0.085f, 1f), 0.0f, 0.14f);
+            Material seatMat = CreateMaterial("ScooterSeat", new Color(0.13f, 0.115f, 0.105f, 1f), 0.02f, 0.40f);
+            Material seatAccentMat = CreateMaterial("ScooterSeatAccent", new Color(0.56f, 0.36f, 0.22f, 1f), 0.02f, 0.36f);
+            Material alloyMat = CreateMaterial("ScooterAlloy", new Color(0.70f, 0.72f, 0.75f, 1f), 0.78f, 0.56f);
+            Material chromeMat = CreateMaterial("ScooterChrome", new Color(0.86f, 0.88f, 0.90f, 1f), 0.95f, 0.93f);
+            Material lcdGlassMat = CreateMaterial("ScooterLcdGlass", new Color(0.018f, 0.024f, 0.032f, 1f), 0.30f, 0.96f);
             Material mirrorGlassMat = CreateMaterial("ScooterMirrorGlass", new Color(0.66f, 0.76f, 0.84f, 1f), 0.88f, 0.94f);
-            Material headlightMat = CreateEmissiveMaterial("ScooterHeadlight", new Color(1f, 0.97f, 0.88f, 1f), new Color(1f, 0.94f, 0.76f, 1f) * 2.2f, 0.9f);
+            Material plateMat = CreateMaterial("ScooterPlateWhite", new Color(0.95f, 0.95f, 0.93f, 1f), 0.0f, 0.30f);
+            Material amberLensMat = CreateMaterial("ScooterAmberLens", new Color(0.98f, 0.62f, 0.12f, 1f), 0.05f, 0.85f);
+            Material redLensMat = CreateMaterial("ScooterRedLensHousing", new Color(0.45f, 0.05f, 0.06f, 1f), 0.10f, 0.88f);
+            Material discMat = CreateMaterial("ScooterBrakeDisc", new Color(0.52f, 0.54f, 0.57f, 1f), 0.85f, 0.42f);
+            Material caliperMat = CreateMaterial("ScooterCaliper", new Color(0.72f, 0.14f, 0.12f, 1f), 0.30f, 0.60f);
+            Material headlightMat = CreateEmissiveMaterial("ScooterHeadlight", new Color(1f, 0.97f, 0.90f, 1f), new Color(1f, 0.95f, 0.80f, 1f) * 2.0f, 0.92f);
+            Material drlMat = CreateEmissiveMaterial("ScooterDrlLed", new Color(0.92f, 0.98f, 1f, 1f), new Color(0.80f, 0.94f, 1f, 1f) * 2.6f, 0.90f);
             Material taillightMat = CreateEmissiveMaterial("ScooterTaillight", new Color(0.85f, 0.12f, 0.12f, 1f), new Color(0.95f, 0.12f, 0.12f, 1f) * 1.6f, 0.8f);
-            Material dashAccentMat = CreateEmissiveMaterial("ScooterDashAccent", new Color(0.28f, 0.95f, 0.78f, 1f), new Color(0.22f, 0.92f, 0.74f, 1f) * 1.7f, 0.6f);
             Material throttleIndexMat = CreateMaterial("ScooterThrottleAccent", new Color(0.92f, 0.38f, 0.24f, 1f), 0.10f, 0.55f);
 
             List<Renderer> paintRenderers = new List<Renderer>();
 
-            // Visual Root (leans slightly into turns)
+            // Visual Root (leans into turns, rolls onto its side when crashed)
             Transform visualRoot = CreateEmpty(VisualRootName, root, Vector3.zero, Quaternion.identity);
             refs.BodyVisualRoot = visualRoot;
 
-            // --- 1. REAR WHEEL & SWINGARM ---
-            Transform rearWheel = BuildWheel("RearWheel", visualRoot, new Vector3(0f, WheelRadius, -0.62f), tireMat, aluminumMat);
+            // =====================================================================
+            // 1. REAR WHEEL, CVT ENGINE CASE, SWINGARM, DUAL SHOCKS, MUFFLER
+            // =====================================================================
+            Transform rearWheel = BuildWheel("RearWheel", visualRoot, new Vector3(0f, WheelRadius, -0.62f), tireMat, alloyMat, satinBlackMat, chromeMat, null);
             refs.RearWheel = rearWheel;
 
-            // Rear swingarm & minimalist electric drive housing
-            CreatePart("RearSwingarmLeft", PrimitiveType.Cube, visualRoot, new Vector3(-0.115f, 0.29f, -0.45f), Quaternion.Euler(4f, 0f, 0f), new Vector3(0.04f, 0.075f, 0.42f), aluminumMat);
-            CreatePart("RearSwingarmRight", PrimitiveType.Cube, visualRoot, new Vector3(0.115f, 0.29f, -0.45f), Quaternion.Euler(4f, 0f, 0f), new Vector3(0.04f, 0.075f, 0.42f), aluminumMat);
-            CreatePart("MinimalistMuffler", PrimitiveType.Capsule, visualRoot, new Vector3(0.165f, 0.30f, -0.52f), Quaternion.Euler(84f, 0f, 0f), new Vector3(0.085f, 0.22f, 0.085f), aluminumMat);
-            CreatePart("RearShockLeft", PrimitiveType.Cylinder, visualRoot, new Vector3(-0.12f, 0.44f, -0.57f), Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.036f, 0.14f, 0.036f), aluminumMat);
-            CreatePart("RearShockRight", PrimitiveType.Cylinder, visualRoot, new Vector3(0.12f, 0.44f, -0.57f), Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.036f, 0.14f, 0.036f), aluminumMat);
+            CreatePart("CvtEngineCase", PrimitiveType.Capsule, visualRoot, new Vector3(-0.115f, 0.29f, -0.40f), Quaternion.Euler(92f, 0f, 0f), new Vector3(0.095f, 0.23f, 0.15f), alloyMat);
+            CreatePart("CvtCaseCover", PrimitiveType.Capsule, visualRoot, new Vector3(-0.162f, 0.295f, -0.42f), Quaternion.Euler(92f, 0f, 0f), new Vector3(0.012f, 0.17f, 0.11f), satinBlackMat);
+            CreatePart("RearSwingarmRight", PrimitiveType.Cube, visualRoot, new Vector3(0.105f, 0.285f, -0.50f), Quaternion.Euler(4f, 0f, 0f), new Vector3(0.035f, 0.06f, 0.30f), satinBlackMat);
+            CreatePart("RearAxleCap", PrimitiveType.Cylinder, visualRoot, new Vector3(0.118f, WheelRadius, -0.62f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.04f, 0.01f, 0.04f), chromeMat);
 
-            // --- 2. FLAT STEP-THROUGH FLOORBOARD & LOWER CHASSIS ---
-            CreatePart("LowerBellyPan", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.185f, 0.06f), Quaternion.identity, new Vector3(0.36f, 0.085f, 0.84f), charcoalMat);
-            CreatePart("StepThroughFloorboard", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.24f, 0.08f), Quaternion.identity, new Vector3(0.44f, 0.032f, 0.58f), charcoalMat);
-            // Subtle floorboard side trim strips
-            paintRenderers.Add(CreatePart("FloorSideTrimLeft", PrimitiveType.Cube, visualRoot, new Vector3(-0.225f, 0.21f, 0.07f), Quaternion.identity, new Vector3(0.035f, 0.085f, 0.68f), bodyMat));
-            paintRenderers.Add(CreatePart("FloorSideTrimRight", PrimitiveType.Cube, visualRoot, new Vector3(0.225f, 0.21f, 0.07f), Quaternion.identity, new Vector3(0.035f, 0.085f, 0.68f), bodyMat));
-            // Anti-slip rubber deck ribs
-            CreatePart("FloorRibLeft", PrimitiveType.Cube, visualRoot, new Vector3(-0.12f, 0.258f, 0.08f), Quaternion.identity, new Vector3(0.045f, 0.008f, 0.48f), tireMat);
-            CreatePart("FloorRibCenter", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.258f, 0.08f), Quaternion.identity, new Vector3(0.055f, 0.008f, 0.48f), tireMat);
-            CreatePart("FloorRibRight", PrimitiveType.Cube, visualRoot, new Vector3(0.12f, 0.258f, 0.08f), Quaternion.identity, new Vector3(0.045f, 0.008f, 0.48f), tireMat);
+            BuildRearShock("RearShockLeft", visualRoot, new Vector3(-0.13f, 0.45f, -0.585f), chromeMat, charcoalMat, alloyMat);
+            BuildRearShock("RearShockRight", visualRoot, new Vector3(0.13f, 0.45f, -0.585f), chromeMat, charcoalMat, alloyMat);
 
-            // --- 3. REAR BODY SHELL & SCULPTED SEAT ---
-            Renderer primaryBodyRenderer = CreatePart("RearBodyCore", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.50f, -0.37f), Quaternion.Euler(-4f, 0f, 0f), new Vector3(0.38f, 0.34f, 0.68f), bodyMat);
+            // Angled chrome-tipped exhaust muffler (right side, rear end swept up 12 deg)
+            Quaternion mufflerRot = Quaternion.Euler(102f, 0f, 0f);
+            Vector3 mufflerAxis = mufflerRot * Vector3.up; // points forward/down
+            Vector3 mufflerCenter = new Vector3(0.178f, 0.30f, -0.585f);
+            CreatePart("ExhaustHeaderPipe", PrimitiveType.Cylinder, visualRoot, new Vector3(0.135f, 0.215f, -0.30f), Quaternion.Euler(70f, 0f, 0f), new Vector3(0.032f, 0.10f, 0.032f), satinBlackMat);
+            CreatePart("MufflerBody", PrimitiveType.Capsule, visualRoot, mufflerCenter, mufflerRot, new Vector3(0.105f, 0.205f, 0.105f), satinBlackMat);
+            CreatePart("MufflerHeatShield", PrimitiveType.Capsule, visualRoot, mufflerCenter + new Vector3(0.04f, 0.012f, 0f), mufflerRot, new Vector3(0.035f, 0.16f, 0.085f), chromeMat);
+            CreatePart("MufflerChromeTip", PrimitiveType.Cylinder, visualRoot, mufflerCenter - mufflerAxis * 0.215f, mufflerRot, new Vector3(0.062f, 0.032f, 0.062f), chromeMat);
+            CreatePart("MufflerTipBore", PrimitiveType.Cylinder, visualRoot, mufflerCenter - mufflerAxis * 0.235f, mufflerRot, new Vector3(0.040f, 0.022f, 0.040f), tireMat);
+
+            // =====================================================================
+            // 2. FLAT RIBBED FLOORBOARD, BELLY PAN & SIDE SKIRTS
+            // =====================================================================
+            CreatePart("LowerBellyPan", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.19f, 0.04f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.34f, 0.44f, 0.10f), satinBlackMat);
+            CreatePart("StepThroughFloorboard", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.24f, 0.08f), Quaternion.identity, new Vector3(0.42f, 0.030f, 0.58f), charcoalMat);
+            CreatePart("FloorRubberMat", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.2555f, 0.08f), Quaternion.identity, new Vector3(0.34f, 0.004f, 0.50f), tireMat);
+            for (int i = 0; i < 7; i++)
+            {
+                float x = -0.135f + i * 0.045f;
+                CreatePart("FloorRib" + i, PrimitiveType.Cube, visualRoot, new Vector3(x, 0.259f, 0.08f), Quaternion.identity, new Vector3(0.016f, 0.006f, 0.46f), satinBlackMat);
+            }
+            paintRenderers.Add(CreatePart("FloorSideTrimLeft", PrimitiveType.Cube, visualRoot, new Vector3(-0.222f, 0.215f, 0.07f), Quaternion.identity, new Vector3(0.03f, 0.075f, 0.66f), bodyMat));
+            paintRenderers.Add(CreatePart("FloorSideTrimRight", PrimitiveType.Cube, visualRoot, new Vector3(0.222f, 0.215f, 0.07f), Quaternion.identity, new Vector3(0.03f, 0.075f, 0.66f), bodyMat));
+            CreatePart("FloorChromeLineLeft", PrimitiveType.Cube, visualRoot, new Vector3(-0.2385f, 0.236f, 0.07f), Quaternion.identity, new Vector3(0.004f, 0.008f, 0.62f), chromeMat);
+            CreatePart("FloorChromeLineRight", PrimitiveType.Cube, visualRoot, new Vector3(0.2385f, 0.236f, 0.07f), Quaternion.identity, new Vector3(0.004f, 0.008f, 0.62f), chromeMat);
+
+            // =====================================================================
+            // 3. SCULPTED REAR BODY, TWO-TONE SADDLE, GRAB RAIL
+            // =====================================================================
+            Renderer primaryBodyRenderer = CreatePart("RearBodyCore", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.50f, -0.40f), Quaternion.Euler(88f, 0f, 0f), new Vector3(0.34f, 0.38f, 0.33f), bodyMat);
             refs.BodyPaintRenderer = primaryBodyRenderer;
             paintRenderers.Add(primaryBodyRenderer);
+            paintRenderers.Add(CreatePart("RearHipPanelLeft", PrimitiveType.Capsule, visualRoot, new Vector3(-0.148f, 0.47f, -0.43f), Quaternion.Euler(85f, 0f, 0f), new Vector3(0.11f, 0.31f, 0.27f), bodyMat));
+            paintRenderers.Add(CreatePart("RearHipPanelRight", PrimitiveType.Capsule, visualRoot, new Vector3(0.148f, 0.47f, -0.43f), Quaternion.Euler(85f, 0f, 0f), new Vector3(0.11f, 0.31f, 0.27f), bodyMat));
+            paintRenderers.Add(CreatePart("RearTailCowl", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.585f, -0.73f), Quaternion.Euler(68f, 0f, 0f), new Vector3(0.22f, 0.12f, 0.15f), bodyMat));
+            CreatePart("HipAccentStripeLeft", PrimitiveType.Cube, visualRoot, new Vector3(-0.193f, 0.50f, -0.44f), Quaternion.Euler(-6f, 0f, 0f), new Vector3(0.006f, 0.012f, 0.34f), chromeMat);
+            CreatePart("HipAccentStripeRight", PrimitiveType.Cube, visualRoot, new Vector3(0.193f, 0.50f, -0.44f), Quaternion.Euler(-6f, 0f, 0f), new Vector3(0.006f, 0.012f, 0.34f), chromeMat);
+            CreatePart("UnderSeatFrontPanel", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.45f, -0.135f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.32f, 0.36f, 0.06f), charcoalMat);
 
-            // Sleek tapered tail cowl and side curves
-            paintRenderers.Add(CreatePart("RearTailCap", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.53f, -0.68f), Quaternion.Euler(90f, 0f, 90f), new Vector3(0.25f, 0.18f, 0.28f), bodyMat));
-            paintRenderers.Add(CreatePart("RearSideCowlLeft", PrimitiveType.Capsule, visualRoot, new Vector3(-0.17f, 0.49f, -0.40f), Quaternion.Euler(86f, 0f, 0f), new Vector3(0.14f, 0.32f, 0.24f), bodyMat));
-            paintRenderers.Add(CreatePart("RearSideCowlRight", PrimitiveType.Capsule, visualRoot, new Vector3(0.17f, 0.49f, -0.40f), Quaternion.Euler(86f, 0f, 0f), new Vector3(0.14f, 0.32f, 0.24f), bodyMat));
-            // Under-seat front panel facing floorboard
-            CreatePart("UnderSeatFrontPanel", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.46f, -0.14f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.34f, 0.36f, 0.08f), charcoalMat);
+            // Contoured two-tone saddle (dark leather + cognac stitched center panel)
+            CreatePart("SeatBase", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.676f, -0.35f), Quaternion.Euler(-2f, 0f, 0f), new Vector3(0.30f, 0.035f, 0.58f), satinBlackMat);
+            CreatePart("SeatCushionMain", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.722f, -0.31f), Quaternion.Euler(89f, 0f, 0f), new Vector3(0.30f, 0.27f, 0.105f), seatMat);
+            CreatePart("SeatCenterPanel", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.723f, -0.31f), Quaternion.Euler(89f, 0f, 0f), new Vector3(0.14f, 0.245f, 0.112f), seatAccentMat);
+            CreatePart("SeatPillionStep", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.745f, -0.56f), Quaternion.Euler(86f, 0f, 0f), new Vector3(0.28f, 0.13f, 0.11f), seatMat);
+            CreatePart("SeatFrontNose", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.712f, -0.07f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.095f, 0.13f, 0.11f), seatMat);
 
-            // Sculpted minimalist saddle seat
-            CreatePart("SeatCushionMain", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.715f, -0.33f), Quaternion.Euler(-2f, 0f, 0f), new Vector3(0.31f, 0.095f, 0.54f), seatMat);
-            CreatePart("SeatFrontNose", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.715f, -0.08f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.095f, 0.145f, 0.12f), seatMat);
-            CreatePart("SeatRearContour", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.73f, -0.58f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.105f, 0.15f, 0.13f), seatMat);
-            // Minimalist rear grab bar
-            CreatePart("RearGrabBarLeft", PrimitiveType.Cylinder, visualRoot, new Vector3(-0.15f, 0.72f, -0.64f), Quaternion.Euler(78f, 0f, 0f), new Vector3(0.022f, 0.12f, 0.022f), aluminumMat);
-            CreatePart("RearGrabBarRight", PrimitiveType.Cylinder, visualRoot, new Vector3(0.15f, 0.72f, -0.64f), Quaternion.Euler(78f, 0f, 0f), new Vector3(0.022f, 0.12f, 0.022f), aluminumMat);
-            CreatePart("RearGrabBarBack", PrimitiveType.Cylinder, visualRoot, new Vector3(0f, 0.74f, -0.74f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.024f, 0.16f, 0.024f), aluminumMat);
+            // Chrome rear grab rail
+            CreatePart("RearGrabRailLeft", PrimitiveType.Cylinder, visualRoot, new Vector3(-0.152f, 0.735f, -0.62f), Quaternion.Euler(82f, 0f, 0f), new Vector3(0.022f, 0.13f, 0.022f), chromeMat);
+            CreatePart("RearGrabRailRight", PrimitiveType.Cylinder, visualRoot, new Vector3(0.152f, 0.735f, -0.62f), Quaternion.Euler(82f, 0f, 0f), new Vector3(0.022f, 0.13f, 0.022f), chromeMat);
+            CreatePart("RearGrabRailBack", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.752f, -0.75f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.024f, 0.165f, 0.024f), chromeMat);
 
-            // Slim LED taillight + rear fender
-            refs.TaillightRenderer = CreatePart("TaillightStrip", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.625f, -0.81f), Quaternion.Euler(-12f, 0f, 0f), new Vector3(0.20f, 0.038f, 0.035f), taillightMat);
-            CreatePart("RearMudguard", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.44f, -0.84f), Quaternion.Euler(-38f, 0f, 0f), new Vector3(0.16f, 0.26f, 0.025f), charcoalMat);
+            // Red LED tail-lamp + amber indicators
+            CreatePart("TailLampHousing", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.612f, -0.835f), Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.20f, 0.05f, 0.04f), redLensMat);
+            refs.TaillightRenderer = CreatePart("TaillightStrip", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.612f, -0.852f), Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.17f, 0.024f, 0.012f), taillightMat);
+            CreatePart("RearIndicatorLeft", PrimitiveType.Cube, visualRoot, new Vector3(-0.122f, 0.60f, -0.818f), Quaternion.Euler(-14f, -18f, 0f), new Vector3(0.05f, 0.03f, 0.03f), amberLensMat);
+            CreatePart("RearIndicatorRight", PrimitiveType.Cube, visualRoot, new Vector3(0.122f, 0.60f, -0.818f), Quaternion.Euler(-14f, 18f, 0f), new Vector3(0.05f, 0.03f, 0.03f), amberLensMat);
 
-            // --- 4. FRONT LEG-SHIELD / FAIRING ---
-            Quaternion apronRot = Quaternion.Euler(-SteeringRakeDegrees, 0f, 0f);
-            paintRenderers.Add(CreatePart("FrontLegShield", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.56f, 0.49f), apronRot, new Vector3(0.40f, 0.66f, 0.12f), bodyMat));
-            paintRenderers.Add(CreatePart("FrontNoseContour", PrimitiveType.Capsule, visualRoot, new Vector3(0f, 0.55f, 0.55f), apronRot, new Vector3(0.24f, 0.34f, 0.14f), bodyMat));
-            CreatePart("InnerKneePanel", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.57f, 0.42f), apronRot, new Vector3(0.35f, 0.58f, 0.06f), charcoalMat);
-            // Minimalist front nose accent badge
-            CreatePart("FrontAccentStripe", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.64f, 0.605f), apronRot, new Vector3(0.032f, 0.24f, 0.02f), aluminumMat);
+            // Rear hugger mudguard + white license plate (29-E2 789)
+            CreatePart("RearMudguard", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.47f, -0.86f), Quaternion.Euler(-40f, 0f, 0f), new Vector3(0.15f, 0.20f, 0.022f), satinBlackMat);
+            Quaternion plateRot = Quaternion.Euler(12f, 0f, 0f);
+            Vector3 platePos = new Vector3(0f, 0.43f, -0.915f);
+            CreatePart("LicensePlateFrame", PrimitiveType.Cube, visualRoot, platePos + plateRot * new Vector3(0f, 0f, 0.004f), plateRot, new Vector3(0.184f, 0.122f, 0.006f), satinBlackMat);
+            CreatePart("LicensePlate", PrimitiveType.Cube, visualRoot, platePos, plateRot, new Vector3(0.172f, 0.110f, 0.005f), plateMat);
+            refs.LicensePlateTextAnchor = CreateEmpty("LicensePlateTextAnchor", visualRoot, platePos + plateRot * new Vector3(0f, 0f, -0.0036f), plateRot);
 
-            // --- 5. STEERING COLUMN, FRONT FORK, FRONT WHEEL & HANDLEBARS ---
+            // =====================================================================
+            // 4. SCULPTED V-CREASE FRONT APRON + VERTICAL LED DRL STRIP
+            // =====================================================================
+            // Raked front cover enclosing the steering column (bottom tucks just above the curved front mudguard)
+            Transform apronFrame = CreateEmpty("FrontApronFrame", visualRoot, new Vector3(0f, 0.79f, 0.51f), Quaternion.Euler(-SteeringRakeDegrees, 0f, 0f));
+            paintRenderers.Add(CreatePart("ApronPanelLeft", PrimitiveType.Cube, apronFrame, new Vector3(-0.1035f, 0f, -0.018f), Quaternion.Euler(0f, -10f, 0f), new Vector3(0.21f, 0.33f, 0.06f), bodyMat));
+            paintRenderers.Add(CreatePart("ApronPanelRight", PrimitiveType.Cube, apronFrame, new Vector3(0.1035f, 0f, -0.018f), Quaternion.Euler(0f, 10f, 0f), new Vector3(0.21f, 0.33f, 0.06f), bodyMat));
+            paintRenderers.Add(CreatePart("ApronEdgeLeft", PrimitiveType.Capsule, apronFrame, new Vector3(-0.198f, 0f, -0.052f), Quaternion.identity, new Vector3(0.065f, 0.18f, 0.07f), bodyMat));
+            paintRenderers.Add(CreatePart("ApronEdgeRight", PrimitiveType.Capsule, apronFrame, new Vector3(0.198f, 0f, -0.052f), Quaternion.identity, new Vector3(0.065f, 0.18f, 0.07f), bodyMat));
+            paintRenderers.Add(CreatePart("ApronTopNose", PrimitiveType.Capsule, apronFrame, new Vector3(0f, 0.165f, -0.035f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.09f, 0.20f, 0.09f), bodyMat));
+            paintRenderers.Add(CreatePart("ApronBottomCurve", PrimitiveType.Capsule, apronFrame, new Vector3(0f, -0.165f, -0.04f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.08f, 0.20f, 0.08f), bodyMat));
+            CreatePart("InnerKneePanel", PrimitiveType.Cube, apronFrame, new Vector3(0f, 0f, -0.075f), Quaternion.identity, new Vector3(0.37f, 0.33f, 0.03f), charcoalMat);
+            CreatePart("InnerKneePocket", PrimitiveType.Cube, apronFrame, new Vector3(0.09f, 0.07f, -0.093f), Quaternion.identity, new Vector3(0.12f, 0.07f, 0.012f), satinBlackMat);
+
+            // Vertical LED daytime running light strip along the V-crease + chrome emblem
+            CreatePart("DrlChromeBezel", PrimitiveType.Cube, apronFrame, new Vector3(0f, 0.015f, 0.0275f), Quaternion.identity, new Vector3(0.036f, 0.27f, 0.010f), chromeMat);
+            refs.DaytimeRunningLightRenderer = CreatePart("DrlLedStrip", PrimitiveType.Cube, apronFrame, new Vector3(0f, 0.015f, 0.0335f), Quaternion.identity, new Vector3(0.018f, 0.245f, 0.008f), drlMat);
+            CreatePart("ApronEmblem", PrimitiveType.Cylinder, apronFrame, new Vector3(0f, -0.135f, 0.029f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.042f, 0.004f, 0.042f), chromeMat);
+            CreatePart("FrontIndicatorLeft", PrimitiveType.Cube, apronFrame, new Vector3(-0.165f, 0.12f, 0.018f), Quaternion.Euler(0f, -14f, 0f), new Vector3(0.06f, 0.028f, 0.02f), amberLensMat);
+            CreatePart("FrontIndicatorRight", PrimitiveType.Cube, apronFrame, new Vector3(0.165f, 0.12f, 0.018f), Quaternion.Euler(0f, 14f, 0f), new Vector3(0.06f, 0.028f, 0.02f), amberLensMat);
+
+            // Lower front cover sweeping from the apron down behind the front tire into the floorboard
+            paintRenderers.Add(CreatePart("LowerFrontCover", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.455f, 0.395f), Quaternion.Euler(15f, 0f, 0f), new Vector3(0.36f, 0.425f, 0.05f), bodyMat));
+            CreatePart("HornGrille", PrimitiveType.Cube, visualRoot, new Vector3(0f, 0.36f, 0.395f), Quaternion.Euler(15f, 0f, 0f), new Vector3(0.12f, 0.06f, 0.054f), satinBlackMat);
+
+            // =====================================================================
+            // 5. STEERING COLUMN, TELESCOPIC FORKS, FRONT WHEEL & CURVED MUDGUARD
+            // =====================================================================
             Quaternion handlebarBaseRot = Quaternion.Euler(-SteeringRakeDegrees, 0f, 0f);
             Transform handlebarPivot = CreateEmpty("HandlebarPivot", visualRoot, new Vector3(0f, 0.96f, 0.44f), handlebarBaseRot);
             refs.HandlebarPivot = handlebarPivot;
 
-            // Steering stem + twin telescopic front fork legs
-            CreatePart("SteeringStem", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0f, -0.18f, 0f), Quaternion.identity, new Vector3(0.055f, 0.20f, 0.055f), charcoalMat);
-            CreatePart("ForkBridge", PrimitiveType.Cube, handlebarPivot, new Vector3(0f, -0.35f, 0.01f), Quaternion.identity, new Vector3(0.23f, 0.045f, 0.065f), aluminumMat);
-            CreatePart("FrontForkLeft", PrimitiveType.Cylinder, handlebarPivot, new Vector3(-0.095f, -0.54f, 0.015f), Quaternion.identity, new Vector3(0.036f, 0.22f, 0.036f), aluminumMat);
-            CreatePart("FrontForkRight", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0.095f, -0.54f, 0.015f), Quaternion.identity, new Vector3(0.036f, 0.22f, 0.036f), aluminumMat);
+            CreatePart("SteeringStem", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0f, -0.17f, 0f), Quaternion.identity, new Vector3(0.05f, 0.15f, 0.05f), satinBlackMat);
+            CreatePart("ForkTopBridge", PrimitiveType.Cube, handlebarPivot, new Vector3(0f, -0.30f, 0.01f), Quaternion.identity, new Vector3(0.24f, 0.04f, 0.06f), alloyMat);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float fx = side * 0.095f;
+                string sideName = side < 0 ? "Left" : "Right";
+                CreatePart("ForkTopCap" + sideName, PrimitiveType.Cylinder, handlebarPivot, new Vector3(fx, -0.272f, 0.015f), Quaternion.identity, new Vector3(0.038f, 0.012f, 0.038f), chromeMat);
+                CreatePart("ForkStanchion" + sideName, PrimitiveType.Cylinder, handlebarPivot, new Vector3(fx, -0.44f, 0.015f), Quaternion.identity, new Vector3(0.034f, 0.125f, 0.034f), chromeMat);
+                CreatePart("ForkDustSeal" + sideName, PrimitiveType.Cylinder, handlebarPivot, new Vector3(fx, -0.535f, 0.015f), Quaternion.identity, new Vector3(0.05f, 0.012f, 0.05f), tireMat);
+                CreatePart("ForkSlider" + sideName, PrimitiveType.Cylinder, handlebarPivot, new Vector3(fx, -0.63f, 0.016f), Quaternion.identity, new Vector3(0.047f, 0.095f, 0.047f), satinBlackMat);
+            }
 
-            // Compute exact local position for FrontWheel so it sits at scooter (0, 0.28, +0.68) touching Y=0
+            // Exact local position for FrontWheel so it sits at scooter (0, 0.28, +0.68) touching Y=0
             Vector3 frontWheelWorldDelta = new Vector3(0f, WheelRadius - 0.96f, 0.68f - 0.44f);
             Vector3 frontWheelLocalPos = Quaternion.Inverse(handlebarBaseRot) * frontWheelWorldDelta;
-            Transform frontWheel = BuildWheel("FrontWheel", handlebarPivot, frontWheelLocalPos, tireMat, aluminumMat);
+            Transform frontWheel = BuildWheel("FrontWheel", handlebarPivot, frontWheelLocalPos, tireMat, alloyMat, satinBlackMat, chromeMat, discMat);
             frontWheel.localRotation = Quaternion.Euler(SteeringRakeDegrees, 0f, 0f);
             refs.FrontWheel = frontWheel;
 
-            // Painted front mudguard hugging the front tire
-            paintRenderers.Add(CreatePart("FrontMudguard", PrimitiveType.Capsule, handlebarPivot, frontWheelLocalPos + new Vector3(0f, 0.305f, 0.02f), Quaternion.Euler(78f, 0f, 0f), new Vector3(0.155f, 0.17f, 0.075f), bodyMat));
+            // Level axle frame (non-spinning) for curved mudguard & brake caliper
+            Transform frontAxleFrame = CreateEmpty("FrontAxleFrame", handlebarPivot, frontWheelLocalPos, Quaternion.Euler(SteeringRakeDegrees, 0f, 0f));
+            float[] fenderAngles = { 40f, 6f, -24f };
+            for (int i = 0; i < fenderAngles.Length; i++)
+            {
+                float a = fenderAngles[i];
+                float rad = a * Mathf.Deg2Rad;
+                Vector3 pos = new Vector3(0f, 0.318f * Mathf.Cos(rad), 0.318f * Mathf.Sin(rad));
+                paintRenderers.Add(CreatePart("FrontMudguard" + i, PrimitiveType.Capsule, frontAxleFrame, pos, Quaternion.Euler(90f + a, 0f, 0f), new Vector3(0.15f, 0.115f, 0.045f), bodyMat));
+            }
+            CreatePart("FrontBrakeCaliper", PrimitiveType.Cube, frontAxleFrame, new Vector3(-0.082f, 0.075f, -0.075f), Quaternion.Euler(-40f, 0f, 0f), new Vector3(0.026f, 0.06f, 0.04f), caliperMat);
+            CreatePart("FrontAxleCapLeft", PrimitiveType.Cylinder, frontAxleFrame, new Vector3(-0.098f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.036f, 0.008f, 0.036f), chromeMat);
+            CreatePart("FrontAxleCapRight", PrimitiveType.Cylinder, frontAxleFrame, new Vector3(0.098f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.036f, 0.008f, 0.036f), chromeMat);
 
-            // Level sub-orientation counteracting steering rake so dashboard, headlight, grips & mirrors sit ergonomically level
+            // =====================================================================
+            // 6. HANDLEBAR COWL, PROJECTOR HEADLIGHT + SPOTLIGHT, LIVE LCD DASHBOARD
+            // =====================================================================
             Quaternion levelOnBarRot = Quaternion.Euler(SteeringRakeDegrees, 0f, 0f);
+            Transform barLevel = CreateEmpty("BarLevelFrame", handlebarPivot, Vector3.zero, levelOnBarRot);
 
-            // Central minimalist handlebar nacelle & LED headlight pod
-            paintRenderers.Add(CreatePart("HandlebarCowl", PrimitiveType.Cube, handlebarPivot, new Vector3(0f, 0.022f, 0.015f), levelOnBarRot, new Vector3(0.24f, 0.095f, 0.16f), bodyMat));
-            paintRenderers.Add(CreatePart("HeadlightHousing", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0f, 0.024f, 0.088f), levelOnBarRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0.115f, 0.045f, 0.115f), bodyMat));
-            CreatePart("HeadlightBezel", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0f, 0.024f, 0.112f), levelOnBarRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0.106f, 0.018f, 0.106f), aluminumMat);
-            CreatePart("HeadlightLens", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0f, 0.024f, 0.122f), levelOnBarRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0.092f, 0.010f, 0.092f), headlightMat);
+            paintRenderers.Add(CreatePart("HandlebarCowl", PrimitiveType.Capsule, barLevel, new Vector3(0f, 0.028f, 0.028f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.105f, 0.145f, 0.13f), bodyMat));
+            CreatePart("HandlebarCowlRearCover", PrimitiveType.Cube, barLevel, new Vector3(0f, 0.022f, -0.028f), Quaternion.Euler(-12f, 0f, 0f), new Vector3(0.26f, 0.07f, 0.03f), satinBlackMat);
 
-            // Sleek digital speedometer dash angled cleanly toward the 1st-person rider
-            Quaternion dashTiltRot = levelOnBarRot * Quaternion.Euler(32f, 0f, 0f);
-            Transform dashCluster = CreateEmpty("DashboardCluster", handlebarPivot, new Vector3(0f, 0.072f, -0.026f), dashTiltRot);
-            CreatePart("DashBezel", PrimitiveType.Cube, dashCluster, Vector3.zero, Quaternion.identity, new Vector3(0.165f, 0.016f, 0.092f), aluminumMat);
-            CreatePart("DashScreen", PrimitiveType.Cube, dashCluster, new Vector3(0f, 0.007f, 0f), Quaternion.identity, new Vector3(0.148f, 0.006f, 0.076f), dashMat);
-            CreatePart("DashReadyDot", PrimitiveType.Cube, dashCluster, new Vector3(-0.055f, 0.0115f, 0.018f), Quaternion.identity, new Vector3(0.014f, 0.003f, 0.014f), dashAccentMat);
-            CreatePart("DashSpeedBarTrack", PrimitiveType.Cube, dashCluster, new Vector3(0f, 0.011f, -0.012f), Quaternion.identity, new Vector3(0.122f, 0.002f, 0.018f), charcoalMat);
-            Transform speedBarPivot = CreateEmpty("DashSpeedBarPivot", dashCluster, new Vector3(-0.060f, 0.0125f, -0.012f), Quaternion.identity);
-            CreatePart("DashSpeedBarMesh", PrimitiveType.Cube, speedBarPivot, new Vector3(0.060f, 0f, 0f), Quaternion.identity, new Vector3(0.120f, 0.003f, 0.015f), dashAccentMat);
-            speedBarPivot.localScale = new Vector3(0.04f, 1f, 1f);
-            refs.DashSpeedBarFill = speedBarPivot;
+            // Round chrome-ringed projector headlight
+            Quaternion lampRot = Quaternion.Euler(90f, 0f, 0f);
+            paintRenderers.Add(CreatePart("HeadlightHousing", PrimitiveType.Cylinder, barLevel, new Vector3(0f, 0.026f, 0.098f), lampRot, new Vector3(0.122f, 0.026f, 0.122f), bodyMat));
+            CreatePart("HeadlightChromeRing", PrimitiveType.Cylinder, barLevel, new Vector3(0f, 0.026f, 0.124f), lampRot, new Vector3(0.124f, 0.007f, 0.124f), chromeMat);
+            refs.HeadlightLensRenderer = CreatePart("HeadlightLens", PrimitiveType.Cylinder, barLevel, new Vector3(0f, 0.026f, 0.1285f), lampRot, new Vector3(0.104f, 0.005f, 0.104f), headlightMat);
+            CreatePart("HeadlightProjectorRing", PrimitiveType.Cylinder, barLevel, new Vector3(0f, 0.026f, 0.1325f), lampRot, new Vector3(0.062f, 0.004f, 0.062f), chromeMat);
+            CreatePart("HeadlightProjectorEye", PrimitiveType.Sphere, barLevel, new Vector3(0f, 0.026f, 0.134f), Quaternion.identity, new Vector3(0.048f, 0.048f, 0.018f), headlightMat);
 
-            // Handlebar tubes extending cleanly from inside cowl to grips without poking through rear cowl face
-            CreatePart("HandlebarTubeLeft", PrimitiveType.Cylinder, handlebarPivot, new Vector3(-0.205f, 0.026f, -0.036f), levelOnBarRot * Quaternion.Euler(0f, 10f, 90f), new Vector3(0.025f, 0.115f, 0.025f), aluminumMat);
-            CreatePart("HandlebarTubeRight", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0.205f, 0.026f, -0.036f), levelOnBarRot * Quaternion.Euler(0f, -10f, 90f), new Vector3(0.025f, 0.115f, 0.025f), aluminumMat);
+            GameObject spotGo = new GameObject("HeadlightSpot");
+            spotGo.transform.SetParent(barLevel, false);
+            spotGo.transform.localPosition = new Vector3(0f, 0.026f, 0.15f);
+            spotGo.transform.localRotation = Quaternion.Euler(7f, 0f, 0f);
+            Light spot = spotGo.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.color = new Color(1f, 0.95f, 0.84f, 1f);
+            spot.range = 30f;
+            spot.spotAngle = 64f;
+            spot.innerSpotAngle = 34f;
+            spot.intensity = 0f;
+            spot.shadows = LightShadows.None;
+            spot.renderMode = LightRenderMode.Auto;
+            spot.enabled = false;
+            refs.HeadlightSpot = spot;
 
-            // Switch housings inboard of each grip
-            CreatePart("LeftSwitchPod", PrimitiveType.Cube, handlebarPivot, new Vector3(-0.215f, 0.030f, -0.048f), levelOnBarRot, new Vector3(0.045f, 0.044f, 0.046f), charcoalMat);
-            CreatePart("RightSwitchPod", PrimitiveType.Cube, handlebarPivot, new Vector3(0.215f, 0.030f, -0.048f), levelOnBarRot, new Vector3(0.045f, 0.044f, 0.046f), charcoalMat);
+            // Live LCD dashboard mounted flush on the cowl, angled squarely at the rider's eyes
+            // (eye anchor sits ~0.46 m above / 0.70 m behind the pivot => ~30 deg downward line of sight).
+            Quaternion lcdRot = Quaternion.Euler(30.5f, 0f, 0f);
+            Vector3 lcdPos = new Vector3(0f, 0.080f, -0.046f);
+            Vector3 lcdFwd = lcdRot * Vector3.forward;
+            Vector3 lcdUp = lcdRot * Vector3.up;
+            CreatePart("LcdBezelFrame", PrimitiveType.Cube, barLevel, lcdPos + lcdFwd * 0.010f, lcdRot, new Vector3(0.226f, 0.118f, 0.012f), satinBlackMat);
+            CreatePart("LcdChromeTrim", PrimitiveType.Cube, barLevel, lcdPos + lcdFwd * 0.0105f - lcdUp * 0.0595f, lcdRot, new Vector3(0.226f, 0.004f, 0.014f), chromeMat);
+            CreatePart("LcdGlass", PrimitiveType.Cube, barLevel, lcdPos + lcdFwd * 0.0035f, lcdRot, new Vector3(0.212f, 0.106f, 0.003f), lcdGlassMat);
+            paintRenderers.Add(CreatePart("LcdSunVisor", PrimitiveType.Cube, barLevel, lcdPos + lcdUp * 0.061f + lcdFwd * 0.004f, lcdRot * Quaternion.Euler(-28f, 0f, 0f), new Vector3(0.226f, 0.008f, 0.034f), bodyMat));
+            refs.DashboardLcdAnchor = CreateEmpty("DashboardLcdAnchor", barLevel, lcdPos, lcdRot);
+
+            // Brushed alloy handlebar tubes + switch pods
+            CreatePart("HandlebarTubeLeft", PrimitiveType.Cylinder, handlebarPivot, new Vector3(-0.205f, 0.026f, -0.036f), levelOnBarRot * Quaternion.Euler(0f, 10f, 90f), new Vector3(0.025f, 0.115f, 0.025f), alloyMat);
+            CreatePart("HandlebarTubeRight", PrimitiveType.Cylinder, handlebarPivot, new Vector3(0.205f, 0.026f, -0.036f), levelOnBarRot * Quaternion.Euler(0f, -10f, 90f), new Vector3(0.025f, 0.115f, 0.025f), alloyMat);
+            CreatePart("LeftSwitchPod", PrimitiveType.Cube, handlebarPivot, new Vector3(-0.215f, 0.030f, -0.048f), levelOnBarRot, new Vector3(0.045f, 0.044f, 0.046f), satinBlackMat);
+            CreatePart("RightSwitchPod", PrimitiveType.Cube, handlebarPivot, new Vector3(0.215f, 0.030f, -0.048f), levelOnBarRot, new Vector3(0.045f, 0.044f, 0.046f), satinBlackMat);
+            CreatePart("LeftSwitchButton", PrimitiveType.Cube, handlebarPivot, new Vector3(-0.215f, 0.054f, -0.052f), levelOnBarRot, new Vector3(0.016f, 0.006f, 0.012f), amberLensMat);
+            CreatePart("RightStartButton", PrimitiveType.Cube, handlebarPivot, new Vector3(0.215f, 0.054f, -0.052f), levelOnBarRot, new Vector3(0.016f, 0.006f, 0.012f), caliperMat);
 
             // LeftHandGrip at exact local (-0.31, 0.03, -0.06) facing scooter +Z, up +Y
             Transform leftHandGrip = CreateEmpty("LeftHandGrip", handlebarPivot, new Vector3(-0.31f, 0.03f, -0.06f), levelOnBarRot);
             refs.LeftHandGrip = leftHandGrip;
             CreatePart("LeftGripRubber", PrimitiveType.Cylinder, leftHandGrip, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(0.038f, 0.064f, 0.038f), tireMat);
-            CreatePart("LeftGripCollar", PrimitiveType.Cylinder, leftHandGrip, new Vector3(0.066f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.044f, 0.008f, 0.044f), aluminumMat);
-            CreatePart("LeftBarEnd", PrimitiveType.Cylinder, leftHandGrip, new Vector3(-0.072f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.034f, 0.012f, 0.034f), aluminumMat);
+            CreatePart("LeftGripCollar", PrimitiveType.Cylinder, leftHandGrip, new Vector3(0.066f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.044f, 0.008f, 0.044f), chromeMat);
+            CreatePart("LeftBarEnd", PrimitiveType.Cylinder, leftHandGrip, new Vector3(-0.072f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.034f, 0.012f, 0.034f), chromeMat);
 
             // RightHandGrip at exact local (+0.31, 0.03, -0.06) facing scooter +Z, up +Y
             Transform rightHandGrip = CreateEmpty("RightHandGrip", handlebarPivot, new Vector3(0.31f, 0.03f, -0.06f), levelOnBarRot);
@@ -185,27 +297,28 @@ namespace PRJ3.Scooter
             Transform throttleGripVisual = CreateEmpty("ThrottleGripVisual", rightHandGrip, Vector3.zero, Quaternion.identity);
             refs.ThrottleGripVisual = throttleGripVisual;
             CreatePart("RightGripRubber", PrimitiveType.Cylinder, throttleGripVisual, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(0.040f, 0.064f, 0.040f), tireMat);
-            CreatePart("ThrottleCollar", PrimitiveType.Cylinder, throttleGripVisual, new Vector3(-0.066f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.046f, 0.009f, 0.046f), aluminumMat);
-            // High-contrast twist markers on top/front of throttle sleeve so twisting is clearly visible in 1st person
+            CreatePart("ThrottleCollar", PrimitiveType.Cylinder, throttleGripVisual, new Vector3(-0.066f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.046f, 0.009f, 0.046f), chromeMat);
             CreatePart("ThrottleIndexStripTop", PrimitiveType.Cube, throttleGripVisual, new Vector3(-0.042f, 0.0205f, 0f), Quaternion.identity, new Vector3(0.032f, 0.004f, 0.009f), throttleIndexMat);
             CreatePart("ThrottleRibA", PrimitiveType.Cube, throttleGripVisual, new Vector3(0.012f, 0.020f, 0f), Quaternion.identity, new Vector3(0.078f, 0.003f, 0.006f), charcoalMat);
             CreatePart("ThrottleRibB", PrimitiveType.Cube, throttleGripVisual, new Vector3(0.012f, 0f, 0.020f), Quaternion.identity, new Vector3(0.078f, 0.006f, 0.003f), charcoalMat);
-            CreatePart("RightBarEnd", PrimitiveType.Cylinder, rightHandGrip, new Vector3(0.072f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.034f, 0.012f, 0.034f), aluminumMat);
+            CreatePart("RightBarEnd", PrimitiveType.Cylinder, rightHandGrip, new Vector3(0.072f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.034f, 0.012f, 0.034f), chromeMat);
 
             // Left & Right Brake Lever Pivots in front of each grip (squeezing pivots cleanly toward grip!)
             Transform leftBrakeLeverPivot = CreateEmpty("LeftBrakeLeverPivot", handlebarPivot, new Vector3(-0.215f, 0.026f, -0.015f), levelOnBarRot);
             refs.LeftBrakeLeverPivot = leftBrakeLeverPivot;
-            BuildBrakeLeverGeometry(leftBrakeLeverPivot, -1f, aluminumMat);
+            BuildBrakeLeverGeometry(leftBrakeLeverPivot, -1f, alloyMat);
 
             Transform rightBrakeLeverPivot = CreateEmpty("RightBrakeLeverPivot", handlebarPivot, new Vector3(0.215f, 0.026f, -0.015f), levelOnBarRot);
             refs.RightBrakeLeverPivot = rightBrakeLeverPivot;
-            BuildBrakeLeverGeometry(rightBrakeLeverPivot, 1f, aluminumMat);
+            BuildBrakeLeverGeometry(rightBrakeLeverPivot, 1f, alloyMat);
 
-            // Minimalist Side Mirrors on short stalks
-            BuildMirror("LeftMirror", handlebarPivot, -1f, levelOnBarRot, aluminumMat, dashMat, mirrorGlassMat);
-            BuildMirror("RightMirror", handlebarPivot, 1f, levelOnBarRot, aluminumMat, dashMat, mirrorGlassMat);
+            // Sleek side mirrors on chrome stalks
+            BuildMirror("LeftMirror", handlebarPivot, -1f, levelOnBarRot, chromeMat, satinBlackMat, mirrorGlassMat);
+            BuildMirror("RightMirror", handlebarPivot, 1f, levelOnBarRot, chromeMat, satinBlackMat, mirrorGlassMat);
 
-            // --- 6. RIDER ANCHORS & DISMOUNT POINTS ---
+            // =====================================================================
+            // 7. RIDER ANCHORS & DISMOUNT POINTS (unchanged contract positions)
+            // =====================================================================
             refs.SeatPoint = CreateEmpty("SeatPoint", visualRoot, new Vector3(0f, 0.78f, -0.22f), Quaternion.identity);
             refs.FirstPersonEyeAnchor = CreateEmpty("FirstPersonEyeAnchor", visualRoot, new Vector3(0f, 1.42f, -0.26f), Quaternion.Euler(21.5f, 0f, 0f));
 
@@ -263,25 +376,56 @@ namespace PRJ3.Scooter
             }
         }
 
-        private static Transform BuildWheel(string name, Transform parent, Vector3 localPos, Material tireMat, Material rimMat)
+        private static Transform BuildWheel(string name, Transform parent, Vector3 localPos, Material tireMat, Material rimMat, Material recessMat, Material chromeMat, Material discMat)
         {
             Transform wheelPivot = CreateEmpty(name, parent, localPos, Quaternion.identity);
+            Quaternion axleRot = Quaternion.Euler(0f, 0f, 90f);
 
-            // Outer rubber tire (radius 0.28m -> diameter 0.56m)
-            CreatePart("Tire", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(WheelRadius * 2f, 0.062f, WheelRadius * 2f), tireMat);
+            // Thick dark rubber tire (dia 0.56m, width ~0.11m) + rounded tread crown
+            CreatePart("Tire", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, axleRot, new Vector3(WheelRadius * 2f - 0.008f, 0.055f, WheelRadius * 2f - 0.008f), tireMat);
+            CreatePart("TireTreadCrown", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, axleRot, new Vector3(WheelRadius * 2f, 0.036f, WheelRadius * 2f), tireMat);
 
-            // Inner brushed aluminum rim
-            CreatePart("Rim", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(0.35f, 0.068f, 0.35f), rimMat);
+            // Brushed alloy rim lip + dark recessed barrel so the spokes pop
+            CreatePart("RimLip", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, axleRot, new Vector3(0.37f, 0.058f, 0.37f), rimMat);
+            CreatePart("RimRecess", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, axleRot, new Vector3(0.33f, 0.0605f, 0.33f), recessMat);
 
-            // Tire-side visual spokes so wheel spinning is unmistakable
-            CreatePart("SpokeA", PrimitiveType.Cube, wheelPivot, Vector3.zero, Quaternion.Euler(0f, 0f, 0f), new Vector3(0.145f, 0.32f, 0.028f), tireMat);
-            CreatePart("SpokeB", PrimitiveType.Cube, wheelPivot, Vector3.zero, Quaternion.Euler(60f, 0f, 0f), new Vector3(0.145f, 0.32f, 0.028f), tireMat);
-            CreatePart("SpokeC", PrimitiveType.Cube, wheelPivot, Vector3.zero, Quaternion.Euler(120f, 0f, 0f), new Vector3(0.145f, 0.32f, 0.028f), tireMat);
+            // Multi-spoke (5 split pairs = 10 spokes) brushed alloy star
+            for (int i = 0; i < 5; i++)
+            {
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    float angle = i * 72f + k * 7.5f;
+                    Quaternion spokeRot = Quaternion.Euler(angle, 0f, 0f);
+                    Vector3 spokePos = spokeRot * new Vector3(0f, 0.083f, 0f);
+                    CreatePart("Spoke" + i + (k < 0 ? "A" : "B"), PrimitiveType.Cube, wheelPivot, spokePos, spokeRot, new Vector3(0.124f, 0.125f, 0.014f), rimMat);
+                }
+            }
 
-            // Center hub cap
-            CreatePart("HubCap", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(0.11f, 0.078f, 0.11f), rimMat);
+            CreatePart("Hub", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, axleRot, new Vector3(0.085f, 0.064f, 0.085f), rimMat);
+            CreatePart("HubCap", PrimitiveType.Cylinder, wheelPivot, Vector3.zero, axleRot, new Vector3(0.05f, 0.067f, 0.05f), chromeMat);
+
+            if (discMat != null)
+            {
+                CreatePart("BrakeDisc", PrimitiveType.Cylinder, wheelPivot, new Vector3(-0.068f, 0f, 0f), axleRot, new Vector3(0.22f, 0.003f, 0.22f), discMat);
+                CreatePart("BrakeDiscCarrier", PrimitiveType.Cylinder, wheelPivot, new Vector3(-0.0695f, 0f, 0f), axleRot, new Vector3(0.10f, 0.003f, 0.10f), recessMat);
+            }
 
             return wheelPivot;
+        }
+
+        private static void BuildRearShock(string name, Transform parent, Vector3 midPos, Material chromeMat, Material springMat, Material mountMat)
+        {
+            // Local +Y runs along the shock axis, tilted so the top leans forward toward the seat frame
+            Transform shock = CreateEmpty(name, parent, midPos, Quaternion.Euler(17f, 0f, 0f));
+            CreatePart("ShockRod", PrimitiveType.Cylinder, shock, Vector3.zero, Quaternion.identity, new Vector3(0.022f, 0.13f, 0.022f), chromeMat);
+            CreatePart("ShockBody", PrimitiveType.Cylinder, shock, new Vector3(0f, -0.07f, 0f), Quaternion.identity, new Vector3(0.034f, 0.055f, 0.034f), chromeMat);
+            CreatePart("ShockTopEye", PrimitiveType.Cylinder, shock, new Vector3(0f, 0.135f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.03f, 0.014f, 0.03f), mountMat);
+            CreatePart("ShockBottomEye", PrimitiveType.Cylinder, shock, new Vector3(0f, -0.135f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.03f, 0.014f, 0.03f), mountMat);
+            for (int i = 0; i < 7; i++)
+            {
+                float y = -0.085f + i * 0.03f;
+                CreatePart("SpringCoil" + i, PrimitiveType.Cylinder, shock, new Vector3(0f, y, 0f), Quaternion.Euler(0f, 0f, i % 2 == 0 ? 4f : -4f), new Vector3(0.05f, 0.0045f, 0.05f), springMat);
+            }
         }
 
         private static void BuildBrakeLeverGeometry(Transform pivot, float sideSign, Material leverMat)
@@ -299,7 +443,7 @@ namespace PRJ3.Scooter
             // Short minimalist stalk angled up and slightly outward
             CreatePart("Stalk", PrimitiveType.Cylinder, mirrorRoot, new Vector3(sideSign * 0.048f, 0.068f, 0.008f), Quaternion.Euler(6f, 0f, -sideSign * 34f), new Vector3(0.011f, 0.082f, 0.011f), stalkMat);
 
-            // Sleek rounded minimalist mirror head angled gently toward rider
+            // Sleek rounded mirror head angled gently toward rider
             Transform head = CreateEmpty("MirrorHead", mirrorRoot, new Vector3(sideSign * 0.105f, 0.135f, 0.018f), Quaternion.Euler(8f, -sideSign * 16f, 0f));
             CreatePart("Backing", PrimitiveType.Sphere, head, new Vector3(0f, 0f, 0.005f), Quaternion.identity, new Vector3(0.112f, 0.068f, 0.022f), backMat);
             CreatePart("Glass", PrimitiveType.Cube, head, new Vector3(0f, 0f, -0.006f), Quaternion.identity, new Vector3(0.094f, 0.052f, 0.006f), glassMat);
@@ -316,6 +460,24 @@ namespace PRJ3.Scooter
             box.center = new Vector3(0f, 0.56f, 0.02f);
             box.size = new Vector3(0.66f, 1.12f, 1.84f);
             box.isTrigger = false;
+        }
+
+        private static void DestroyNamedChild(Transform root, string childName)
+        {
+            if (!Application.isPlaying)
+            {
+                return;
+            }
+
+            for (int i = root.childCount - 1; i >= 0; i--)
+            {
+                Transform child = root.GetChild(i);
+                if (child != null && child.name == childName)
+                {
+                    child.name = childName + "_Outdated";
+                    SafeDestroy(child.gameObject);
+                }
+            }
         }
 
         private static Transform CreateEmpty(string name, Transform parent, Vector3 localPos, Quaternion localRot)
@@ -398,6 +560,7 @@ namespace PRJ3.Scooter
             if (mat.HasProperty(EmissionColorProp))
             {
                 mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 mat.SetColor(EmissionColorProp, emissionColor);
             }
             return mat;

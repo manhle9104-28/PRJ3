@@ -11,8 +11,9 @@ namespace PRJ3.Player
 {
     /// <summary>
     /// Networked first-person player controller with owner-authoritative on-foot locomotion,
-    /// third-person procedural teammate body visuals, first-person hands rig, and server-authoritative
-    /// scooter mounting/driving handoff.
+    /// third-person procedural teammate body visuals, sculpted first-person hands rig, smooth mount/dismount
+    /// camera arcs, 1st-person action animations (Eat Sausage / Brush &amp; Wash), scooter crash fall tumble,
+    /// and bulletproof elevator teleportation.
     /// Runs at execution order 50 so LateUpdate aligns camera and hands AFTER NetworkScooter visuals update.
     /// </summary>
     [DefaultExecutionOrder(50)]
@@ -34,6 +35,9 @@ namespace PRJ3.Player
         public string StationPromptText { get; private set; } = string.Empty;
         public NetworkScooter ActiveScooter { get; private set; }
         public Camera FirstPersonCamera { get; private set; }
+        public FirstPersonHandsRig HandsRig => _handsRig;
+        public bool IsCrashTumbling => _isCrashTumbling;
+        public bool IsMountTransitioning => _mountTransitionMode != MountTransitionMode.None;
 
         [Header("Locomotion")]
         [SerializeField] private float walkSpeed = 4.5f;
@@ -43,7 +47,18 @@ namespace PRJ3.Player
         [SerializeField] private float lookSensitivity = 0.16f;
         [SerializeField] private float scooterInteractRadius = 3.2f;
 
+        [Header("Transitions & Crash")]
+        [SerializeField] private float mountTransitionDuration = 0.55f;
+        [SerializeField] private float crashTumbleDuration = 1.8f;
+
         private const float DriveSendInterval = 1f / 30f;
+
+        private enum MountTransitionMode
+        {
+            None = 0,
+            Mounting = 1,
+            Dismounting = 2
+        }
 
         private static readonly Color[] SlotJacketColors =
         {
@@ -84,6 +99,25 @@ namespace PRJ3.Player
         private float _pendingMountTime;
         private bool _wasLocallyRiding;
 
+        // Smooth mount / dismount camera arc state (~0.55s)
+        private MountTransitionMode _mountTransitionMode = MountTransitionMode.None;
+        private float _mountTransitionElapsed;
+        private Vector3 _mountCamStartPos;
+        private Quaternion _mountCamStartRot = Quaternion.identity;
+        private NetworkScooter _dismountTransitionScooter;
+
+        // Crash fall tumble state (~1.8s)
+        private bool _isCrashTumbling;
+        private float _crashTumbleElapsed;
+        private float _crashRollDirection = 1f;
+        private float _crashSeverity01 = 0.5f;
+        private Vector3 _crashCamStartPos;
+        private Quaternion _crashCamStartRot = Quaternion.identity;
+
+        // Event subscriptions
+        private NetworkScooter _subscribedCrashScooter;
+        private GoldmoonGameState _subscribedGameState;
+
         private void Awake()
         {
             _characterController = GetComponent<CharacterController>();
@@ -119,7 +153,7 @@ namespace PRJ3.Player
             if (IsOwner)
             {
                 LocalInstance = this;
-                _ = GoldmoonGameState.Instance;
+                EnsureGameStateSubscribed();
                 Floor18TeleportRegistry.EnsureSubscribed();
                 _yaw = transform.eulerAngles.y;
                 _pitch = 0f;
@@ -182,13 +216,15 @@ namespace PRJ3.Player
             }
 
             ResolveActiveScooter(MountedScooterNetId.Value);
-            SyncLocalRidingTransition(IsRiding);
+            SyncLocalRidingTransition(IsRiding, animateTransition: false);
         }
 
         public override void OnNetworkDespawn()
         {
             SlotIndex.OnValueChanged -= OnSlotIndexChanged;
             MountedScooterNetId.OnValueChanged -= OnMountedScooterNetIdChanged;
+            UnsubscribeGameState();
+            UnsubscribeScooterCrash();
 
             if (LocalInstance == this)
             {
@@ -201,6 +237,9 @@ namespace PRJ3.Player
 
         private void OnDestroy()
         {
+            UnsubscribeGameState();
+            UnsubscribeScooterCrash();
+
             if (LocalInstance == this)
             {
                 LocalInstance = null;
@@ -222,7 +261,7 @@ namespace PRJ3.Player
                 ResolveActiveScooter(MountedScooterNetId.Value);
             }
 
-            // Server safety: if scooter released our driver (e.g. forcibly), clear MountedScooterNetId
+            // Server safety: if scooter released our driver (e.g. crash eject or disconnect), clear MountedScooterNetId
             if (IsServer && MountedScooterNetId.Value != 0)
             {
                 if (ActiveScooter == null || !ActiveScooter.IsDrivenBy(OwnerClientId))
@@ -235,6 +274,8 @@ namespace PRJ3.Player
             {
                 return;
             }
+
+            EnsureGameStateSubscribed();
 
             // Complete pending mount once server confirms DriverClientId on the scooter
             if (_pendingMountScooter != null)
@@ -249,6 +290,15 @@ namespace PRJ3.Player
                 {
                     _pendingMountScooter = null;
                 }
+            }
+
+            // While tumbling onto asphalt after a crash, lock locomotion & prompts until recovery finishes
+            if (_isCrashTumbling)
+            {
+                CanMountNearbyScooter = false;
+                InteractPromptText = string.Empty;
+                CurrentScooterSpeedKmh = 0f;
+                return;
             }
 
             GameInputBridge input = GameInputBridge.Instance;
@@ -301,6 +351,19 @@ namespace PRJ3.Player
                 return;
             }
 
+            // 1. Active crash fall tumble takes exclusive control of 1st-person camera & defensive reflex hands
+            if (IsOwner && _isCrashTumbling)
+            {
+                if (_bodyVisualRoot != null && _bodyVisualRoot.localPosition != Vector3.zero)
+                {
+                    _bodyVisualRoot.localPosition = Vector3.zero;
+                }
+
+                UpdateCrashTumbleLateUpdate(Time.deltaTime);
+                return;
+            }
+
+            // 2. Riding branch (including smooth ~0.55s mount camera arc + grip reach blend)
             if (IsRiding && ActiveScooter != null && ActiveScooter.Rig != null)
             {
                 // Place player body cleanly on the scooter seat for both owner and remote teammates
@@ -319,22 +382,49 @@ namespace PRJ3.Player
 
                 if (IsOwner)
                 {
+                    float mountBlend = 1f;
+                    if (_mountTransitionMode == MountTransitionMode.Mounting)
+                    {
+                        float duration = Mathf.Max(0.1f, mountTransitionDuration);
+                        _mountTransitionElapsed += Time.deltaTime;
+                        float rawT = Mathf.Clamp01(_mountTransitionElapsed / duration);
+                        mountBlend = Mathf.SmoothStep(0f, 1f, rawT);
+                        if (rawT >= 1f)
+                        {
+                            _mountTransitionMode = MountTransitionMode.None;
+                            mountBlend = 1f;
+                        }
+                    }
+
                     if (FirstPersonCamera != null && ActiveScooter.Rig.FirstPersonEyeAnchor != null)
                     {
                         Transform eyeAnchor = ActiveScooter.Rig.FirstPersonEyeAnchor;
-                        FirstPersonCamera.transform.position = eyeAnchor.position;
-                        FirstPersonCamera.transform.rotation =
-                            eyeAnchor.rotation * Quaternion.Euler(_riderLookPitch, _riderLookYaw, 0f);
+                        Vector3 targetEyePos = eyeAnchor.position;
+                        Quaternion targetEyeRot = eyeAnchor.rotation * Quaternion.Euler(_riderLookPitch, _riderLookYaw, 0f);
+
+                        if (mountBlend < 0.999f)
+                        {
+                            // Smooth arc over the saddle from standing height (1.62m) into FirstPersonEyeAnchor
+                            Vector3 arcOffset = Vector3.up * (Mathf.Sin(mountBlend * Mathf.PI) * 0.14f);
+                            FirstPersonCamera.transform.position = Vector3.Lerp(_mountCamStartPos, targetEyePos, mountBlend) + arcOffset;
+                            FirstPersonCamera.transform.rotation = Quaternion.Slerp(_mountCamStartRot, targetEyeRot, mountBlend);
+                        }
+                        else
+                        {
+                            FirstPersonCamera.transform.position = targetEyePos;
+                            FirstPersonCamera.transform.rotation = targetEyeRot;
+                        }
                     }
 
                     if (_handsRig != null)
                     {
-                        _handsRig.SetRidingPose(ActiveScooter.Rig, _lastSteer, _lastThrottle, _lastBrake);
+                        _handsRig.SetRidingPose(ActiveScooter.Rig, _lastSteer, _lastThrottle, _lastBrake, mountBlend);
                     }
                 }
             }
             else
             {
+                // 3. Standing / walking branch (including smooth ~0.55s dismount step-off arc & action anim head motion)
                 if (_bodyVisualRoot != null && _bodyVisualRoot.localPosition != Vector3.zero)
                 {
                     _bodyVisualRoot.localPosition = Vector3.zero;
@@ -348,17 +438,196 @@ namespace PRJ3.Player
                         _cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
                     }
 
-                    if (FirstPersonCamera != null)
+                    if (_mountTransitionMode == MountTransitionMode.Dismounting)
                     {
-                        FirstPersonCamera.transform.localPosition = Vector3.zero;
-                        FirstPersonCamera.transform.localRotation = Quaternion.identity;
-                    }
+                        float duration = Mathf.Max(0.1f, mountTransitionDuration);
+                        _mountTransitionElapsed += Time.deltaTime;
+                        float rawT = Mathf.Clamp01(_mountTransitionElapsed / duration);
+                        float s = Mathf.SmoothStep(0f, 1f, rawT);
 
-                    if (_handsRig != null)
+                        if (FirstPersonCamera != null && _cameraPivot != null)
+                        {
+                            Vector3 targetStandPos = _cameraPivot.position;
+                            Quaternion targetStandRot = _cameraPivot.rotation;
+                            Vector3 stepArc = Vector3.up * (Mathf.Sin(s * Mathf.PI) * 0.12f);
+                            FirstPersonCamera.transform.position = Vector3.Lerp(_mountCamStartPos, targetStandPos, s) + stepArc;
+                            FirstPersonCamera.transform.rotation = Quaternion.Slerp(_mountCamStartRot, targetStandRot, s);
+                        }
+
+                        if (_handsRig != null)
+                        {
+                            if (_dismountTransitionScooter != null && _dismountTransitionScooter.Rig != null)
+                            {
+                                _handsRig.SetRidingPose(_dismountTransitionScooter.Rig, 0f, 0f, 0f, 1f - s);
+                            }
+                            else
+                            {
+                                _handsRig.SetWalkingPose(_lastMoveSpeedNormalized, Time.time);
+                            }
+                        }
+
+                        if (rawT >= 1f)
+                        {
+                            _mountTransitionMode = MountTransitionMode.None;
+                            _dismountTransitionScooter = null;
+                            if (FirstPersonCamera != null)
+                            {
+                                FirstPersonCamera.transform.localPosition = Vector3.zero;
+                                FirstPersonCamera.transform.localRotation = Quaternion.identity;
+                            }
+                        }
+                    }
+                    else
                     {
-                        _handsRig.SetWalkingPose(_lastMoveSpeedNormalized, Time.time);
+                        if (FirstPersonCamera != null)
+                        {
+                            FirstPersonCamera.transform.localPosition = Vector3.zero;
+                            FirstPersonCamera.transform.localRotation = ComputeActionCameraHeadOffset();
+                        }
+
+                        if (_handsRig != null)
+                        {
+                            _handsRig.SetWalkingPose(_lastMoveSpeedNormalized, Time.time);
+                        }
                     }
                 }
+            }
+        }
+
+        private Quaternion ComputeActionCameraHeadOffset()
+        {
+            if (_handsRig == null || !_handsRig.IsPlayingActionAnimation)
+            {
+                return Quaternion.identity;
+            }
+
+            float p = _handsRig.ActionAnimProgress01;
+            float envelope = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.12f)) *
+                             Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - p) / 0.12f));
+
+            if (_handsRig.ActiveActionAnim == FirstPersonActionAnimType.EatSausage)
+            {
+                // Subtle rhythmic chewing/bite nod across the 3 bites
+                float biteT = Mathf.Clamp01((p - 0.14f) / 0.72f);
+                float nodPitch = Mathf.Sin(biteT * Mathf.PI * 6f) * 2.8f * envelope;
+                float slightTilt = Mathf.Sin(biteT * Mathf.PI * 3f) * 1.1f * envelope;
+                return Quaternion.Euler(nodPitch, 0f, slightTilt);
+            }
+
+            if (_handsRig.ActiveActionAnim == FirstPersonActionAnimType.BrushAndWash)
+            {
+                // Gentle head sway while brushing (0..~0.58), then refreshed nod during 2 water splashes (0.58..1.0)
+                if (p < 0.58f)
+                {
+                    float t = p * 2.6f;
+                    float swayYaw = Mathf.Sin(t * 10.5f) * 2.2f * envelope;
+                    float swayRoll = Mathf.Sin(t * 10.5f) * 1.5f * envelope;
+                    return Quaternion.Euler(1.5f * envelope, swayYaw, swayRoll);
+                }
+                else
+                {
+                    float washT = Mathf.Clamp01((p - 0.58f) / 0.42f);
+                    float splashPitch = Mathf.Sin(washT * Mathf.PI * 4f) * 4.2f * envelope;
+                    return Quaternion.Euler(splashPitch, 0f, 0f);
+                }
+            }
+
+            return Quaternion.identity;
+        }
+
+        private void UpdateCrashTumbleLateUpdate(float dt)
+        {
+            float duration = Mathf.Max(0.4f, crashTumbleDuration);
+            _crashTumbleElapsed += dt;
+            float p = Mathf.Clamp01(_crashTumbleElapsed / duration);
+
+            Vector3 standingPos = transform.position + Vector3.up * standingEyeHeight;
+            Quaternion standingRot = Quaternion.Euler(0f, _yaw, 0f);
+
+            // Grounded fallen-on-asphalt camera pose (~68 deg roll, low to asphalt)
+            Vector3 asphaltPos = transform.position + Vector3.up * 0.34f;
+            Quaternion asphaltRot = Quaternion.Euler(14f, _yaw + _crashRollDirection * 18f, _crashRollDirection * 68f);
+
+            Vector3 camPos;
+            Quaternion camRot;
+
+            if (p < 0.30f)
+            {
+                // Phase 1: Drop & roll dramatically toward the asphalt
+                float t = p / 0.30f;
+                float fallEase = t * t;
+                camPos = Vector3.Lerp(_crashCamStartPos, asphaltPos, fallEase);
+                camRot = Quaternion.Slerp(_crashCamStartRot, asphaltRot, Mathf.SmoothStep(0f, 1f, t));
+
+                if (t > 0.72f)
+                {
+                    float impactT = (t - 0.72f) / 0.28f;
+                    float shakeAmp = (0.04f + 0.03f * _crashSeverity01) * impactT;
+                    camPos += new Vector3(
+                        Mathf.Sin(_crashTumbleElapsed * 55f) * shakeAmp,
+                        Mathf.Cos(_crashTumbleElapsed * 62f) * shakeAmp * 0.6f,
+                        0f);
+                }
+            }
+            else if (p < 0.62f)
+            {
+                // Phase 2: Hold briefly on asphalt with decaying impact tremor
+                float localT = (p - 0.30f) / 0.32f;
+                float decay = 1f - localT;
+                float shakeAmp = (0.045f + 0.035f * _crashSeverity01) * decay * decay;
+                Vector3 tremor = new Vector3(
+                    Mathf.Sin(_crashTumbleElapsed * 44f) * shakeAmp,
+                    Mathf.Cos(_crashTumbleElapsed * 51f) * shakeAmp * 0.5f,
+                    0f);
+                float rollTremor = Mathf.Sin(_crashTumbleElapsed * 32f) * 4.5f * decay;
+
+                camPos = asphaltPos + tremor;
+                camRot = asphaltRot * Quaternion.Euler(0f, 0f, rollTremor);
+            }
+            else
+            {
+                // Phase 3: Smoothly push back up to standing height beside the fallen scooter
+                float upT = Mathf.SmoothStep(0f, 1f, (p - 0.62f) / 0.38f);
+                float pushBob = Mathf.Sin(upT * Mathf.PI) * 0.04f;
+                camPos = Vector3.Lerp(asphaltPos, standingPos, upT) + Vector3.up * pushBob;
+                camRot = Quaternion.Slerp(asphaltRot, standingRot, upT);
+            }
+
+            if (FirstPersonCamera != null)
+            {
+                FirstPersonCamera.transform.SetPositionAndRotation(camPos, camRot);
+            }
+
+            if (_handsRig != null)
+            {
+                _handsRig.SetCrashPose(p);
+            }
+
+            if (p >= 1f)
+            {
+                _isCrashTumbling = false;
+                _pitch = 0f;
+
+                if (_cameraPivot != null)
+                {
+                    _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                    _cameraPivot.localRotation = Quaternion.identity;
+                }
+
+                if (FirstPersonCamera != null)
+                {
+                    FirstPersonCamera.transform.localPosition = Vector3.zero;
+                    FirstPersonCamera.transform.localRotation = Quaternion.identity;
+                }
+
+                Physics.SyncTransforms();
+
+                if (_characterController != null)
+                {
+                    _characterController.enabled = true;
+                }
+
+                RefreshNearestStation();
             }
         }
 
@@ -370,6 +639,11 @@ namespace PRJ3.Player
         public bool TryInteractStation()
         {
             if (IsSpawned && !IsOwner)
+            {
+                return false;
+            }
+
+            if (_isCrashTumbling)
             {
                 return false;
             }
@@ -386,8 +660,10 @@ namespace PRJ3.Player
         }
 
         /// <summary>
-        /// Safely teleports the local player (disabling/re-enabling CharacterController and syncing NetworkTransform),
-        /// e.g. for Tower 789 Floor 1 <-> Floor 18 elevator transitions.
+        /// Bulletproof teleport for the local player (used by Tower 789 Ground Lobby &lt;-&gt; Floor 18 elevators):
+        /// cleanly dismounts if riding, cancels transitions, disables CharacterController, zeroes vertical velocity,
+        /// writes Transform directly AND calls NetworkTransform.Teleport, flushes Physics.SyncTransforms,
+        /// resets camera pitch, and re-enables CharacterController.
         /// </summary>
         public void TeleportPlayer(Vector3 worldPos, Quaternion worldRot)
         {
@@ -396,30 +672,35 @@ namespace PRJ3.Player
                 return;
             }
 
-            if (IsRiding)
-            {
-                DismountCurrentScooter();
-            }
+            // Cancel any active camera arc, crash tumble, or hand action cleanly
+            _mountTransitionMode = MountTransitionMode.None;
+            _dismountTransitionScooter = null;
+            _isCrashTumbling = false;
+            _handsRig?.StopActionAnimation();
 
-            _verticalVelocity = 0f;
-            _yaw = worldRot.eulerAngles.y;
-            _pitch = 0f;
-            _riderLookYaw = 0f;
-            _riderLookPitch = 0f;
+            if (IsRiding || (ActiveScooter != null && ActiveScooter.IsDrivenBy(OwnerClientId)))
+            {
+                DismountCurrentScooter(immediate: true);
+            }
 
             if (_characterController != null)
             {
                 _characterController.enabled = false;
             }
 
+            _verticalVelocity = 0f;
+            _lastMoveSpeedNormalized = 0f;
+            _yaw = worldRot.eulerAngles.y;
+            _pitch = 0f;
+            _riderLookYaw = 0f;
+            _riderLookPitch = 0f;
+
             Quaternion uprightRot = Quaternion.Euler(0f, _yaw, 0f);
-            if (_networkTransform != null && _networkTransform.CanCommitToTransform)
+            transform.SetPositionAndRotation(worldPos, uprightRot);
+
+            if (IsSpawned && _networkTransform != null)
             {
                 _networkTransform.Teleport(worldPos, uprightRot, transform.localScale);
-            }
-            else
-            {
-                transform.SetPositionAndRotation(worldPos, uprightRot);
             }
 
             if (_cameraPivot != null)
@@ -433,6 +714,8 @@ namespace PRJ3.Player
                 FirstPersonCamera.transform.localPosition = Vector3.zero;
                 FirstPersonCamera.transform.localRotation = Quaternion.identity;
             }
+
+            Physics.SyncTransforms();
 
             if (_characterController != null)
             {
@@ -454,14 +737,14 @@ namespace PRJ3.Player
         /// </summary>
         public bool TryToggleMount()
         {
-            if (!IsSpawned || !IsOwner)
+            if (!IsSpawned || !IsOwner || _isCrashTumbling)
             {
                 return false;
             }
 
             if (IsRiding || (ActiveScooter != null && ActiveScooter.IsDrivenBy(OwnerClientId)))
             {
-                DismountCurrentScooter();
+                DismountCurrentScooter(immediate: false);
                 return true;
             }
 
@@ -486,7 +769,7 @@ namespace PRJ3.Player
             return true;
         }
 
-        private void DismountCurrentScooter()
+        private void DismountCurrentScooter(bool immediate)
         {
             NetworkScooter scooter = ActiveScooter;
             Vector3 dismountPos = scooter != null
@@ -508,11 +791,19 @@ namespace PRJ3.Player
             }
 
             SetMountedScooterServerRpc(0);
-            FinishLocalDismount(dismountPos, dismountYaw);
+            FinishLocalDismount(dismountPos, dismountYaw, scooter, immediate);
         }
 
-        private void FinishLocalDismount(Vector3 dismountPos, float dismountYaw)
+        private void FinishLocalDismount(Vector3 dismountPos, float dismountYaw, NetworkScooter scooter, bool immediate)
         {
+            // Capture current camera pose BEFORE teleporting root so the ~0.55s step-off arc starts seamlessly
+            Vector3 prevCamPos = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.position
+                : transform.position + Vector3.up * standingEyeHeight;
+            Quaternion prevCamRot = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.rotation
+                : Quaternion.Euler(0f, dismountYaw, 0f);
+
             _wasLocallyRiding = false;
             CurrentScooterSpeedKmh = 0f;
             _verticalVelocity = 0f;
@@ -527,13 +818,11 @@ namespace PRJ3.Player
             }
 
             Quaternion dismountRot = Quaternion.Euler(0f, _yaw, 0f);
-            if (_networkTransform != null && _networkTransform.CanCommitToTransform)
+            transform.SetPositionAndRotation(dismountPos, dismountRot);
+
+            if (IsSpawned && _networkTransform != null)
             {
                 _networkTransform.Teleport(dismountPos, dismountRot, transform.localScale);
-            }
-            else
-            {
-                transform.SetPositionAndRotation(dismountPos, dismountRot);
             }
 
             if (_cameraPivot != null)
@@ -542,16 +831,122 @@ namespace PRJ3.Player
                 _cameraPivot.localRotation = Quaternion.identity;
             }
 
-            if (FirstPersonCamera != null)
+            if (immediate)
             {
-                FirstPersonCamera.transform.localPosition = Vector3.zero;
-                FirstPersonCamera.transform.localRotation = Quaternion.identity;
+                _mountTransitionMode = MountTransitionMode.None;
+                _dismountTransitionScooter = null;
+                if (FirstPersonCamera != null)
+                {
+                    FirstPersonCamera.transform.localPosition = Vector3.zero;
+                    FirstPersonCamera.transform.localRotation = Quaternion.identity;
+                }
             }
+            else
+            {
+                _mountTransitionMode = MountTransitionMode.Dismounting;
+                _mountTransitionElapsed = 0f;
+                _mountCamStartPos = prevCamPos;
+                _mountCamStartRot = prevCamRot;
+                _dismountTransitionScooter = scooter;
+                if (FirstPersonCamera != null)
+                {
+                    FirstPersonCamera.transform.SetPositionAndRotation(prevCamPos, prevCamRot);
+                }
+            }
+
+            Physics.SyncTransforms();
 
             if (_characterController != null)
             {
                 _characterController.enabled = true;
             }
+        }
+
+        private void HandleActiveScooterCrashed(float impactSpeedKmh)
+        {
+            if (!IsOwner || _isCrashTumbling)
+            {
+                return;
+            }
+
+            NetworkScooter crashedScooter = ActiveScooter != null ? ActiveScooter : _subscribedCrashScooter;
+            if (crashedScooter == null)
+            {
+                return;
+            }
+
+            // Capture camera world pose at exact moment of crash impact
+            _crashCamStartPos = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.position
+                : transform.position + Vector3.up * 1.38f;
+            _crashCamStartRot = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.rotation
+                : transform.rotation;
+
+            float rollSide = crashedScooter.CrashRollSide.Value;
+            _crashRollDirection = rollSide >= 0f ? 1f : -1f;
+            _crashSeverity01 = Mathf.Clamp01((impactSpeedKmh - 18f) / 48f);
+
+            // Apply survival HP/Fatigue damage & HUD red crash vignette via GoldmoonGameState
+            GoldmoonGameState state = GoldmoonGameState.Instance;
+            if (state != null)
+            {
+                state.ApplyScooterCrashDamage(impactSpeedKmh);
+            }
+
+            // Eject cleanly to the safe side beside the fallen scooter
+            Vector3 ejectPos = crashedScooter.GetSafeDismountPosition();
+            float ejectYaw = crashedScooter.transform.eulerAngles.y;
+
+            _wasLocallyRiding = false;
+            _pendingMountScooter = null;
+            _mountTransitionMode = MountTransitionMode.None;
+            _dismountTransitionScooter = null;
+            _lastThrottle = 0f;
+            _lastBrake = 0f;
+            _lastSteer = 0f;
+            _lastMoveSpeedNormalized = 0f;
+            CurrentScooterSpeedKmh = 0f;
+            _verticalVelocity = 0f;
+            _yaw = ejectYaw;
+            _pitch = 0f;
+            _riderLookYaw = 0f;
+            _riderLookPitch = 0f;
+
+            crashedScooter.SetLocalPredictedControlVisuals(0f, 0f, 0f);
+            SetMountedScooterServerRpc(0);
+
+            if (_characterController != null)
+            {
+                _characterController.enabled = false;
+            }
+
+            Quaternion ejectRot = Quaternion.Euler(0f, _yaw, 0f);
+            transform.SetPositionAndRotation(ejectPos, ejectRot);
+            if (IsSpawned && _networkTransform != null)
+            {
+                _networkTransform.Teleport(ejectPos, ejectRot, transform.localScale);
+            }
+
+            Physics.SyncTransforms();
+
+            _isCrashTumbling = true;
+            _crashTumbleElapsed = 0f;
+        }
+
+        private void HandleFirstPersonActionAnimRequested(FirstPersonActionAnimType animType)
+        {
+            if (!IsOwner || _handsRig == null || animType == FirstPersonActionAnimType.None)
+            {
+                return;
+            }
+
+            if (IsRiding || _isCrashTumbling)
+            {
+                return;
+            }
+
+            _handsRig.PlayActionAnimation(animType);
         }
 
         private void UpdateWalking(GameInputBridge input)
@@ -595,7 +990,7 @@ namespace PRJ3.Player
                 Vector3.Distance(transform.position, _nearbyScooter.transform.position) <= scooterInteractRadius)
             {
                 CanMountNearbyScooter = true;
-                InteractPromptText = "Lên xe máy [E]";
+                InteractPromptText = _nearbyScooter.IsCrashed ? "Dựng & lên xe máy [E]" : "Lên xe máy [E]";
             }
             else
             {
@@ -683,9 +1078,9 @@ namespace PRJ3.Player
 
             if (current != 0)
             {
-                SyncLocalRidingTransition(true);
+                SyncLocalRidingTransition(true, animateTransition: true);
             }
-            else if (_wasLocallyRiding)
+            else if (_wasLocallyRiding && !_isCrashTumbling)
             {
                 Vector3 dismountPos = previousScooter != null
                     ? previousScooter.GetSafeDismountPosition()
@@ -693,11 +1088,11 @@ namespace PRJ3.Player
                 float dismountYaw = previousScooter != null
                     ? previousScooter.transform.eulerAngles.y
                     : _yaw;
-                FinishLocalDismount(dismountPos, dismountYaw);
+                FinishLocalDismount(dismountPos, dismountYaw, previousScooter, immediate: false);
             }
         }
 
-        private void SyncLocalRidingTransition(bool riding)
+        private void SyncLocalRidingTransition(bool riding, bool animateTransition)
         {
             if (!IsOwner)
             {
@@ -706,6 +1101,23 @@ namespace PRJ3.Player
 
             if (riding && !_wasLocallyRiding)
             {
+                if (animateTransition)
+                {
+                    _mountCamStartPos = FirstPersonCamera != null
+                        ? FirstPersonCamera.transform.position
+                        : transform.position + Vector3.up * standingEyeHeight;
+                    _mountCamStartRot = FirstPersonCamera != null
+                        ? FirstPersonCamera.transform.rotation
+                        : Quaternion.Euler(_pitch, _yaw, 0f);
+                    _mountTransitionMode = MountTransitionMode.Mounting;
+                    _mountTransitionElapsed = 0f;
+                    _dismountTransitionScooter = null;
+                }
+                else
+                {
+                    _mountTransitionMode = MountTransitionMode.None;
+                }
+
                 _wasLocallyRiding = true;
                 _riderLookYaw = 0f;
                 _riderLookPitch = 0f;
@@ -713,6 +1125,8 @@ namespace PRJ3.Player
                 _sentThrottle = -1f;
                 _sentBrake = -1f;
                 _sentSteer = 99f;
+
+                _handsRig?.StopActionAnimation();
 
                 if (_characterController != null)
                 {
@@ -722,7 +1136,7 @@ namespace PRJ3.Player
             else if (!riding)
             {
                 _wasLocallyRiding = false;
-                if (_characterController != null)
+                if (_characterController != null && !_isCrashTumbling)
                 {
                     _characterController.enabled = true;
                 }
@@ -743,10 +1157,65 @@ namespace PRJ3.Player
                 netObj != null)
             {
                 ActiveScooter = netObj.GetComponent<NetworkScooter>();
+                if (IsOwner && ActiveScooter != null)
+                {
+                    BindScooterCrashSubscription(ActiveScooter);
+                }
             }
             else
             {
                 ActiveScooter = null;
+            }
+        }
+
+        private void BindScooterCrashSubscription(NetworkScooter scooter)
+        {
+            if (_subscribedCrashScooter == scooter)
+            {
+                return;
+            }
+
+            UnsubscribeScooterCrash();
+            if (scooter != null)
+            {
+                _subscribedCrashScooter = scooter;
+                _subscribedCrashScooter.DriverCrashed += HandleActiveScooterCrashed;
+            }
+        }
+
+        private void UnsubscribeScooterCrash()
+        {
+            if (_subscribedCrashScooter != null)
+            {
+                _subscribedCrashScooter.DriverCrashed -= HandleActiveScooterCrashed;
+                _subscribedCrashScooter = null;
+            }
+        }
+
+        private void EnsureGameStateSubscribed()
+        {
+            if (!IsOwner)
+            {
+                return;
+            }
+
+            GoldmoonGameState current = GoldmoonGameState.Instance;
+            if (current == null || current == _subscribedGameState)
+            {
+                return;
+            }
+
+            UnsubscribeGameState();
+            _subscribedGameState = current;
+            _subscribedGameState.FirstPersonActionAnimRequested += HandleFirstPersonActionAnimRequested;
+        }
+
+        private void UnsubscribeGameState()
+        {
+            if (_subscribedGameState != null)
+            {
+                _subscribedGameState.FirstPersonActionAnimRequested -= HandleFirstPersonActionAnimRequested;
+                _subscribedGameState = null;
             }
         }
 

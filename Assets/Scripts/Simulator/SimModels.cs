@@ -21,19 +21,31 @@ namespace PRJ3.Simulator
     /// </summary>
     public enum StationType
     {
-        Bed,
-        KitchenStove,
-        BathroomSink,
-        DiningTable,
-        DishSink,
-        DinhThonStop,
-        Tower789Reception,
-        ElevatorGroundTo18,
-        Elevator18ToGround,
-        FingerprintScanner,
-        GoldmoonLaptopDesk,
-        ClientMeetingCafe,
-        LedBillboard
+        Bed = 0,
+        KitchenStove = 1,
+        BathroomSink = 2,
+        DiningTable = 3,
+        DishSink = 4,
+        DinhThonStop = 5,
+        Tower789Reception = 6,
+        ElevatorGroundTo18 = 7,
+        Elevator18ToGround = 8,
+        FingerprintScanner = 9,
+        GoldmoonLaptopDesk = 10,
+        ClientMeetingCafe = 11,
+        LedBillboard = 12,
+        WaterDispenser = 13
+    }
+
+    /// <summary>
+    /// Procedural first-person action animations triggered by daily routine interactions
+    /// and consumed by <c>FirstPersonHandsRig</c> / <c>NetworkPlayerController</c>.
+    /// </summary>
+    public enum FirstPersonActionAnimType
+    {
+        None = 0,
+        EatSausage = 1,
+        BrushAndWash = 2
     }
 
     /// <summary>
@@ -248,6 +260,11 @@ namespace PRJ3.Simulator
         public bool HasFloor18Card;
         public bool HasCccd;
         public int Energy;
+        public float Health = 100f;
+        public float Hunger = 72f;
+        public float Thirst = 75f;
+        public float Fatigue = 15f;
+        public bool HasSurvivalFields;
         public int LinhAffection;
         public long TotalCommissionVnd;
         public int TotalCallsMade;
