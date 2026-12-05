@@ -133,10 +133,13 @@ namespace PRJ3.Simulator
             Vector3 delta = targetPos - playerPos;
             DistanceToObjectiveMeters = delta.magnitude;
 
-            // Hide beacon beam while taking an LED photo so it never photobombs the viewfinder
+            // Hide beacon beam while taking an LED photo OR once the player walks right up to the station
+            // (so indoor beacons never float in front of the bathroom mirror, kitchen stove, or laptop desk!)
+            bool isOutdoor = IsOutdoorLandmark(CurrentTargetStationType);
             bool photoModeActive = LedPhotoCaptureController.Instance != null &&
                                    LedPhotoCaptureController.Instance.IsCameraModeActive;
-            bool shouldShowVisuals = !photoModeActive;
+            float hideDist = isOutdoor ? 2.5f : 3.6f;
+            bool shouldShowVisuals = !photoModeActive && DistanceToObjectiveMeters >= hideDist;
 
             if (_beaconVisualRoot != null && _beaconVisualRoot.activeSelf != shouldShowVisuals)
             {
@@ -150,7 +153,6 @@ namespace PRJ3.Simulator
 
             transform.position = targetPos;
 
-            bool isOutdoor = IsOutdoorLandmark(CurrentTargetStationType);
             float pillarHeight = isOutdoor ? outdoorPillarHeight : indoorPillarHeight;
             float pillarRadius = isOutdoor ? 0.55f : 0.24f;
             float diamondBaseY = isOutdoor ? outdoorDiamondHeight : indoorDiamondHeight;

@@ -320,21 +320,7 @@ namespace PRJ3.UI
 
         private static void SyncInputAndPauseState()
         {
-            bool laptopOpen = Instance != null && Instance.IsOpen;
-            bool hudModalOpen = SimulatorHudOverlay.Instance != null && SimulatorHudOverlay.Instance.IsBlockingModalOpen;
-            bool blocking = laptopOpen || hudModalOpen;
-
-            GameInputBridge input = GameInputBridge.Instance;
-            if (input != null)
-            {
-                input.IsUiOverlayBlockingGameplay = blocking;
-            }
-
-            GoldmoonGameState state = GoldmoonGameState.Instance;
-            if (state != null)
-            {
-                state.IsTimePaused = blocking || state.IsMonthEnded;
-            }
+            SimulatorHudOverlay.SyncInputAndPauseState();
         }
 
         // ------------------------------------------------------------------
@@ -419,8 +405,8 @@ namespace PRJ3.UI
             Text title = CreateLabel(
                 "TitleLabel",
                 bar.transform,
-                "Goldmoon OS — Tầng 18 (Cao ốc 789 • Sale DOOH LED)",
-                22,
+                "Goldmoon OS • Tầng 18",
+                21,
                 TextAnchor.MiddleLeft,
                 TextPrimary);
             title.fontStyle = FontStyle.Bold;
@@ -473,10 +459,10 @@ namespace PRJ3.UI
 
             string[] captions =
             {
-                "1. Ý tưởng & Tìm khách",
-                "2. Gọi điện (Cold Call)",
-                "3. Zalo/Email & Proposal",
-                "4. Lịch hẹn & Hợp đồng"
+                "1. Tìm khách",
+                "2. Cold Call",
+                "3. Báo giá",
+                "4. Lịch & HĐ"
             };
 
             for (int i = 0; i < 4; i++)
@@ -510,7 +496,7 @@ namespace PRJ3.UI
             Text leftHeader = CreateLabel(
                 "LeftHeader",
                 leftCard.transform,
-                "CHỌN NGÀNH HÀNG PHÙ HỢP QUẢNG CÁO MÀN LED (DOOH)",
+                "CHỌN NGÀNH HÀNG DOOH",
                 20,
                 TextAnchor.MiddleLeft,
                 GoldAccent);
@@ -520,8 +506,8 @@ namespace PRJ3.UI
             Text leftSub = CreateLabel(
                 "LeftSub",
                 leftCard.transform,
-                "Ngành phù hợp DOOH cao (BĐS, Ô tô, Ngân hàng, Mỹ phẩm...) giúp tăng tỷ lệ khách nghe máy & xin báo giá.",
-                16,
+                "Ngành phù hợp cao tăng tỷ lệ chốt hẹn.",
+                15,
                 TextAnchor.MiddleLeft,
                 TextMuted);
             SetTopStretch(leftSub.rectTransform, 18f, -46f, 28f);

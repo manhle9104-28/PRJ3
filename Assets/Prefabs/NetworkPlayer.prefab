@@ -47,7 +47,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 815450742
+  GlobalObjectIdHash: 3692798473
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -160,7 +160,10 @@ MonoBehaviour:
   sprintSpeed: 7.2
   gravity: -18
   standingEyeHeight: 1.62
+  seatedEyeHeight: 1.18
   lookSensitivity: 0.16
   scooterInteractRadius: 3.2
   mountTransitionDuration: 0.55
+  cafeSitTransitionDuration: 0.55
+  cafeStandTransitionDuration: 0.45
   crashTumbleDuration: 1.8

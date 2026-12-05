@@ -6,6 +6,10 @@ using PRJ3.Simulator;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
 
 namespace PRJ3.Player
 {
@@ -29,6 +33,10 @@ namespace PRJ3.Player
 
         public bool IsRiding => MountedScooterNetId.Value != 0;
         public bool CanMountNearbyScooter { get; private set; }
+        public bool IsPushingScooter { get; private set; }
+        public bool CanPushNearbyScooter { get; private set; }
+        public NetworkScooter PushedScooter { get; private set; }
+        public bool IsSittingAtCafe { get; private set; }
         public float CurrentScooterSpeedKmh { get; private set; }
         public string InteractPromptText { get; private set; } = string.Empty;
         public InteractableStation NearestStation { get; private set; }
@@ -36,6 +44,9 @@ namespace PRJ3.Player
         public NetworkScooter ActiveScooter { get; private set; }
         public Camera FirstPersonCamera { get; private set; }
         public FirstPersonHandsRig HandsRig => _handsRig;
+        public Transform ThirdPersonBodyRoot => _bodyVisualRoot;
+        public GameObject ThirdPersonVisualObject => _bodyVisualRoot != null ? _bodyVisualRoot.gameObject : null;
+        public StylizedCharacterRig ThirdPersonCharacterRig => _characterRig;
         public bool IsCrashTumbling => _isCrashTumbling;
         public bool IsMountTransitioning => _mountTransitionMode != MountTransitionMode.None;
 
@@ -44,11 +55,14 @@ namespace PRJ3.Player
         [SerializeField] private float sprintSpeed = 7.2f;
         [SerializeField] private float gravity = -18f;
         [SerializeField] private float standingEyeHeight = 1.62f;
+        [SerializeField] private float seatedEyeHeight = 1.18f;
         [SerializeField] private float lookSensitivity = 0.16f;
         [SerializeField] private float scooterInteractRadius = 3.2f;
 
         [Header("Transitions & Crash")]
         [SerializeField] private float mountTransitionDuration = 0.55f;
+        [SerializeField] private float cafeSitTransitionDuration = 0.55f;
+        [SerializeField] private float cafeStandTransitionDuration = 0.45f;
         [SerializeField] private float crashTumbleDuration = 1.8f;
 
         private const float DriveSendInterval = 1f / 30f;
@@ -62,15 +76,18 @@ namespace PRJ3.Player
 
         private static readonly Color[] SlotJacketColors =
         {
-            new Color(0.88f, 0.36f, 0.32f), // Slot 0: Warm Coral
-            new Color(0.24f, 0.68f, 0.62f), // Slot 1: Sage Teal
-            new Color(0.90f, 0.68f, 0.24f)  // Slot 2: Amber Gold
+            new Color(0.14f, 0.23f, 0.42f), // Slot 0 (Mạnh): Tailored Goldmoon Navy Blazer
+            new Color(0.16f, 0.46f, 0.44f), // Slot 1: Sage Teal Blazer
+            new Color(0.76f, 0.30f, 0.26f)  // Slot 2: Warm Terracotta Blazer
         };
 
         private CharacterController _characterController;
         private NetworkTransform _networkTransform;
         private Transform _bodyVisualRoot;
-        private Material _jacketMaterial;
+        private StylizedCharacterRig _characterRig;
+        private Vector3 _lastRemoteBodyWorldPos;
+        private bool _hasLastRemoteBodyWorldPos;
+        private float _remoteMoveSpeedNormalized;
         private Transform _cameraPivot;
         private AudioListener _audioListener;
         private FirstPersonHandsRig _handsRig;
@@ -113,6 +130,24 @@ namespace PRJ3.Player
         private float _crashSeverity01 = 0.5f;
         private Vector3 _crashCamStartPos;
         private Quaternion _crashCamStartRot = Quaternion.identity;
+
+        // Push scooter ("Dắt xe") state
+        private float _sentPushMove;
+        private float _sentPushSteer;
+        private float _nextPushSendTime;
+        private float _pushStartTime;
+
+        // Café sitting meeting animation state (~0.55s sit down, ~0.45s stand up)
+        private bool _cafeStandTransitionActive;
+        private float _cafeTransitionElapsed;
+        private Vector3 _cafeCamStartPos;
+        private Quaternion _cafeCamStartRot = Quaternion.identity;
+        private Vector3 _cafeTargetEyePos;
+        private Quaternion _cafeTargetEyeRot = Quaternion.identity;
+        private Vector3 _cafeReturnStandingPos;
+        private bool _cafeMeetingTalking = true;
+        private GameObject _cafePropsRoot;
+        private Transform _cafeTableSurfaceAnchor;
 
         // Event subscriptions
         private NetworkScooter _subscribedCrashScooter;
@@ -221,6 +256,11 @@ namespace PRJ3.Player
 
         public override void OnNetworkDespawn()
         {
+            if (IsOwner && IsPushingScooter)
+            {
+                StopPushingScooter();
+            }
+
             SlotIndex.OnValueChanged -= OnSlotIndexChanged;
             MountedScooterNetId.OnValueChanged -= OnMountedScooterNetIdChanged;
             UnsubscribeGameState();
@@ -239,6 +279,13 @@ namespace PRJ3.Player
         {
             UnsubscribeGameState();
             UnsubscribeScooterCrash();
+
+            if (_cafePropsRoot != null)
+            {
+                Destroy(_cafePropsRoot);
+                _cafePropsRoot = null;
+                _cafeTableSurfaceAnchor = null;
+            }
 
             if (LocalInstance == this)
             {
@@ -296,6 +343,17 @@ namespace PRJ3.Player
             if (_isCrashTumbling)
             {
                 CanMountNearbyScooter = false;
+                CanPushNearbyScooter = false;
+                InteractPromptText = string.Empty;
+                CurrentScooterSpeedKmh = 0f;
+                return;
+            }
+
+            // While seated in a café client meeting (or smoothly standing back up), lock street locomotion
+            if (IsSittingAtCafe || _cafeStandTransitionActive)
+            {
+                CanMountNearbyScooter = false;
+                CanPushNearbyScooter = false;
                 InteractPromptText = string.Empty;
                 CurrentScooterSpeedKmh = 0f;
                 return;
@@ -309,6 +367,16 @@ namespace PRJ3.Player
 
             RefreshNearestStation();
 
+            // [F] key toggles "Dắt xe" scooter push mode (New Input System ONLY, ignored when typing in UI)
+            if (!input.IsUiOverlayBlockingGameplay && !IsTypingInInputField())
+            {
+                Keyboard kb = Keyboard.current;
+                if (kb != null && kb.fKey.wasPressedThisFrame)
+                {
+                    TryTogglePushScooter();
+                }
+            }
+
             if (input.ConsumeInteractPressed())
             {
                 bool handledByStation = false;
@@ -317,7 +385,7 @@ namespace PRJ3.Player
                     if (!IsRiding)
                     {
                         float stationDist = Vector3.Distance(transform.position, NearestStation.transform.position);
-                        if (!CanMountNearbyScooter || stationDist <= 2.6f)
+                        if ((!CanMountNearbyScooter && !IsPushingScooter) || stationDist <= 2.6f || IsPushingScooter)
                         {
                             handledByStation = TryInteractStation();
                         }
@@ -330,11 +398,23 @@ namespace PRJ3.Player
 
                 if (!handledByStation)
                 {
-                    TryToggleMount();
+                    if (IsPushingScooter)
+                    {
+                        StopPushingScooter();
+                        TryToggleMount();
+                    }
+                    else
+                    {
+                        TryToggleMount();
+                    }
                 }
             }
 
-            if (IsRiding && ActiveScooter != null)
+            if (IsPushingScooter && PushedScooter != null)
+            {
+                UpdatePushingScooter(input);
+            }
+            else if (IsRiding && ActiveScooter != null)
             {
                 UpdateRiding(input);
             }
@@ -363,6 +443,43 @@ namespace PRJ3.Player
                 return;
             }
 
+            // 1B. Café meeting sitting / standing camera transition & table-level talking hands
+            if (IsOwner && (IsSittingAtCafe || _cafeStandTransitionActive))
+            {
+                if (_bodyVisualRoot != null)
+                {
+                    _bodyVisualRoot.localPosition = Vector3.zero;
+                }
+
+                if (_characterRig != null)
+                {
+                    if (_characterRig.HelmetObject != null && _characterRig.HelmetObject.activeSelf)
+                    {
+                        _characterRig.HelmetObject.SetActive(false);
+                    }
+
+                    if (_characterRig.IsSeated != IsSittingAtCafe)
+                    {
+                        _characterRig.SetSeatedPose(IsSittingAtCafe);
+                    }
+                }
+
+                UpdateCafeSeatLateUpdate(Time.deltaTime);
+                return;
+            }
+
+            // 1C. "Dắt xe" Push Scooter mode: player walks alongside left flank gripping both handlebars
+            if (IsOwner && IsPushingScooter && PushedScooter != null)
+            {
+                if (_bodyVisualRoot != null && _bodyVisualRoot.localPosition != Vector3.zero)
+                {
+                    _bodyVisualRoot.localPosition = Vector3.zero;
+                }
+
+                UpdatePushingScooterLateUpdate();
+                return;
+            }
+
             // 2. Riding branch (including smooth ~0.55s mount camera arc + grip reach blend)
             if (IsRiding && ActiveScooter != null && ActiveScooter.Rig != null)
             {
@@ -374,10 +491,20 @@ namespace PRJ3.Player
                         ActiveScooter.Rig.SeatPoint.rotation);
                 }
 
-                // Shift third-person body down so hips rest on SeatPoint rather than feet standing on saddle
+                // Shift third-person stylized body so seated hips rest cleanly on SeatPoint cushion
                 if (_bodyVisualRoot != null)
                 {
-                    _bodyVisualRoot.localPosition = new Vector3(0f, -0.68f, 0f);
+                    _bodyVisualRoot.localPosition = new Vector3(0f, -0.46f, -0.02f);
+                }
+
+                if (_characterRig != null)
+                {
+                    if (_characterRig.HelmetObject != null && !_characterRig.HelmetObject.activeSelf)
+                    {
+                        _characterRig.HelmetObject.SetActive(true);
+                    }
+
+                    _characterRig.SetScooterRiderPose(isPassenger: false, steerNormalized: IsOwner ? _lastSteer : 0f, time: Time.time);
                 }
 
                 if (IsOwner)
@@ -428,6 +555,34 @@ namespace PRJ3.Player
                 if (_bodyVisualRoot != null && _bodyVisualRoot.localPosition != Vector3.zero)
                 {
                     _bodyVisualRoot.localPosition = Vector3.zero;
+                }
+
+                if (_characterRig != null)
+                {
+                    if (_characterRig.HelmetObject != null && _characterRig.HelmetObject.activeSelf)
+                    {
+                        _characterRig.HelmetObject.SetActive(false);
+                    }
+
+                    if (!IsOwner)
+                    {
+                        float dt = Mathf.Max(0.001f, Time.deltaTime);
+                        if (_hasLastRemoteBodyWorldPos)
+                        {
+                            Vector3 delta = transform.position - _lastRemoteBodyWorldPos;
+                            delta.y = 0f;
+                            float speed01 = Mathf.Clamp01((delta.magnitude / dt) / Mathf.Max(1f, walkSpeed));
+                            _remoteMoveSpeedNormalized = Mathf.Lerp(_remoteMoveSpeedNormalized, speed01, 1f - Mathf.Exp(-10f * dt));
+                        }
+                        _lastRemoteBodyWorldPos = transform.position;
+                        _hasLastRemoteBodyWorldPos = true;
+
+                        _characterRig.SetWalkingStride(_remoteMoveSpeedNormalized, Time.time);
+                    }
+                    else if (_characterRig.IsSeated)
+                    {
+                        _characterRig.SetSeatedPose(false);
+                    }
                 }
 
                 if (IsOwner)
@@ -512,6 +667,15 @@ namespace PRJ3.Player
                 float nodPitch = Mathf.Sin(biteT * Mathf.PI * 6f) * 2.8f * envelope;
                 float slightTilt = Mathf.Sin(biteT * Mathf.PI * 3f) * 1.1f * envelope;
                 return Quaternion.Euler(nodPitch, 0f, slightTilt);
+            }
+
+            if (_handsRig.ActiveActionAnim == FirstPersonActionAnimType.EatPho)
+            {
+                // Gentle rhythmic slurp/nod across the 3 Hanoi Phở chopstick bites
+                float biteT = Mathf.Clamp01((p - 0.12f) / 0.76f);
+                float nodPitch = Mathf.Sin(biteT * Mathf.PI * 6f) * 3.1f * envelope;
+                float slightYaw = Mathf.Sin(biteT * Mathf.PI * 3f) * 1.4f * envelope;
+                return Quaternion.Euler(nodPitch, slightYaw, 0f);
             }
 
             if (_handsRig.ActiveActionAnim == FirstPersonActionAnimType.BrushAndWash)
@@ -672,11 +836,21 @@ namespace PRJ3.Player
                 return;
             }
 
-            // Cancel any active camera arc, crash tumble, or hand action cleanly
+            // Cancel any active camera arc, crash tumble, cafe sit, push mode, or hand action cleanly
             _mountTransitionMode = MountTransitionMode.None;
             _dismountTransitionScooter = null;
             _isCrashTumbling = false;
             _handsRig?.StopActionAnimation();
+
+            if (IsSittingAtCafe || _cafeStandTransitionActive)
+            {
+                ExitCafeMeetingSeatImmediate();
+            }
+
+            if (IsPushingScooter)
+            {
+                StopPushingScooter();
+            }
 
             if (IsRiding || (ActiveScooter != null && ActiveScooter.IsDrivenBy(OwnerClientId)))
             {
@@ -725,6 +899,654 @@ namespace PRJ3.Player
             RefreshNearestStation();
         }
 
+        /// <summary>
+        /// Temporarily toggles the third-person stylized body visual for real planar mirror rendering
+        /// without affecting remote teammates or first-person camera occlusion.
+        /// </summary>
+        public void SetMirrorBodyPreview(bool showInMirrorOnly)
+        {
+            if (_bodyVisualRoot == null)
+            {
+                return;
+            }
+
+            if (IsSpawned && !IsOwner)
+            {
+                if (!_bodyVisualRoot.gameObject.activeSelf)
+                {
+                    _bodyVisualRoot.gameObject.SetActive(true);
+                }
+                return;
+            }
+
+            if (showInMirrorOnly && _characterRig != null)
+            {
+                if (_characterRig.HelmetObject != null && _characterRig.HelmetObject.activeSelf && !IsRiding)
+                {
+                    _characterRig.HelmetObject.SetActive(false);
+                }
+
+                if (!IsRiding && !IsSittingAtCafe)
+                {
+                    if (_characterRig.IsSeated)
+                    {
+                        _characterRig.SetSeatedPose(false);
+                    }
+
+                    _characterRig.SetIdleBreathing(Time.time);
+                    if (_characterRig.Head != null)
+                    {
+                        _characterRig.Head.localRotation = Quaternion.Euler(Mathf.Clamp(_pitch * 0.45f, -22f, 22f), 0f, 0f);
+                    }
+                }
+            }
+
+            if (_bodyVisualRoot.gameObject.activeSelf != showInMirrorOnly)
+            {
+                _bodyVisualRoot.gameObject.SetActive(showInMirrorOnly);
+            }
+
+            // Temporarily hide floating 1st-person hands during mirror camera render so only the complete stylized 3P body reflects!
+            if (_handsRig != null && _handsRig.gameObject.activeSelf == showInMirrorOnly)
+            {
+                _handsRig.gameObject.SetActive(!showInMirrorOnly);
+            }
+        }
+
+        /// <summary>
+        /// Toggles "Dắt xe" scooter push mode (also bound to [F]).
+        /// If riding an out-of-fuel scooter, immediately dismounts and begins pushing it.
+        /// If on foot near an unoccupied scooter (preferring out-of-fuel), enters push mode.
+        /// If already pushing, releases the scooter cleanly.
+        /// </summary>
+        public bool TryTogglePushScooter()
+        {
+            if (!IsSpawned || !IsOwner || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive)
+            {
+                return false;
+            }
+
+            if (IsPushingScooter)
+            {
+                StopPushingScooter();
+                return true;
+            }
+
+            if (IsRiding && ActiveScooter != null)
+            {
+                if (!ActiveScooter.IsOutOfFuel)
+                {
+                    return false;
+                }
+
+                NetworkScooter emptyScooter = ActiveScooter;
+                DismountCurrentScooter(immediate: true);
+                return StartPushingScooter(emptyScooter, allowJustDismounted: true);
+            }
+
+            NetworkScooter candidate = FindNearestPushableScooter();
+            if (candidate == null)
+            {
+                return false;
+            }
+
+            return StartPushingScooter(candidate, allowJustDismounted: false);
+        }
+
+        private bool StartPushingScooter(NetworkScooter scooter, bool allowJustDismounted)
+        {
+            if (scooter == null || !scooter.IsSpawned)
+            {
+                return false;
+            }
+
+            if (scooter.IsOccupied && !(allowJustDismounted && scooter.IsDrivenBy(OwnerClientId)))
+            {
+                return false;
+            }
+
+            if (scooter.IsBeingPushed && !scooter.IsPushedBy(OwnerClientId))
+            {
+                return false;
+            }
+
+            _mountTransitionMode = MountTransitionMode.None;
+            _dismountTransitionScooter = null;
+            _handsRig?.StopActionAnimation();
+
+            PushedScooter = scooter;
+            IsPushingScooter = true;
+            _pushStartTime = Time.time;
+            _sentPushMove = -99f;
+            _sentPushSteer = -99f;
+            _nextPushSendTime = 0f;
+            _lastSteer = 0f;
+            _lastThrottle = 0f;
+            _lastBrake = 0f;
+            _riderLookYaw = 0f;
+            _riderLookPitch = 0f;
+            _verticalVelocity = 0f;
+
+            if (_characterController != null)
+            {
+                _characterController.enabled = false;
+            }
+
+            scooter.RequestStartPushServerRpc();
+
+            // Place immediately alongside the scooter's left flank
+            Vector3 sidePos = scooter.transform.TransformPoint(-0.68f, 0f, -0.35f);
+            Quaternion sideRot = scooter.transform.rotation;
+            _yaw = sideRot.eulerAngles.y;
+            _pitch = 0f;
+            transform.SetPositionAndRotation(sidePos, sideRot);
+            if (_networkTransform != null)
+            {
+                _networkTransform.Teleport(sidePos, sideRot, transform.localScale);
+            }
+
+            Physics.SyncTransforms();
+            return true;
+        }
+
+        private void StopPushingScooter()
+        {
+            NetworkScooter scooter = PushedScooter;
+            IsPushingScooter = false;
+            PushedScooter = null;
+            _lastSteer = 0f;
+            _lastMoveSpeedNormalized = 0f;
+            CurrentScooterSpeedKmh = 0f;
+
+            if (scooter != null && scooter.IsSpawned)
+            {
+                scooter.SetLocalPredictedControlVisuals(0f, 0f, 0f);
+                scooter.SubmitPushInputServerRpc(0f, 0f);
+                scooter.RequestStopPushServerRpc();
+            }
+
+            _yaw = transform.eulerAngles.y;
+            _pitch = 0f;
+            _riderLookYaw = 0f;
+            _riderLookPitch = 0f;
+            _verticalVelocity = 0f;
+
+            if (_cameraPivot != null)
+            {
+                _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                _cameraPivot.localRotation = Quaternion.identity;
+            }
+
+            if (FirstPersonCamera != null)
+            {
+                FirstPersonCamera.transform.localPosition = Vector3.zero;
+                FirstPersonCamera.transform.localRotation = Quaternion.identity;
+            }
+
+            Physics.SyncTransforms();
+
+            if (_characterController != null && !IsRiding && !_isCrashTumbling && !IsSittingAtCafe)
+            {
+                _characterController.enabled = true;
+            }
+        }
+
+        private void UpdatePushingScooter(GameInputBridge input)
+        {
+            bool occupiedByOther = PushedScooter != null && PushedScooter.IsOccupied &&
+                (!PushedScooter.IsDrivenBy(OwnerClientId) || Time.time - _pushStartTime > 1.2f);
+            if (PushedScooter == null || !PushedScooter.IsSpawned || occupiedByOther)
+            {
+                StopPushingScooter();
+                return;
+            }
+
+            // If server rejected push request after brief grace window, release cleanly
+            if (!PushedScooter.IsPushedBy(OwnerClientId) && Time.time - _pushStartTime > 1.2f)
+            {
+                StopPushingScooter();
+                return;
+            }
+
+            if (_characterController != null && _characterController.enabled)
+            {
+                _characterController.enabled = false;
+            }
+
+            Vector2 look = input.LookDelta;
+            _riderLookYaw = Mathf.Clamp(_riderLookYaw + look.x * lookSensitivity, -45f, 45f);
+            _riderLookPitch = Mathf.Clamp(_riderLookPitch - look.y * lookSensitivity, -22f, 24f);
+
+            Vector2 move = input.MoveInput;
+            float pushMove = move.y;
+            if (Mathf.Abs(pushMove) < 0.05f)
+            {
+                pushMove = input.ThrottleInput - input.BrakeInput;
+            }
+            pushMove = Mathf.Clamp(pushMove, -1f, 1f);
+
+            float pushSteer = Mathf.Clamp(Mathf.Abs(move.x) >= 0.05f ? move.x : input.SteerInput, -1f, 1f);
+            _lastSteer = pushSteer;
+            _lastThrottle = 0f;
+            _lastBrake = 0f;
+
+            PushedScooter.SetLocalPredictedControlVisuals(0f, 0f, pushSteer);
+
+            bool changed =
+                Mathf.Abs(pushMove - _sentPushMove) > 0.02f ||
+                Mathf.Abs(pushSteer - _sentPushSteer) > 0.02f;
+
+            if (changed || Time.time >= _nextPushSendTime)
+            {
+                _sentPushMove = pushMove;
+                _sentPushSteer = pushSteer;
+                _nextPushSendTime = Time.time + DriveSendInterval;
+                PushedScooter.SubmitPushInputServerRpc(pushMove, pushSteer);
+            }
+
+            float kmh = PushedScooter.CurrentSpeedKmh.Value;
+            CurrentScooterSpeedKmh = kmh;
+            _lastMoveSpeedNormalized = Mathf.Clamp01(Mathf.Abs(kmh) / 8.6f);
+            CanMountNearbyScooter = false;
+            CanPushNearbyScooter = false;
+            InteractPromptText = "Thả xe [F] • Lên xe [E]";
+        }
+
+        private void UpdatePushingScooterLateUpdate()
+        {
+            if (PushedScooter == null)
+            {
+                return;
+            }
+
+            Vector3 sidePos = PushedScooter.transform.TransformPoint(-0.68f, 0f, -0.35f);
+            Quaternion sideRot = PushedScooter.transform.rotation;
+            transform.SetPositionAndRotation(sidePos, sideRot);
+            _yaw = sideRot.eulerAngles.y;
+
+            float pushSpeed01 = Mathf.Clamp01(Mathf.Abs(PushedScooter.CurrentSpeedKmh.Value) / 8.6f);
+            float headBob = Mathf.Abs(Mathf.Sin(Time.time * 6.8f)) * 0.024f * pushSpeed01;
+
+            if (_cameraPivot != null)
+            {
+                _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight + headBob, 0f);
+                // Angle slightly right (+11 deg) and slightly down (+9 deg) so handlebars & road stay centered
+                _cameraPivot.localRotation = Quaternion.Euler(9f + _riderLookPitch, 11f + _riderLookYaw, 0f);
+            }
+
+            if (FirstPersonCamera != null)
+            {
+                FirstPersonCamera.transform.localPosition = Vector3.zero;
+                FirstPersonCamera.transform.localRotation = Quaternion.identity;
+            }
+
+            if (_handsRig != null)
+            {
+                _handsRig.SetPushingScooterPose(PushedScooter.Rig, _lastSteer, pushSpeed01, Time.time);
+            }
+        }
+
+        /// <summary>
+        /// Smoothly sits the local player down (~0.55s) into a café meeting seat at eye height 1.18m
+        /// facing <paramref name="lookTargetPos"/> across the café table (showing coffee cup + Goldmoon proposal folder)
+        /// and plays <c>HandsRig.SetCafeSittingPose(...)</c>.
+        /// </summary>
+        public void EnterCafeMeetingSeat(Vector3 seatPos, Vector3 lookTargetPos)
+        {
+            if (IsSpawned && !IsOwner)
+            {
+                return;
+            }
+
+            if (IsPushingScooter)
+            {
+                StopPushingScooter();
+            }
+
+            if (IsRiding || (ActiveScooter != null && ActiveScooter.IsDrivenBy(OwnerClientId)))
+            {
+                DismountCurrentScooter(immediate: true);
+            }
+
+            _mountTransitionMode = MountTransitionMode.None;
+            _dismountTransitionScooter = null;
+            _isCrashTumbling = false;
+            _cafeStandTransitionActive = false;
+            _handsRig?.StopActionAnimation();
+
+            _cafeReturnStandingPos = transform.position;
+
+            _cafeCamStartPos = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.position
+                : transform.position + Vector3.up * standingEyeHeight;
+            _cafeCamStartRot = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.rotation
+                : Quaternion.Euler(_pitch, _yaw, 0f);
+
+            Vector3 flatToTarget = lookTargetPos - seatPos;
+            flatToTarget.y = 0f;
+            if (flatToTarget.sqrMagnitude < 0.0001f)
+            {
+                flatToTarget = transform.forward;
+                flatToTarget.y = 0f;
+                if (flatToTarget.sqrMagnitude < 0.0001f)
+                {
+                    flatToTarget = Vector3.forward;
+                }
+            }
+            flatToTarget.Normalize();
+
+            float seatYaw = Quaternion.LookRotation(flatToTarget, Vector3.up).eulerAngles.y;
+            Quaternion seatRot = Quaternion.Euler(0f, seatYaw, 0f);
+
+            if (_characterController != null)
+            {
+                _characterController.enabled = false;
+            }
+
+            _yaw = seatYaw;
+            _pitch = 0f;
+            _verticalVelocity = 0f;
+            _lastMoveSpeedNormalized = 0f;
+
+            transform.SetPositionAndRotation(seatPos, seatRot);
+            if (IsSpawned && _networkTransform != null)
+            {
+                _networkTransform.Teleport(seatPos, seatRot, transform.localScale);
+            }
+
+            _cafeTargetEyePos = seatPos + Vector3.up * seatedEyeHeight;
+            Vector3 eyeAimPoint = lookTargetPos;
+            if (eyeAimPoint.y - seatPos.y < 0.45f)
+            {
+                eyeAimPoint.y = seatPos.y + 1.14f;
+            }
+
+            Vector3 aimDir = eyeAimPoint - _cafeTargetEyePos;
+            _cafeTargetEyeRot = aimDir.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(aimDir.normalized, Vector3.up)
+                : seatRot;
+
+            EnsureCafeMeetingTableProps(seatPos, flatToTarget);
+
+            _cafeMeetingTalking = true;
+            _cafeTransitionElapsed = 0f;
+            IsSittingAtCafe = true;
+
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>
+        /// Toggles whether the right hand gestures expressively while pitching Goldmoon Media LED slots at the café.
+        /// </summary>
+        public void SetCafeMeetingTalking(bool isTalking)
+        {
+            _cafeMeetingTalking = isTalking;
+        }
+
+        /// <summary>
+        /// Smoothly stands the local player back up (~0.45s) from the café meeting seat to standing eye height (1.62m)
+        /// and re-enables the CharacterController.
+        /// </summary>
+        public void ExitCafeMeetingSeat()
+        {
+            if (IsSpawned && !IsOwner)
+            {
+                return;
+            }
+
+            if (!IsSittingAtCafe)
+            {
+                return;
+            }
+
+            _cafeCamStartPos = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.position
+                : _cafeTargetEyePos;
+            _cafeCamStartRot = FirstPersonCamera != null
+                ? FirstPersonCamera.transform.rotation
+                : _cafeTargetEyeRot;
+
+            IsSittingAtCafe = false;
+            _cafeStandTransitionActive = true;
+            _cafeTransitionElapsed = 0f;
+
+            if (_cafePropsRoot != null)
+            {
+                _cafePropsRoot.SetActive(false);
+            }
+
+            // Step back onto the unobstructed pre-seat standing spot if nearby so the player clears the chair collider
+            Vector3 standPos = (_cafeReturnStandingPos - transform.position).sqrMagnitude <= 12.25f
+                ? _cafeReturnStandingPos
+                : transform.position;
+            Quaternion standRot = Quaternion.Euler(0f, _yaw, 0f);
+            transform.SetPositionAndRotation(standPos, standRot);
+            if (IsSpawned && _networkTransform != null)
+            {
+                _networkTransform.Teleport(standPos, standRot, transform.localScale);
+            }
+            if (_cameraPivot != null)
+            {
+                _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                _cameraPivot.localRotation = Quaternion.identity;
+            }
+        }
+
+        private void ExitCafeMeetingSeatImmediate()
+        {
+            IsSittingAtCafe = false;
+            _cafeStandTransitionActive = false;
+            _cafeTransitionElapsed = 0f;
+            if (_cafePropsRoot != null)
+            {
+                _cafePropsRoot.SetActive(false);
+            }
+
+            if (_cameraPivot != null)
+            {
+                _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
+                _cameraPivot.localRotation = Quaternion.identity;
+            }
+
+            if (FirstPersonCamera != null)
+            {
+                FirstPersonCamera.transform.localPosition = Vector3.zero;
+                FirstPersonCamera.transform.localRotation = Quaternion.identity;
+            }
+
+            if (_characterController != null && !IsRiding && !IsPushingScooter && !_isCrashTumbling)
+            {
+                _characterController.enabled = true;
+            }
+        }
+
+        private void UpdateCafeSeatLateUpdate(float dt)
+        {
+            if (IsSittingAtCafe)
+            {
+                float duration = Mathf.Max(0.1f, cafeSitTransitionDuration);
+                _cafeTransitionElapsed += dt;
+                float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_cafeTransitionElapsed / duration));
+
+                if (FirstPersonCamera != null)
+                {
+                    float breathY = s >= 0.99f ? Mathf.Sin(Time.time * 1.8f) * 0.005f : 0f;
+                    Vector3 targetPos = _cafeTargetEyePos + new Vector3(0f, breathY, 0f);
+                    FirstPersonCamera.transform.SetPositionAndRotation(
+                        Vector3.Lerp(_cafeCamStartPos, targetPos, s),
+                        Quaternion.Slerp(_cafeCamStartRot, _cafeTargetEyeRot, s));
+                }
+
+                if (_handsRig != null)
+                {
+                    _handsRig.SetCafeSittingPose(_cafeTableSurfaceAnchor, Time.time, _cafeMeetingTalking);
+                }
+
+                return;
+            }
+
+            if (_cafeStandTransitionActive)
+            {
+                float duration = Mathf.Max(0.1f, cafeStandTransitionDuration);
+                _cafeTransitionElapsed += dt;
+                float rawT = Mathf.Clamp01(_cafeTransitionElapsed / duration);
+                float s = Mathf.SmoothStep(0f, 1f, rawT);
+
+                if (FirstPersonCamera != null && _cameraPivot != null)
+                {
+                    FirstPersonCamera.transform.SetPositionAndRotation(
+                        Vector3.Lerp(_cafeCamStartPos, _cameraPivot.position, s),
+                        Quaternion.Slerp(_cafeCamStartRot, _cameraPivot.rotation, s));
+                }
+
+                if (_handsRig != null)
+                {
+                    _handsRig.SetWalkingPose(0f, Time.time);
+                }
+
+                if (rawT >= 1f)
+                {
+                    _cafeStandTransitionActive = false;
+                    _pitch = 0f;
+
+                    if (FirstPersonCamera != null)
+                    {
+                        FirstPersonCamera.transform.localPosition = Vector3.zero;
+                        FirstPersonCamera.transform.localRotation = Quaternion.identity;
+                    }
+
+                    Physics.SyncTransforms();
+
+                    if (_characterController != null && !IsRiding && !IsPushingScooter && !_isCrashTumbling)
+                    {
+                        _characterController.enabled = true;
+                    }
+
+                    RefreshNearestStation();
+                }
+            }
+        }
+
+        private void EnsureCafeMeetingTableProps(Vector3 seatPos, Vector3 flatForward)
+        {
+            if (_cafePropsRoot == null)
+            {
+                _cafePropsRoot = new GameObject("CafeMeetingTableProps");
+                _cafeTableSurfaceAnchor = _cafePropsRoot.transform;
+
+                Material cupCeramicMat = CreateLitMaterial(new Color(0.96f, 0.95f, 0.93f, 1f), 0.78f, 0.02f);
+                Material coffeeMat = CreateLitMaterial(new Color(0.14f, 0.08f, 0.05f, 1f), 0.88f, 0.04f);
+                Material spoonMetalMat = CreateLitMaterial(new Color(0.84f, 0.87f, 0.90f, 1f), 0.88f, 0.90f);
+                Material folderNavyMat = CreateLitMaterial(new Color(0.08f, 0.14f, 0.28f, 1f), 0.42f, 0.08f);
+                Material folderGoldMat = CreateLitMaterial(new Color(0.92f, 0.74f, 0.24f, 1f), 0.74f, 0.72f);
+                Material paperWhiteMat = CreateLitMaterial(new Color(0.97f, 0.97f, 0.96f, 1f), 0.22f, 0.0f);
+
+                // Left side: Vietnamese café espresso cup + saucer + spoon
+                Transform cupGroup = new GameObject("CafeCoffeeCup").transform;
+                cupGroup.SetParent(_cafeTableSurfaceAnchor, false);
+                cupGroup.localPosition = new Vector3(-0.18f, 0f, -0.02f);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "Saucer", cupGroup, new Vector3(0f, 0.006f, 0f), new Vector3(0.145f, 0.006f, 0.145f), cupCeramicMat);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "CupBody", cupGroup, new Vector3(0f, 0.046f, 0f), new Vector3(0.086f, 0.040f, 0.086f), cupCeramicMat);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "CoffeeLiquid", cupGroup, new Vector3(0f, 0.082f, 0f), new Vector3(0.074f, 0.004f, 0.074f), coffeeMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "CupHandle", cupGroup, new Vector3(-0.048f, 0.048f, 0f), new Vector3(0.022f, 0.036f, 0.012f), cupCeramicMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "CoffeeSpoon", cupGroup, new Vector3(0.056f, 0.013f, -0.014f), new Vector3(0.012f, 0.003f, 0.095f), spoonMetalMat, Quaternion.Euler(0f, 24f, 0f));
+
+                // Right-center: Goldmoon Media LED Proposal Folder + presentation slides + gold emblem
+                Transform folderGroup = new GameObject("GoldmoonProposalFolder").transform;
+                folderGroup.SetParent(_cafeTableSurfaceAnchor, false);
+                folderGroup.localPosition = new Vector3(0.13f, 0f, 0.03f);
+                folderGroup.localRotation = Quaternion.Euler(0f, -14f, 0f);
+                CreateVisualPrimitive(PrimitiveType.Cube, "FolderCover", folderGroup, new Vector3(0f, 0.007f, 0f), new Vector3(0.24f, 0.012f, 0.31f), folderNavyMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "FolderPages", folderGroup, new Vector3(0.004f, 0.014f, 0f), new Vector3(0.224f, 0.004f, 0.292f), paperWhiteMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "FolderGoldBand", folderGroup, new Vector3(0f, 0.0165f, 0.095f), new Vector3(0.224f, 0.002f, 0.032f), folderGoldMat);
+                CreateVisualPrimitive(PrimitiveType.Cylinder, "GoldmoonCrest", folderGroup, new Vector3(-0.065f, 0.017f, 0.095f), new Vector3(0.026f, 0.002f, 0.026f), folderGoldMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "SlideChartBarA", folderGroup, new Vector3(-0.045f, 0.0165f, -0.02f), new Vector3(0.028f, 0.002f, 0.075f), folderNavyMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "SlideChartBarB", folderGroup, new Vector3(0.005f, 0.0165f, -0.005f), new Vector3(0.028f, 0.002f, 0.105f), folderGoldMat);
+                CreateVisualPrimitive(PrimitiveType.Cube, "SlideChartBarC", folderGroup, new Vector3(0.055f, 0.0165f, 0.010f), new Vector3(0.028f, 0.002f, 0.130f), folderNavyMat);
+
+                // Ensure zero shadow clutter on close-up table props
+                Renderer[] renderers = _cafePropsRoot.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    if (renderers[i] != null)
+                    {
+                        renderers[i].shadowCastingMode = ShadowCastingMode.Off;
+                    }
+                }
+            }
+
+            Vector3 probeCenter = seatPos + flatForward * 0.56f;
+            float tableY = seatPos.y + 0.78f;
+            if (Physics.Raycast(probeCenter + Vector3.up * 1.25f, Vector3.down, out RaycastHit hit, 1.35f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.point.y >= seatPos.y + 0.62f && hit.point.y <= seatPos.y + 0.90f)
+                {
+                    tableY = hit.point.y + 0.004f;
+                }
+            }
+
+            _cafeTableSurfaceAnchor.SetPositionAndRotation(
+                new Vector3(probeCenter.x, tableY, probeCenter.z),
+                Quaternion.LookRotation(flatForward, Vector3.up));
+            _cafePropsRoot.SetActive(true);
+        }
+
+        private NetworkScooter FindNearestPushableScooter()
+        {
+            NetworkScooter[] scooters = FindObjectsByType<NetworkScooter>(FindObjectsSortMode.None);
+            NetworkScooter bestEmpty = null;
+            float bestEmptyDistSq = scooterInteractRadius * scooterInteractRadius;
+            NetworkScooter bestAny = null;
+            float bestAnyDistSq = scooterInteractRadius * scooterInteractRadius;
+            Vector3 myPos = transform.position;
+
+            for (int i = 0; i < scooters.Length; i++)
+            {
+                NetworkScooter candidate = scooters[i];
+                if (candidate == null || !candidate.IsSpawned || candidate.IsOccupied)
+                {
+                    continue;
+                }
+
+                if (candidate.IsBeingPushed && !candidate.IsPushedBy(OwnerClientId))
+                {
+                    continue;
+                }
+
+                float distSq = (candidate.transform.position - myPos).sqrMagnitude;
+                if (distSq > scooterInteractRadius * scooterInteractRadius)
+                {
+                    continue;
+                }
+
+                if (candidate.IsOutOfFuel && distSq < bestEmptyDistSq)
+                {
+                    bestEmptyDistSq = distSq;
+                    bestEmpty = candidate;
+                }
+
+                if (distSq < bestAnyDistSq)
+                {
+                    bestAnyDistSq = distSq;
+                    bestAny = candidate;
+                }
+            }
+
+            return bestEmpty != null ? bestEmpty : bestAny;
+        }
+
+        private static bool IsTypingInInputField()
+        {
+            EventSystem current = EventSystem.current;
+            if (current == null || current.currentSelectedGameObject == null)
+            {
+                return false;
+            }
+
+            return current.currentSelectedGameObject.GetComponent<InputField>() != null;
+        }
+
         private void RefreshNearestStation()
         {
             NearestStation = InteractableStation.FindNearest(transform.position, IsRiding, out string prompt);
@@ -737,9 +1559,14 @@ namespace PRJ3.Player
         /// </summary>
         public bool TryToggleMount()
         {
-            if (!IsSpawned || !IsOwner || _isCrashTumbling)
+            if (!IsSpawned || !IsOwner || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive)
             {
                 return false;
+            }
+
+            if (IsPushingScooter)
+            {
+                StopPushingScooter();
             }
 
             if (IsRiding || (ActiveScooter != null && ActiveScooter.IsDrivenBy(OwnerClientId)))
@@ -941,7 +1768,7 @@ namespace PRJ3.Player
                 return;
             }
 
-            if (IsRiding || _isCrashTumbling)
+            if (IsRiding || IsPushingScooter || IsSittingAtCafe || _isCrashTumbling)
             {
                 return;
             }
@@ -990,11 +1817,20 @@ namespace PRJ3.Player
                 Vector3.Distance(transform.position, _nearbyScooter.transform.position) <= scooterInteractRadius)
             {
                 CanMountNearbyScooter = true;
-                InteractPromptText = _nearbyScooter.IsCrashed ? "Dựng & lên xe máy [E]" : "Lên xe máy [E]";
+                CanPushNearbyScooter = _nearbyScooter.IsOutOfFuel && (!_nearbyScooter.IsBeingPushed || _nearbyScooter.IsPushedBy(OwnerClientId));
+                if (_nearbyScooter.IsOutOfFuel)
+                {
+                    InteractPromptText = "Hết xăng! Dắt xe [F] • Lên xe [E]";
+                }
+                else
+                {
+                    InteractPromptText = _nearbyScooter.IsCrashed ? "Dựng & lên xe máy [E]" : "Lên xe máy [E]";
+                }
             }
             else
             {
                 CanMountNearbyScooter = false;
+                CanPushNearbyScooter = false;
                 InteractPromptText = string.Empty;
             }
         }
@@ -1038,7 +1874,8 @@ namespace PRJ3.Player
 
             CurrentScooterSpeedKmh = ActiveScooter.CurrentSpeedKmh.Value;
             CanMountNearbyScooter = false;
-            InteractPromptText = "Xuống xe máy [E]";
+            CanPushNearbyScooter = ActiveScooter.IsOutOfFuel;
+            InteractPromptText = ActiveScooter.IsOutOfFuel ? "Hết xăng! Bấm [F] để dắt xe" : "Xuống xe máy [E]";
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -1234,6 +2071,11 @@ namespace PRJ3.Player
                     continue;
                 }
 
+                if (candidate.IsBeingPushed && !candidate.IsPushedBy(OwnerClientId))
+                {
+                    continue;
+                }
+
                 float distSq = (candidate.transform.position - myPos).sqrMagnitude;
                 if (distSq <= closestDistSq)
                 {
@@ -1247,18 +2089,13 @@ namespace PRJ3.Player
 
         private void ApplySlotColor(int slot)
         {
-            if (_jacketMaterial == null)
+            if (_characterRig == null)
             {
                 return;
             }
 
             int idx = Mathf.Abs(slot) % SlotJacketColors.Length;
-            Color c = SlotJacketColors[idx];
-            _jacketMaterial.color = c;
-            if (_jacketMaterial.HasProperty("_BaseColor"))
-            {
-                _jacketMaterial.SetColor("_BaseColor", c);
-            }
+            _characterRig.SetAccentColor(SlotJacketColors[idx], 0.24f);
         }
 
         private void DisableSceneFallbackCameras()
@@ -1332,83 +2169,41 @@ namespace PRJ3.Player
             Transform existing = transform.Find("BodyVisualRoot");
             if (existing != null)
             {
-                _bodyVisualRoot = existing;
-                Transform jacket = existing.Find("JacketTorso");
-                if (jacket != null)
+                StylizedCharacterRig existingRig = existing.GetComponentInChildren<StylizedCharacterRig>(true);
+                if (existingRig != null)
                 {
-                    Renderer jacketRenderer = jacket.GetComponent<Renderer>();
-                    if (jacketRenderer != null)
-                    {
-                        _jacketMaterial = jacketRenderer.material;
-                    }
+                    _bodyVisualRoot = existing;
+                    _characterRig = existingRig;
+                    _characterRig.EnableAutoIdleBreathing = false;
+                    return;
                 }
 
-                return;
+                // Upgrade outdated legacy capsule body cleanly
+                existing.name = "BodyVisualRoot_Legacy";
+                if (Application.isPlaying)
+                {
+                    Destroy(existing.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(existing.gameObject);
+                }
             }
 
             GameObject rootObj = new GameObject("BodyVisualRoot");
             rootObj.transform.SetParent(transform, false);
             _bodyVisualRoot = rootObj.transform;
 
-            Material pantsMat = CreateLitMaterial(new Color(0.16f, 0.18f, 0.22f), 0.2f);
-            _jacketMaterial = CreateLitMaterial(SlotJacketColors[0], 0.28f);
-            Material helmetMat = CreateLitMaterial(new Color(0.94f, 0.94f, 0.92f), 0.55f);
-            Material visorMat = CreateLitMaterial(new Color(0.08f, 0.10f, 0.14f), 0.85f, 0.15f);
-
-            // Lower body / legs capsule
-            CreateVisualPrimitive(
-                PrimitiveType.Capsule,
-                "LowerBody",
+            _characterRig = StylizedCharacterBuilder.BuildCharacter(
                 _bodyVisualRoot,
-                new Vector3(0f, 0.52f, 0f),
-                new Vector3(0.42f, 0.50f, 0.36f),
-                pantsMat);
+                CharacterVisualPreset.ManhSales,
+                primaryAccent: SlotJacketColors[0],
+                isSeated: false);
 
-            // Upper torso jacket (slot-colored)
-            CreateVisualPrimitive(
-                PrimitiveType.Capsule,
-                "JacketTorso",
-                _bodyVisualRoot,
-                new Vector3(0f, 1.06f, 0f),
-                new Vector3(0.50f, 0.44f, 0.38f),
-                _jacketMaterial);
-
-            // Minimalist left & right third-person arms
-            CreateVisualPrimitive(
-                PrimitiveType.Capsule,
-                "LeftArm3P",
-                _bodyVisualRoot,
-                new Vector3(-0.30f, 1.02f, 0.06f),
-                new Vector3(0.13f, 0.28f, 0.13f),
-                _jacketMaterial,
-                Quaternion.Euler(14f, 0f, 8f));
-
-            CreateVisualPrimitive(
-                PrimitiveType.Capsule,
-                "RightArm3P",
-                _bodyVisualRoot,
-                new Vector3(0.30f, 1.02f, 0.06f),
-                new Vector3(0.13f, 0.28f, 0.13f),
-                _jacketMaterial,
-                Quaternion.Euler(14f, 0f, -8f));
-
-            // Stylized open-face minimalist helmet
-            CreateVisualPrimitive(
-                PrimitiveType.Sphere,
-                "HelmetHead",
-                _bodyVisualRoot,
-                new Vector3(0f, 1.56f, 0f),
-                new Vector3(0.33f, 0.34f, 0.35f),
-                helmetMat);
-
-            // Glossy dark visor facing +Z so teammates see facing direction
-            CreateVisualPrimitive(
-                PrimitiveType.Cube,
-                "HelmetVisor",
-                _bodyVisualRoot,
-                new Vector3(0f, 1.57f, 0.13f),
-                new Vector3(0.24f, 0.10f, 0.12f),
-                visorMat);
+            if (_characterRig != null)
+            {
+                _characterRig.EnableAutoIdleBreathing = false;
+            }
         }
 
         private void BuildFirstPersonRig()

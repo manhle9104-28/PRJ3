@@ -34,7 +34,14 @@ namespace PRJ3.Simulator
         GoldmoonLaptopDesk = 10,
         ClientMeetingCafe = 11,
         LedBillboard = 12,
-        WaterDispenser = 13
+        WaterDispenser = 13,
+        HomeElevator4To1 = 14,
+        HomeElevator1To4 = 15,
+        Tower789BasementElevatorUp = 16,
+        Tower789GroundToBasement = 17,
+        GasStation = 18,
+        ConvenienceStore789 = 19,
+        PhoShop789 = 20
     }
 
     /// <summary>
@@ -45,7 +52,29 @@ namespace PRJ3.Simulator
     {
         None = 0,
         EatSausage = 1,
-        BrushAndWash = 2
+        BrushAndWash = 2,
+        EatPho = 3
+    }
+
+    /// <summary>
+    /// West Hanoi daily weather conditions (predominantly clear/sunny with rare atmospheric rain showers).
+    /// </summary>
+    public enum WeatherType
+    {
+        Clear = 0,
+        Overcast = 1,
+        RareRain = 2
+    }
+
+    /// <summary>
+    /// Purchasable items sold at the Convenience Store beside Tower 789.
+    /// </summary>
+    public enum ShopItemId
+    {
+        WaterBottle = 0,
+        IcedMilkCoffee = 1,
+        SnacksBanhMi = 2,
+        EnergyDrink = 3
     }
 
     /// <summary>
@@ -247,6 +276,39 @@ namespace PRJ3.Simulator
     }
 
     /// <summary>
+    /// Chat message displayed inside the in-game Smartphone (Linh, Goldmoon, and Co-op teammates).
+    /// </summary>
+    [Serializable]
+    public class PhoneMessageEntry
+    {
+        public string Sender;
+        public string Body;
+        public string TimeText;
+        public bool IsFromCoopPeer;
+    }
+
+    /// <summary>
+    /// Single player dialogue choice inside a multi-turn Goldmoon DOOH client meeting.
+    /// </summary>
+    [Serializable]
+    public class MeetingChoiceOption
+    {
+        public string Text;
+        public int PersuasionDelta;
+        public string ClientReaction;
+    }
+
+    /// <summary>
+    /// One conversational turn in a 3-turn choice-based client meeting at the café.
+    /// </summary>
+    [Serializable]
+    public class MeetingDialogueTurn
+    {
+        public string ClientLine;
+        public MeetingChoiceOption[] Options;
+    }
+
+    /// <summary>
     /// Serializable snapshot payload used by GoldmoonGameState for PlayerPrefs JSON persistence.
     /// </summary>
     [Serializable]
@@ -257,6 +319,8 @@ namespace PRJ3.Simulator
         public float TimeOfDayHours;
         public bool IsLinhRidingWithPlayer;
         public bool IsOnFloor18;
+        public bool IsOnHomeFloor4 = true;
+        public bool IsInTower789Basement;
         public bool HasFloor18Card;
         public bool HasCccd;
         public int Energy;
@@ -267,6 +331,11 @@ namespace PRJ3.Simulator
         public bool HasSurvivalFields;
         public int LinhAffection;
         public long TotalCommissionVnd;
+        public long CashVnd = 1_000_000L;
+        public long DebtVnd;
+        public float ScooterFuelPercent = 100f;
+        public bool HasSeenOpening;
+        public bool HasEconomyFields;
         public int TotalCallsMade;
         public int TotalRejections;
         public int TotalProposalsSent;

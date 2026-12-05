@@ -102,12 +102,15 @@ namespace PRJ3.Scooter
         public Canvas Canvas { get; private set; }
         public Transform Root { get; private set; }
 
-        /// <summary>Fuel level 0..1 shown on the F [|||||] E bar.</summary>
-        public float FuelLevel01 { get; set; } = 0.82f;
+        /// <summary>Fuel level 0..1 shown on the E [|||||] F bar.</summary>
+        public float FuelLevel01 { get; set; } = 1f;
 
         // Last rendered values (read-only diagnostics for automated Play Mode verification)
         public int DisplayedSpeedKmh { get; private set; } = -1;
         public int LitPowerSegments { get; private set; } = -1;
+        public int LitFuelSegments { get; private set; } = -1;
+        public bool IsLowFuelWarningActive { get; private set; }
+        public bool IsOutOfFuelWarningActive { get; private set; }
         public string DisplayedOdometerText { get; private set; } = string.Empty;
         public string DisplayedClockText { get; private set; } = string.Empty;
         public bool LeftSignalLit { get; private set; }
@@ -122,11 +125,17 @@ namespace PRJ3.Scooter
         private Text _rightSignal;
         private Text _brakeText;
         private Text _headlightD;
+        private Text _fuelFLabel;
+        private Text _fuelELabel;
+        private Image _outOfFuelBadgeBg;
+        private Text _outOfFuelText;
         private Image[] _headlightBeams;
         private Image[] _powerSegments;
         private Image[] _fuelSegments;
         private int _litFuel = -1;
         private int _odoTenths = int.MinValue;
+        private bool _wasLowFuelVisual;
+        private bool _lastFuelBlinkState;
 
         private ScooterDigitalDashboard()
         {
@@ -212,25 +221,31 @@ namespace PRJ3.Scooter
                 dash._headlightBeams[i] = CreateImage("HeadlightBeam" + i, canvasRt, new Vector2(108f, 10f - i * 6f), new Vector2(11f, 2.6f), HeadlightOff);
             }
 
-            // Bottom row: ODO + clock + fuel
+            // Out-of-fuel warning pill ("HẾT XĂNG") below BRK on the left-middle strip (hidden until fuel <= 0.1%)
+            dash._outOfFuelBadgeBg = CreateImage("OutOfFuelBg", canvasRt, new Vector2(-97f, -21f), new Vector2(82f, 20f), new Color(0.55f, 0.06f, 0.06f, 0.94f));
+            dash._outOfFuelText = CreateText("OutOfFuelLabel", canvasRt, font, "HẾT XĂNG", 13, new Vector2(-97f, -21f), new Vector2(80f, 18f), TextAnchor.MiddleCenter, SegmentRed, FontStyle.Bold);
+            dash._outOfFuelBadgeBg.gameObject.SetActive(false);
+            dash._outOfFuelText.gameObject.SetActive(false);
+
+            // Bottom row: ODO + clock + fuel E [|||||] F
             dash._odoText = CreateText("Odometer", canvasRt, font, "ODO 000.0 km", 15, new Vector2(-88f, -52f), new Vector2(110f, 20f), TextAnchor.MiddleLeft, WhiteText, FontStyle.Normal);
             dash._clockText = CreateText("Clock", canvasRt, font, "07:00", 19, new Vector2(4f, -52f), new Vector2(64f, 22f), TextAnchor.MiddleCenter, WhiteText, FontStyle.Bold);
-            CreateText("FuelF", canvasRt, font, "F", 14, new Vector2(70f, -52f), new Vector2(12f, 18f), TextAnchor.MiddleCenter, LabelColor, FontStyle.Bold);
-            CreateText("FuelE", canvasRt, font, "E", 14, new Vector2(133f, -52f), new Vector2(12f, 18f), TextAnchor.MiddleCenter, LabelColor, FontStyle.Bold);
+            dash._fuelELabel = CreateText("FuelE", canvasRt, font, "E", 14, new Vector2(70f, -52f), new Vector2(12f, 18f), TextAnchor.MiddleCenter, LabelColor, FontStyle.Bold);
+            dash._fuelFLabel = CreateText("FuelF", canvasRt, font, "F", 14, new Vector2(133f, -52f), new Vector2(12f, 18f), TextAnchor.MiddleCenter, LabelColor, FontStyle.Bold);
             dash._fuelSegments = new Image[FuelSegmentCount];
             for (int i = 0; i < FuelSegmentCount; i++)
             {
                 dash._fuelSegments[i] = CreateImage("FuelSeg" + i, canvasRt, new Vector2(83f + i * 9.5f, -52f), new Vector2(6.5f, 13f), SegmentOff);
             }
 
-            dash.UpdateDashboard(0f, 0f, 0f, 0f, 0f, "07:00", false);
+            dash.UpdateDashboard(0f, 0f, 0f, 0f, 0f, "07:00", false, 1f);
             return dash;
         }
 
         /// <summary>
         /// Refreshes every live LCD element. Text is only rebuilt when the rendered value changes (GC-friendly on mobile).
         /// </summary>
-        public void UpdateDashboard(float speedKmh, float throttle, float brake, float steer, float odometerKm, string clockText, bool headlightOn)
+        public void UpdateDashboard(float speedKmh, float throttle, float brake, float steer, float odometerKm, string clockText, bool headlightOn, float fuelPercent01 = 1f)
         {
             if (Root == null)
             {
@@ -282,16 +297,97 @@ namespace PRJ3.Scooter
                 _clockText.text = clock;
             }
 
-            // 5. Fuel F [|||||] E
-            int fuelLit = Mathf.Clamp(Mathf.CeilToInt(Mathf.Clamp01(FuelLevel01) * FuelSegmentCount - 0.001f), 0, FuelSegmentCount);
-            if (fuelLit != _litFuel && _fuelSegments != null)
+            // 5. Fuel E [|||||] F with live low-fuel amber/red blink (<= 15%) & empty "HẾT XĂNG" (<= 0.1%)
+            float clampedFuel01 = Mathf.Clamp01(fuelPercent01);
+            FuelLevel01 = clampedFuel01;
+            bool isOutOfFuel = clampedFuel01 <= 0.001f;
+            bool isLowFuel = clampedFuel01 <= 0.15f;
+            int fuelLit = isOutOfFuel
+                ? 0
+                : Mathf.Clamp(Mathf.CeilToInt(clampedFuel01 * FuelSegmentCount - 0.0001f), 1, FuelSegmentCount);
+            bool fuelBlinkOn = Mathf.Repeat(Time.time, 0.56f) < 0.30f;
+
+            IsLowFuelWarningActive = isLowFuel;
+            IsOutOfFuelWarningActive = isOutOfFuel;
+            LitFuelSegments = fuelLit;
+
+            bool needsFuelRefresh =
+                fuelLit != _litFuel ||
+                isLowFuel != _wasLowFuelVisual ||
+                (isLowFuel && fuelBlinkOn != _lastFuelBlinkState);
+
+            if (needsFuelRefresh)
             {
                 _litFuel = fuelLit;
-                for (int i = 0; i < _fuelSegments.Length; i++)
+                _wasLowFuelVisual = isLowFuel;
+                _lastFuelBlinkState = fuelBlinkOn;
+
+                if (_fuelSegments != null)
                 {
-                    if (_fuelSegments[i] != null)
+                    Color barColor = FuelOn;
+                    if (isLowFuel)
                     {
-                        _fuelSegments[i].color = i < fuelLit ? (fuelLit <= 1 ? SegmentAmber : FuelOn) : SegmentOff;
+                        barColor = (clampedFuel01 <= 0.08f || !fuelBlinkOn) ? SegmentRed : SegmentAmber;
+                    }
+                    else if (fuelLit <= 2)
+                    {
+                        barColor = SegmentAmber;
+                    }
+
+                    for (int i = 0; i < _fuelSegments.Length; i++)
+                    {
+                        if (_fuelSegments[i] != null)
+                        {
+                            _fuelSegments[i].color = i < fuelLit ? barColor : SegmentOff;
+                        }
+                    }
+                }
+
+                if (_fuelFLabel != null)
+                {
+                    if (isOutOfFuel)
+                    {
+                        _fuelFLabel.color = fuelBlinkOn ? SegmentRed : BrakeOff;
+                    }
+                    else if (isLowFuel)
+                    {
+                        _fuelFLabel.color = fuelBlinkOn ? SegmentAmber : SegmentRed;
+                    }
+                    else
+                    {
+                        _fuelFLabel.color = LabelColor;
+                    }
+                }
+
+                if (_fuelELabel != null)
+                {
+                    if (isOutOfFuel)
+                    {
+                        _fuelELabel.color = SegmentRed;
+                    }
+                    else if (isLowFuel)
+                    {
+                        _fuelELabel.color = fuelBlinkOn ? SegmentRed : SegmentAmber;
+                    }
+                    else
+                    {
+                        _fuelELabel.color = LabelColor;
+                    }
+                }
+
+                if (_outOfFuelBadgeBg != null && _outOfFuelBadgeBg.gameObject.activeSelf != isOutOfFuel)
+                {
+                    _outOfFuelBadgeBg.gameObject.SetActive(isOutOfFuel);
+                }
+                if (_outOfFuelText != null)
+                {
+                    if (_outOfFuelText.gameObject.activeSelf != isOutOfFuel)
+                    {
+                        _outOfFuelText.gameObject.SetActive(isOutOfFuel);
+                    }
+                    if (isOutOfFuel)
+                    {
+                        _outOfFuelText.color = fuelBlinkOn ? WhiteText : SegmentAmber;
                     }
                 }
             }

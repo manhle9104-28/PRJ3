@@ -63,6 +63,10 @@ namespace PRJ3.Simulator
         private Material _runtimeSkybox;
         private bool _ownsRuntimeSkybox;
 
+        private GameObject _starDomeRoot;
+        private Mesh _starDomeMesh;
+        private Material _starDomeMaterial;
+
         private readonly Dictionary<Light, float> _lampBaseIntensity = new Dictionary<Light, float>();
         private readonly Dictionary<Light, float> _headlightBaseIntensity = new Dictionary<Light, float>();
         private readonly Dictionary<Light, float> _headlightBaseRange = new Dictionary<Light, float>();
@@ -79,6 +83,8 @@ namespace PRJ3.Simulator
         private static readonly int SkyTintProp = Shader.PropertyToID("_SkyTint");
         private static readonly int GroundColorProp = Shader.PropertyToID("_GroundColor");
         private static readonly int ExposureProp = Shader.PropertyToID("_Exposure");
+        private static readonly int BaseColorProp = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorProp = Shader.PropertyToID("_Color");
 
         private struct AtmosphereKeyframe
         {
@@ -103,88 +109,88 @@ namespace PRJ3.Simulator
 
         private static readonly AtmosphereKeyframe[] Keyframes =
         {
-            // 00:00 — Deep indigo-navy Hanoi night + soft moonlight
+            // 00:00 — True deep starry Hanoi night (19:45–05:30) + crisp silver-blue moonlight
             new AtmosphereKeyframe
             {
                 Hour = 0.0f,
-                SunElevation = 36f,
-                SunAzimuth = -46f,
-                LightColor = new Color(0.46f, 0.58f, 0.88f, 1f),
-                LightIntensity = 0.34f,
-                ShadowStrength = 0.35f,
-                SkyTint = new Color(0.05f, 0.08f, 0.21f, 1f),
-                SkyGround = new Color(0.03f, 0.04f, 0.09f, 1f),
-                AtmosphereThickness = 0.34f,
-                SkyExposure = 0.36f,
-                SunSize = 0.016f,
-                FogColor = new Color(0.06f, 0.09f, 0.19f, 1f),
-                FogDensityMultiplier = 1.04f,
-                AmbientSky = new Color(0.13f, 0.17f, 0.32f, 1f),
-                AmbientEquator = new Color(0.17f, 0.19f, 0.30f, 1f),
-                AmbientGround = new Color(0.08f, 0.09f, 0.14f, 1f),
+                SunElevation = 38f,
+                SunAzimuth = -44f,
+                LightColor = new Color(0.44f, 0.56f, 0.88f, 1f),
+                LightIntensity = 0.30f,
+                ShadowStrength = 0.32f,
+                SkyTint = new Color(0.03f, 0.06f, 0.17f, 1f),
+                SkyGround = new Color(0.02f, 0.03f, 0.07f, 1f),
+                AtmosphereThickness = 0.28f,
+                SkyExposure = 0.30f,
+                SunSize = 0.014f,
+                FogColor = new Color(0.05f, 0.08f, 0.17f, 1f),
+                FogDensityMultiplier = 1.06f,
+                AmbientSky = new Color(0.11f, 0.15f, 0.30f, 1f),
+                AmbientEquator = new Color(0.15f, 0.17f, 0.28f, 1f),
+                AmbientGround = new Color(0.07f, 0.08f, 0.13f, 1f),
                 NightFactor = 1.0f
             },
-            // 05:15 — Pre-dawn deep blue
+            // 05:30 — End of true Hanoi night, pre-dawn indigo glow
             new AtmosphereKeyframe
             {
-                Hour = 5.25f,
-                SunElevation = 28f,
-                SunAzimuth = -54f,
-                LightColor = new Color(0.50f, 0.60f, 0.88f, 1f),
-                LightIntensity = 0.36f,
-                ShadowStrength = 0.36f,
-                SkyTint = new Color(0.08f, 0.12f, 0.28f, 1f),
-                SkyGround = new Color(0.05f, 0.06f, 0.12f, 1f),
-                AtmosphereThickness = 0.45f,
-                SkyExposure = 0.44f,
-                SunSize = 0.020f,
-                FogColor = new Color(0.11f, 0.15f, 0.26f, 1f),
+                Hour = 5.5f,
+                SunElevation = 26f,
+                SunAzimuth = -56f,
+                LightColor = new Color(0.48f, 0.58f, 0.88f, 1f),
+                LightIntensity = 0.34f,
+                ShadowStrength = 0.34f,
+                SkyTint = new Color(0.06f, 0.10f, 0.24f, 1f),
+                SkyGround = new Color(0.04f, 0.05f, 0.10f, 1f),
+                AtmosphereThickness = 0.42f,
+                SkyExposure = 0.40f,
+                SunSize = 0.018f,
+                FogColor = new Color(0.10f, 0.14f, 0.25f, 1f),
                 FogDensityMultiplier = 1.08f,
-                AmbientSky = new Color(0.18f, 0.23f, 0.40f, 1f),
-                AmbientEquator = new Color(0.24f, 0.25f, 0.36f, 1f),
-                AmbientGround = new Color(0.11f, 0.12f, 0.17f, 1f),
-                NightFactor = 0.90f
+                AmbientSky = new Color(0.16f, 0.21f, 0.38f, 1f),
+                AmbientEquator = new Color(0.22f, 0.23f, 0.34f, 1f),
+                AmbientGround = new Color(0.10f, 0.11f, 0.16f, 1f),
+                NightFactor = 0.92f
             },
-            // 06:00 — Hanoi dawn warm horizon
+            // 06:00 — Hanoi Dawn begins (06:00–07:30): warm peach-gold Eastern sunrise
             new AtmosphereKeyframe
             {
                 Hour = 6.0f,
-                SunElevation = 11f,
-                SunAzimuth = -68f,
-                LightColor = new Color(1.00f, 0.78f, 0.56f, 1f),
+                SunElevation = 10f,
+                SunAzimuth = -70f,
+                LightColor = new Color(1.00f, 0.76f, 0.52f, 1f),
                 LightIntensity = 0.70f,
                 ShadowStrength = 0.48f,
-                SkyTint = new Color(0.56f, 0.68f, 0.88f, 1f),
-                SkyGround = new Color(0.52f, 0.46f, 0.42f, 1f),
-                AtmosphereThickness = 1.15f,
+                SkyTint = new Color(0.58f, 0.67f, 0.86f, 1f),
+                SkyGround = new Color(0.52f, 0.45f, 0.40f, 1f),
+                AtmosphereThickness = 1.22f,
                 SkyExposure = 0.96f,
-                SunSize = 0.045f,
-                FogColor = new Color(0.86f, 0.79f, 0.72f, 1f),
+                SunSize = 0.048f,
+                FogColor = new Color(0.88f, 0.78f, 0.70f, 1f),
                 FogDensityMultiplier = 1.12f,
                 AmbientSky = new Color(0.58f, 0.66f, 0.84f, 1f),
-                AmbientEquator = new Color(0.84f, 0.70f, 0.60f, 1f),
-                AmbientGround = new Color(0.36f, 0.33f, 0.31f, 1f),
-                NightFactor = 0.25f
+                AmbientEquator = new Color(0.86f, 0.69f, 0.58f, 1f),
+                AmbientGround = new Color(0.36f, 0.33f, 0.30f, 1f),
+                NightFactor = 0.28f
             },
-            // 07:00 — Warm golden morning sun (elevation ~22°), crisp fresh cyan-gold horizon
+            // 07:30 — Crisp bright Hanoi morning sun, fresh cyan-gold skyline
             new AtmosphereKeyframe
             {
-                Hour = 7.0f,
-                SunElevation = 22f,
-                SunAzimuth = -56f,
-                LightColor = new Color(1.00f, 0.91f, 0.74f, 1f),
-                LightIntensity = 1.08f,
-                ShadowStrength = 0.56f,
-                SkyTint = new Color(0.47f, 0.75f, 0.96f, 1f),
-                SkyGround = new Color(0.78f, 0.74f, 0.67f, 1f),
-                AtmosphereThickness = 0.92f,
-                SkyExposure = 1.15f,
-                SunSize = 0.044f,
-                FogColor = new Color(0.85f, 0.91f, 0.93f, 1f),
-                FogDensityMultiplier = 1.00f,
-                AmbientSky = new Color(0.71f, 0.83f, 0.97f, 1f),
-                AmbientEquator = new Color(0.91f, 0.85f, 0.75f, 1f),
-                AmbientGround = new Color(0.49f, 0.47f, 0.43f, 1f),
+                Hour = 7.5f,
+                SunElevation = 25f,
+                SunAzimuth = -54f,
+                LightColor = new Color(1.00f, 0.92f, 0.78f, 1f),
+                LightIntensity = 1.12f,
+                ShadowStrength = 0.58f,
+                SkyTint = new Color(0.46f, 0.75f, 0.97f, 1f),
+                SkyGround = new Color(0.80f, 0.76f, 0.69f, 1f),
+                AtmosphereThickness = 0.88f,
+                SkyExposure = 1.16f,
+                SunSize = 0.042f,
+                FogColor = new Color(0.84f, 0.91f, 0.95f, 1f),
+                FogDensityMultiplier = 0.96f,
+                AmbientSky = new Color(0.72f, 0.85f, 0.98f, 1f),
+                AmbientEquator = new Color(0.91f, 0.86f, 0.78f, 1f),
+                AmbientGround = new Color(0.50f, 0.48f, 0.44f, 1f),
                 NightFactor = 0.0f
             },
             // 12:00 — Bright Hanoi midday sun (elevation ~68°), crisp clear sky
@@ -229,125 +235,130 @@ namespace PRJ3.Simulator
                 AmbientGround = new Color(0.52f, 0.48f, 0.44f, 1f),
                 NightFactor = 0.0f
             },
-            // 17:30 — Rush Hour Hanoi Sunset begins (elevation ~14°, rich golden amber across Landmark 72 & Ring Road 3)
+            // 17:15 — Golden Sunset begins (17:15–18:45): warm amber across Landmark 72 & Ring Road 3
             new AtmosphereKeyframe
             {
-                Hour = 17.5f,
-                SunElevation = 14f,
-                SunAzimuth = 64f,
-                LightColor = new Color(1.00f, 0.67f, 0.35f, 1f),
-                LightIntensity = 1.04f,
-                ShadowStrength = 0.54f,
-                SkyTint = new Color(0.78f, 0.55f, 0.46f, 1f),
-                SkyGround = new Color(0.56f, 0.39f, 0.31f, 1f),
-                AtmosphereThickness = 1.56f,
-                SkyExposure = 1.04f,
-                SunSize = 0.056f,
-                FogColor = new Color(0.93f, 0.66f, 0.47f, 1f),
-                FogDensityMultiplier = 1.12f,
-                AmbientSky = new Color(0.66f, 0.54f, 0.62f, 1f),
-                AmbientEquator = new Color(0.95f, 0.61f, 0.40f, 1f),
-                AmbientGround = new Color(0.40f, 0.31f, 0.27f, 1f),
-                NightFactor = 0.12f
+                Hour = 17.25f,
+                SunElevation = 16f,
+                SunAzimuth = 62f,
+                LightColor = new Color(1.00f, 0.70f, 0.38f, 1f),
+                LightIntensity = 1.05f,
+                ShadowStrength = 0.55f,
+                SkyTint = new Color(0.80f, 0.57f, 0.47f, 1f),
+                SkyGround = new Color(0.58f, 0.41f, 0.33f, 1f),
+                AtmosphereThickness = 1.50f,
+                SkyExposure = 1.05f,
+                SunSize = 0.055f,
+                FogColor = new Color(0.94f, 0.68f, 0.48f, 1f),
+                FogDensityMultiplier = 1.10f,
+                AmbientSky = new Color(0.67f, 0.56f, 0.63f, 1f),
+                AmbientEquator = new Color(0.96f, 0.64f, 0.42f, 1f),
+                AmbientGround = new Color(0.41f, 0.32f, 0.28f, 1f),
+                NightFactor = 0.08f
             },
-            // 18:20 — Peak rich amber-coral Hanoi Sunset (elevation ~6.5°)
+            // 18:15 — Peak rich amber-coral Hanoi Sunset
             new AtmosphereKeyframe
             {
-                Hour = 18.33f,
-                SunElevation = 6.5f,
-                SunAzimuth = 73f,
-                LightColor = new Color(1.00f, 0.46f, 0.24f, 1f),
-                LightIntensity = 0.74f,
+                Hour = 18.25f,
+                SunElevation = 7.0f,
+                SunAzimuth = 72f,
+                LightColor = new Color(1.00f, 0.47f, 0.24f, 1f),
+                LightIntensity = 0.76f,
                 ShadowStrength = 0.46f,
-                SkyTint = new Color(0.58f, 0.34f, 0.44f, 1f),
-                SkyGround = new Color(0.32f, 0.22f, 0.22f, 1f),
-                AtmosphereThickness = 1.85f,
-                SkyExposure = 0.84f,
+                SkyTint = new Color(0.60f, 0.35f, 0.44f, 1f),
+                SkyGround = new Color(0.34f, 0.22f, 0.22f, 1f),
+                AtmosphereThickness = 1.84f,
+                SkyExposure = 0.85f,
                 SunSize = 0.062f,
-                FogColor = new Color(0.74f, 0.42f, 0.36f, 1f),
+                FogColor = new Color(0.76f, 0.43f, 0.36f, 1f),
                 FogDensityMultiplier = 1.18f,
-                AmbientSky = new Color(0.44f, 0.34f, 0.52f, 1f),
-                AmbientEquator = new Color(0.84f, 0.44f, 0.33f, 1f),
-                AmbientGround = new Color(0.26f, 0.20f, 0.21f, 1f),
-                NightFactor = 0.45f
+                AmbientSky = new Color(0.46f, 0.35f, 0.53f, 1f),
+                AmbientEquator = new Color(0.86f, 0.46f, 0.33f, 1f),
+                AmbientGround = new Color(0.27f, 0.21f, 0.21f, 1f),
+                NightFactor = 0.40f
             },
-            // 18:45 — Dusk coral-indigo twilight (elevation ~4°)
+            // 18:45 — Twilight begins (18:45–19:45): deep violet-coral dusk, streetlamps warming up
             new AtmosphereKeyframe
             {
                 Hour = 18.75f,
-                SunElevation = 4.0f,
+                SunElevation = 3.8f,
                 SunAzimuth = 78f,
-                LightColor = new Color(0.82f, 0.38f, 0.28f, 1f),
+                LightColor = new Color(0.80f, 0.38f, 0.30f, 1f),
                 LightIntensity = 0.44f,
                 ShadowStrength = 0.38f,
-                SkyTint = new Color(0.27f, 0.23f, 0.43f, 1f),
-                SkyGround = new Color(0.15f, 0.13f, 0.20f, 1f),
-                AtmosphereThickness = 1.35f,
-                SkyExposure = 0.62f,
-                SunSize = 0.044f,
-                FogColor = new Color(0.34f, 0.26f, 0.38f, 1f),
+                SkyTint = new Color(0.24f, 0.22f, 0.42f, 1f),
+                SkyGround = new Color(0.14f, 0.12f, 0.19f, 1f),
+                AtmosphereThickness = 1.28f,
+                SkyExposure = 0.60f,
+                SunSize = 0.040f,
+                FogColor = new Color(0.32f, 0.25f, 0.38f, 1f),
                 FogDensityMultiplier = 1.14f,
-                AmbientSky = new Color(0.25f, 0.26f, 0.46f, 1f),
-                AmbientEquator = new Color(0.46f, 0.31f, 0.37f, 1f),
-                AmbientGround = new Color(0.16f, 0.15f, 0.20f, 1f),
+                AmbientSky = new Color(0.24f, 0.25f, 0.45f, 1f),
+                AmbientEquator = new Color(0.44f, 0.30f, 0.37f, 1f),
+                AmbientGround = new Color(0.15f, 0.14f, 0.19f, 1f),
                 NightFactor = 0.72f
             },
-            // 19:15 — Deep indigo-navy Hanoi night + soft moonlight + glowing streetlamps & headlights
+            // 19:45 — True Hanoi Night (19:45–05:30): starry sky, glowing streetlamps, building accents & headlights
             new AtmosphereKeyframe
             {
-                Hour = 19.25f,
-                SunElevation = 36f,
-                SunAzimuth = -46f,
-                LightColor = new Color(0.46f, 0.58f, 0.88f, 1f),
-                LightIntensity = 0.34f,
-                ShadowStrength = 0.35f,
-                SkyTint = new Color(0.05f, 0.08f, 0.21f, 1f),
-                SkyGround = new Color(0.03f, 0.04f, 0.09f, 1f),
-                AtmosphereThickness = 0.34f,
-                SkyExposure = 0.36f,
-                SunSize = 0.016f,
-                FogColor = new Color(0.06f, 0.09f, 0.19f, 1f),
-                FogDensityMultiplier = 1.04f,
-                AmbientSky = new Color(0.13f, 0.17f, 0.32f, 1f),
-                AmbientEquator = new Color(0.17f, 0.19f, 0.30f, 1f),
-                AmbientGround = new Color(0.08f, 0.09f, 0.14f, 1f),
+                Hour = 19.75f,
+                SunElevation = 38f,
+                SunAzimuth = -44f,
+                LightColor = new Color(0.44f, 0.56f, 0.88f, 1f),
+                LightIntensity = 0.30f,
+                ShadowStrength = 0.32f,
+                SkyTint = new Color(0.03f, 0.06f, 0.17f, 1f),
+                SkyGround = new Color(0.02f, 0.03f, 0.07f, 1f),
+                AtmosphereThickness = 0.28f,
+                SkyExposure = 0.30f,
+                SunSize = 0.014f,
+                FogColor = new Color(0.05f, 0.08f, 0.17f, 1f),
+                FogDensityMultiplier = 1.06f,
+                AmbientSky = new Color(0.11f, 0.15f, 0.30f, 1f),
+                AmbientEquator = new Color(0.15f, 0.17f, 0.28f, 1f),
+                AmbientGround = new Color(0.07f, 0.08f, 0.13f, 1f),
                 NightFactor = 1.0f
             },
             // 24:00 — Wrap-around anchor matching 00:00
             new AtmosphereKeyframe
             {
                 Hour = 24.0f,
-                SunElevation = 36f,
-                SunAzimuth = -46f,
-                LightColor = new Color(0.46f, 0.58f, 0.88f, 1f),
-                LightIntensity = 0.34f,
-                ShadowStrength = 0.35f,
-                SkyTint = new Color(0.05f, 0.08f, 0.21f, 1f),
-                SkyGround = new Color(0.03f, 0.04f, 0.09f, 1f),
-                AtmosphereThickness = 0.34f,
-                SkyExposure = 0.36f,
-                SunSize = 0.016f,
-                FogColor = new Color(0.06f, 0.09f, 0.19f, 1f),
-                FogDensityMultiplier = 1.04f,
-                AmbientSky = new Color(0.13f, 0.17f, 0.32f, 1f),
-                AmbientEquator = new Color(0.17f, 0.19f, 0.30f, 1f),
-                AmbientGround = new Color(0.08f, 0.09f, 0.14f, 1f),
+                SunElevation = 38f,
+                SunAzimuth = -44f,
+                LightColor = new Color(0.44f, 0.56f, 0.88f, 1f),
+                LightIntensity = 0.30f,
+                ShadowStrength = 0.32f,
+                SkyTint = new Color(0.03f, 0.06f, 0.17f, 1f),
+                SkyGround = new Color(0.02f, 0.03f, 0.07f, 1f),
+                AtmosphereThickness = 0.28f,
+                SkyExposure = 0.30f,
+                SunSize = 0.014f,
+                FogColor = new Color(0.05f, 0.08f, 0.17f, 1f),
+                FogDensityMultiplier = 1.06f,
+                AmbientSky = new Color(0.11f, 0.15f, 0.30f, 1f),
+                AmbientEquator = new Color(0.15f, 0.17f, 0.28f, 1f),
+                AmbientGround = new Color(0.07f, 0.08f, 0.13f, 1f),
                 NightFactor = 1.0f
             }
         };
 
-        // Strategic warm sodium-gold streetlamp pools placed across signature West Hanoi corridors
-        // (automatically stay disabled during daylight for zero runtime cost, illuminating the city from 18:15..05:45!)
+        // Strategic warm sodium-gold streetlamp & landmark accent pools placed across signature West Hanoi corridors
+        // (automatically stay disabled during daylight for zero runtime cost, illuminating the city from dusk to dawn!)
         private static readonly Vector3[] KeyHanoiStreetPoolPositions =
         {
             new Vector3(-150f, 7.2f, -120f),  // Làng Phú Đô porch / scooter apron
+            new Vector3(-131f, 7.6f,  -56f),  // Cây xăng Lê Quang Đạo
             new Vector3(-150f, 8.2f,   15f),  // Đường Lê Quang Đạo / Sân Mỹ Đình
             new Vector3( -65f, 7.6f,  -12f),  // Phố Đình Thôn (Chỗ làm của Linh)
             new Vector3(  10f, 8.5f,  -15f),  // Ngã tư Phạm Hùng — Landmark 72
+            new Vector3(  48f, 18.0f, -26f),  // Landmark 72 night facade accent glow
+            new Vector3(  62f, 7.2f,   78f),  // Quán Café Gặp Khách
             new Vector3(  10f, 8.5f,  118f),  // Đường Phạm Hùng / Bến xe Mỹ Đình
             new Vector3(  10f, 8.5f,  245f),  // Cầu vượt Mai Dịch
             new Vector3(  10f, 8.5f,  365f),  // Ngã tư Phạm Văn Đồng — Hoàng Quốc Việt
-            new Vector3( 135f, 7.6f,  356f)   // Mặt tiền Cao ốc 789 (147 Hoàng Quốc Việt)
+            new Vector3( 106f, 7.5f,  351f),  // Quán Phở 789 / phố Hoàng Quốc Việt
+            new Vector3( 135f, 8.0f,  356f),  // Mặt tiền Cao ốc 789 (147 Hoàng Quốc Việt)
+            new Vector3( 164f, 7.5f,  351f)   // Cửa hàng Tạp hóa 789
         };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -450,6 +461,10 @@ namespace PRJ3.Simulator
             {
                 BuildNightStreetPoolLights();
             }
+            if (Application.isPlaying)
+            {
+                BuildNightStarDome();
+            }
         }
 
         private void Start()
@@ -476,6 +491,18 @@ namespace PRJ3.Simulator
                 }
                 Destroy(_runtimeSkybox);
                 _runtimeSkybox = null;
+            }
+
+            if (_starDomeMaterial != null)
+            {
+                Destroy(_starDomeMaterial);
+                _starDomeMaterial = null;
+            }
+
+            if (_starDomeMesh != null)
+            {
+                Destroy(_starDomeMesh);
+                _starDomeMesh = null;
             }
 
             if (_instance == this)
@@ -505,15 +532,28 @@ namespace PRJ3.Simulator
             }
             else if (NightFactor > 0.05f)
             {
-                // Keep newly spawned scooters/headlights boosted smoothly at night
+                // Keep newly spawned scooters/headlights boosted smoothly at night and star dome centered
                 UpdateNightLights(NightFactor);
+                UpdateNightStarDome(NightFactor, GetCurrentRainIntensity());
             }
         }
 
         /// <summary>
+        /// Immediately re-applies the active time-of-day lighting and current weather tint
+        /// (called by <see cref="HanoiWeatherAndDayNight"/> when weather transitions).
+        /// </summary>
+        public void RefreshAtmosphereNow()
+        {
+            float hours = GoldmoonGameState.Instance != null
+                ? GoldmoonGameState.Instance.TimeOfDayHours
+                : CurrentTimeOfDayHours;
+            ApplyTimeOfDay(hours);
+        }
+
+        /// <summary>
         /// Immediately evaluates and applies Hanoi sun/moon rotation, procedural skybox,
-        /// exponential-squared atmospheric fog, ambient trilight, streetlamps, and headlight boost
-        /// for the given <paramref name="hours"/> (0..24).
+        /// exponential-squared atmospheric fog, ambient trilight, starry night dome, weather tint,
+        /// streetlamps, and headlight boost for the given <paramref name="hours"/> (0..24).
         /// </summary>
         public void ApplyTimeOfDay(float hours)
         {
@@ -529,44 +569,71 @@ namespace PRJ3.Simulator
             SunsetFactor = ComputeSunsetFactor(hours);
             CurrentAtmospherePhase = ResolvePhaseName(hours);
 
+            // Weather atmosphere modifiers (subtle darkening + cool slate-blue fog & ambient while overcast/raining)
+            float rainFactor = GetCurrentRainIntensity();
+            float overcastFactor = GetCurrentOvercastIntensity();
+            float weatherDarken = Mathf.Clamp01(Mathf.Max(overcastFactor * 0.65f, rainFactor));
+
+            Color rainSlateSky = Color.Lerp(
+                new Color(0.36f, 0.43f, 0.52f, 1f),
+                new Color(0.04f, 0.06f, 0.13f, 1f),
+                NightFactor);
+            Color rainSlateFog = Color.Lerp(
+                new Color(0.50f, 0.57f, 0.66f, 1f),
+                new Color(0.05f, 0.08f, 0.14f, 1f),
+                NightFactor);
+            Color rainAmbientSky = Color.Lerp(
+                new Color(0.45f, 0.52f, 0.62f, 1f),
+                new Color(0.09f, 0.12f, 0.22f, 1f),
+                NightFactor);
+
             // 1. Directional Sun / Moonlight
             if (sunLight != null)
             {
                 sunLight.transform.rotation = Quaternion.Euler(sample.SunElevation, sample.SunAzimuth, 0f);
-                sunLight.color = sample.LightColor;
-                sunLight.intensity = sample.LightIntensity;
-                sunLight.shadowStrength = sample.ShadowStrength;
+                sunLight.color = Color.Lerp(sample.LightColor, new Color(0.76f, 0.83f, 0.92f, 1f), weatherDarken * 0.45f);
+                sunLight.intensity = sample.LightIntensity * Mathf.Lerp(1.0f, 0.56f, weatherDarken);
+                sunLight.shadowStrength = sample.ShadowStrength * Mathf.Lerp(1.0f, 0.42f, weatherDarken);
                 RenderSettings.sun = sunLight;
             }
 
             // 2. Procedural Skybox (runtime clone only — never dirties .mat assets on disk)
             if (_runtimeSkybox != null)
             {
+                Color finalSkyTint = Color.Lerp(sample.SkyTint, rainSlateSky, weatherDarken * 0.68f);
+                Color finalSkyGround = Color.Lerp(sample.SkyGround, rainSlateSky * 0.65f, weatherDarken * 0.55f);
+                float finalExposure = sample.SkyExposure * Mathf.Lerp(1.0f, 0.72f, weatherDarken);
+                float finalSunSize = sample.SunSize * Mathf.Lerp(1.0f, 0.35f, rainFactor);
+
                 if (_runtimeSkybox.HasProperty(SunSizeProp))
-                    _runtimeSkybox.SetFloat(SunSizeProp, sample.SunSize);
+                    _runtimeSkybox.SetFloat(SunSizeProp, finalSunSize);
                 if (_runtimeSkybox.HasProperty(AtmosphereThicknessProp))
                     _runtimeSkybox.SetFloat(AtmosphereThicknessProp, sample.AtmosphereThickness);
                 if (_runtimeSkybox.HasProperty(SkyTintProp))
-                    _runtimeSkybox.SetColor(SkyTintProp, sample.SkyTint);
+                    _runtimeSkybox.SetColor(SkyTintProp, finalSkyTint);
                 if (_runtimeSkybox.HasProperty(GroundColorProp))
-                    _runtimeSkybox.SetColor(GroundColorProp, sample.SkyGround);
+                    _runtimeSkybox.SetColor(GroundColorProp, finalSkyGround);
                 if (_runtimeSkybox.HasProperty(ExposureProp))
-                    _runtimeSkybox.SetFloat(ExposureProp, sample.SkyExposure);
+                    _runtimeSkybox.SetFloat(ExposureProp, finalExposure);
             }
 
             // 3. Ambient Trilight
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = sample.AmbientSky;
-            RenderSettings.ambientEquatorColor = sample.AmbientEquator;
-            RenderSettings.ambientGroundColor = sample.AmbientGround;
+            RenderSettings.ambientSkyColor = Color.Lerp(sample.AmbientSky, rainAmbientSky, weatherDarken * 0.55f);
+            RenderSettings.ambientEquatorColor = Color.Lerp(sample.AmbientEquator, rainSlateFog, weatherDarken * 0.50f);
+            RenderSettings.ambientGroundColor = Color.Lerp(sample.AmbientGround, rainSlateSky * 0.45f, weatherDarken * 0.45f);
 
-            // 4. Subtle Atmospheric Horizon Fog (ExponentialSquared, ~0.0014f tuned for 840m West Hanoi!)
+            // 4. Atmospheric Horizon Fog (ExponentialSquared — cool slate-blue tint when raining!)
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = Mathf.Clamp(baseFogDensity * sample.FogDensityMultiplier, 0.0008f, 0.0025f);
-            RenderSettings.fogColor = sample.FogColor;
+            float weatherFogBoost = 1.0f + (overcastFactor * 0.18f) + (rainFactor * 0.55f);
+            RenderSettings.fogDensity = Mathf.Clamp(baseFogDensity * sample.FogDensityMultiplier * weatherFogBoost, 0.0008f, 0.0042f);
+            RenderSettings.fogColor = Color.Lerp(sample.FogColor, rainSlateFog, Mathf.Clamp01(overcastFactor * 0.30f + rainFactor * 0.68f));
 
-            // 5. Streetlamps & Scooter Headlights night boost
+            // 5. Starry Night Overhead Dome (visible during clear Hanoi nights 19:45–05:30)
+            UpdateNightStarDome(NightFactor, rainFactor);
+
+            // 6. Streetlamps, Building Night Accents & Scooter Headlights boost
             bool isNightNow = AreNightLightsActive;
             if (isNightNow != _wasNightMode)
             {
@@ -648,23 +715,166 @@ namespace PRJ3.Simulator
             container.transform.SetParent(transform, false);
 
             Color warmSodium = new Color(1.00f, 0.78f, 0.44f, 1f);
+            Color warmBuildingGlow = new Color(1.00f, 0.88f, 0.68f, 1f);
             for (int i = 0; i < KeyHanoiStreetPoolPositions.Length; i++)
             {
+                Vector3 pos = KeyHanoiStreetPoolPositions[i];
+                bool isBuildingAccent = pos.y >= 12f;
+
                 GameObject lampGo = new GameObject($"StreetLampLight_{i}");
                 lampGo.transform.SetParent(container.transform, false);
-                lampGo.transform.position = KeyHanoiStreetPoolPositions[i];
+                lampGo.transform.position = pos;
 
                 Light point = lampGo.AddComponent<Light>();
                 point.type = LightType.Point;
-                point.color = warmSodium;
-                point.range = 34f;
+                point.color = isBuildingAccent ? warmBuildingGlow : warmSodium;
+                point.range = isBuildingAccent ? 48f : 38f;
                 point.intensity = 0f;
                 point.shadows = LightShadows.None;
                 point.enabled = false;
 
                 _nightPoolLights.Add(point);
-                _lampBaseIntensity[point] = 18f;
+                _lampBaseIntensity[point] = isBuildingAccent ? 28f : 22f;
             }
+        }
+
+        private void BuildNightStarDome()
+        {
+            if (_starDomeRoot != null)
+            {
+                return;
+            }
+
+            const int starCount = 140;
+            const float domeRadius = 230f;
+
+            _starDomeRoot = new GameObject("HanoiNightStarDome");
+            _starDomeRoot.transform.SetParent(transform, false);
+
+            MeshFilter mf = _starDomeRoot.AddComponent<MeshFilter>();
+            MeshRenderer mr = _starDomeRoot.AddComponent<MeshRenderer>();
+
+            _starDomeMesh = new Mesh { name = "HanoiStarDomeMesh" };
+            Vector3[] vertices = new Vector3[starCount * 4];
+            Color[] colors = new Color[starCount * 4];
+            int[] triangles = new int[starCount * 6];
+
+            System.Random rng = new System.Random(2026789);
+            for (int i = 0; i < starCount; i++)
+            {
+                // Distribute stars cleanly across the upper hemisphere (elevation 14°..85°)
+                float azimuth = (float)(rng.NextDouble() * Math.PI * 2.0d);
+                float elevDeg = Mathf.Lerp(14f, 85f, Mathf.Pow((float)rng.NextDouble(), 0.75f));
+                float elevRad = elevDeg * Mathf.Deg2Rad;
+
+                float cosElev = Mathf.Cos(elevRad);
+                Vector3 dir = new Vector3(
+                    Mathf.Cos(azimuth) * cosElev,
+                    Mathf.Sin(elevRad),
+                    Mathf.Sin(azimuth) * cosElev);
+
+                Vector3 center = dir * domeRadius;
+                Vector3 right = Vector3.Cross(Vector3.up, dir);
+                if (right.sqrMagnitude < 0.001f) right = Vector3.right;
+                right.Normalize();
+                Vector3 up = Vector3.Cross(dir, right).normalized;
+
+                float size = Mathf.Lerp(0.45f, 1.15f, (float)rng.NextDouble());
+                float brightness = Mathf.Lerp(0.55f, 1.0f, (float)rng.NextDouble());
+                float tintShift = (float)rng.NextDouble();
+                Color starCol = Color.Lerp(
+                    new Color(0.84f, 0.91f, 1.0f, brightness),
+                    new Color(1.0f, 0.94f, 0.80f, brightness),
+                    tintShift);
+
+                int vIdx = i * 4;
+                vertices[vIdx + 0] = center - right * size - up * size;
+                vertices[vIdx + 1] = center + right * size - up * size;
+                vertices[vIdx + 2] = center + right * size + up * size;
+                vertices[vIdx + 3] = center - right * size + up * size;
+
+                colors[vIdx + 0] = starCol;
+                colors[vIdx + 1] = starCol;
+                colors[vIdx + 2] = starCol;
+                colors[vIdx + 3] = starCol;
+
+                int tIdx = i * 6;
+                // Clockwise winding when viewed from inside the dome (Unity left-handed front face)
+                triangles[tIdx + 0] = vIdx + 0;
+                triangles[tIdx + 1] = vIdx + 3;
+                triangles[tIdx + 2] = vIdx + 2;
+                triangles[tIdx + 3] = vIdx + 0;
+                triangles[tIdx + 4] = vIdx + 2;
+                triangles[tIdx + 5] = vIdx + 1;
+            }
+
+            _starDomeMesh.vertices = vertices;
+            _starDomeMesh.colors = colors;
+            _starDomeMesh.triangles = triangles;
+            _starDomeMesh.RecalculateBounds();
+            mf.sharedMesh = _starDomeMesh;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
+            _starDomeMaterial = new Material(shader) { name = "HanoiStarDomeMat_Runtime" };
+            if (_starDomeMaterial.HasProperty("_Surface")) _starDomeMaterial.SetFloat("_Surface", 1f);
+            if (_starDomeMaterial.HasProperty("_SrcBlend")) _starDomeMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (_starDomeMaterial.HasProperty("_DstBlend")) _starDomeMaterial.SetFloat("_DstBlend", (float)BlendMode.One);
+            if (_starDomeMaterial.HasProperty("_ZWrite")) _starDomeMaterial.SetFloat("_ZWrite", 0f);
+            if (_starDomeMaterial.HasProperty("_Cull")) _starDomeMaterial.SetFloat("_Cull", (float)CullMode.Off);
+            _starDomeMaterial.renderQueue = (int)RenderQueue.Transparent - 10;
+            _starDomeMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+
+            mr.sharedMaterial = _starDomeMaterial;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            _starDomeRoot.SetActive(false);
+        }
+
+        private void UpdateNightStarDome(float nightFactor, float rainFactor)
+        {
+            if (_starDomeRoot == null || _starDomeMaterial == null)
+            {
+                return;
+            }
+
+            float starAlpha = Mathf.InverseLerp(0.55f, 1.0f, nightFactor) * Mathf.Clamp01(1f - rainFactor * 1.15f);
+            bool showStars = starAlpha > 0.02f;
+            if (_starDomeRoot.activeSelf != showStars)
+            {
+                _starDomeRoot.SetActive(showStars);
+            }
+
+            if (!showStars)
+            {
+                return;
+            }
+
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                Vector3 camPos = cam.transform.position;
+                _starDomeRoot.transform.position = new Vector3(camPos.x, 0f, camPos.z);
+            }
+
+            Color col = new Color(0.92f, 0.95f, 1.0f, starAlpha * 0.85f);
+            if (_starDomeMaterial.HasProperty(BaseColorProp)) _starDomeMaterial.SetColor(BaseColorProp, col);
+            if (_starDomeMaterial.HasProperty(ColorProp)) _starDomeMaterial.SetColor(ColorProp, col);
+        }
+
+        private static float GetCurrentRainIntensity()
+        {
+            return HanoiWeatherAndDayNight.Instance != null
+                ? Mathf.Clamp01(HanoiWeatherAndDayNight.Instance.RainIntensity01)
+                : 0f;
+        }
+
+        private static float GetCurrentOvercastIntensity()
+        {
+            return HanoiWeatherAndDayNight.Instance != null
+                ? Mathf.Clamp01(HanoiWeatherAndDayNight.Instance.OvercastIntensity01)
+                : 0f;
         }
 
         private void DiscoverSceneLights()
@@ -758,8 +968,8 @@ namespace PRJ3.Simulator
             }
 
             // 4. Scooter / vehicle headlights intensity boost at dusk & night
-            float headlightBoost = Mathf.Lerp(1.0f, 2.0f, lampWeight);
-            float headlightRangeBoost = Mathf.Lerp(1.0f, 1.35f, lampWeight);
+            float headlightBoost = Mathf.Lerp(1.0f, 2.35f, lampWeight);
+            float headlightRangeBoost = Mathf.Lerp(1.0f, 1.50f, lampWeight);
 
             for (int i = RegisteredHeadlights.Count - 1; i >= 0; i--)
             {
@@ -887,14 +1097,14 @@ namespace PRJ3.Simulator
 
         private static float ComputeSunsetFactor(float hours)
         {
-            if (hours < 17.0f || hours > 19.25f)
+            if (hours < 17.15f || hours > 19.25f)
             {
                 return 0f;
             }
 
             if (hours <= 18.25f)
             {
-                return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(17.0f, 18.25f, hours));
+                return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(17.15f, 18.25f, hours));
             }
 
             return Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(18.25f, 19.25f, hours));
@@ -902,10 +1112,12 @@ namespace PRJ3.Simulator
 
         private static string ResolvePhaseName(float hours)
         {
-            if (hours >= 5.5f && hours < 9.5f) return "Sáng sớm Hà Nội";
-            if (hours >= 9.5f && hours < 14.5f) return "Trưa nắng Hà Nội";
+            if (hours >= 6.0f && hours < 7.5f) return "Bình minh Hà Nội";
+            if (hours >= 7.5f && hours < 10.5f) return "Sáng nắng Hà Nội";
+            if (hours >= 10.5f && hours < 14.5f) return "Trưa nắng Hà Nội";
             if (hours >= 14.5f && hours < 17.25f) return "Chiều Tây Hà Nội";
-            if (hours >= 17.25f && hours < 19.0f) return "Hoàng hôn giờ cao điểm";
+            if (hours >= 17.25f && hours < 18.75f) return "Hoàng hôn Hà Nội";
+            if (hours >= 18.75f && hours < 19.75f) return "Chạng vạng Hà Nội";
             return "Đêm Hà Nội";
         }
     }

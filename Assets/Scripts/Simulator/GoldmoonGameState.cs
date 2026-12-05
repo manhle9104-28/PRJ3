@@ -13,8 +13,10 @@ namespace PRJ3.Simulator
     public class GoldmoonGameState : MonoBehaviour
     {
         public const int TotalDaysInMonth = 30;
+        public const long StartingCashVnd = 1_000_000L;
         private const string SavePrefsKey = "PRJ3_GoldmoonGameState_v1";
         private const int MaxStoredLeads = 80;
+        private const int MaxStoredPhoneMessages = 60;
         private const float HungerDrainPerHour = 4.2f;
         private const float ThirstDrainPerHour = 6.0f;
         private const float FatigueRisePerHour = 4.8f;
@@ -94,10 +96,33 @@ namespace PRJ3.Simulator
         public bool IsWorkHours => TimeOfDayHours >= 9.0f && TimeOfDayHours < 17.5f;
         public bool IsSleepBlockedHour => TimeOfDayHours >= 23.5f || TimeOfDayHours < 6.5f;
 
+        private bool _hasCompletedOpening;
+
         public bool IsLinhRidingWithPlayer { get; private set; }
         public bool IsOnFloor18 { get; private set; }
+        public bool IsOnHomeFloor4 { get; private set; } = true;
+        public bool IsInTower789Basement { get; private set; } = false;
         public bool HasFloor18Card { get; private set; }
         public bool HasCccd { get; private set; } = true;
+
+        public long CashVnd { get; private set; } = StartingCashVnd;
+        public long DebtVnd { get; private set; } = 0L;
+        public float SavedScooterFuelPercent { get; set; } = 100f;
+
+        public bool HasCompletedOpening
+        {
+            get => _hasCompletedOpening;
+            set
+            {
+                if (_hasCompletedOpening == value)
+                {
+                    return;
+                }
+
+                _hasCompletedOpening = value;
+                NotifyStateChanged();
+            }
+        }
 
         public float Health { get; private set; } = 100f;
         public float Hunger { get; private set; } = 72f;
@@ -118,10 +143,12 @@ namespace PRJ3.Simulator
         public DayStage CurrentStage { get; private set; } = DayStage.MorningWakeUp;
         public List<SalesLead> Leads { get; } = new List<SalesLead>();
         public List<ActiveLedContract> Contracts { get; } = new List<ActiveLedContract>();
+        public List<PhoneMessageEntry> PhoneMessages { get; } = new List<PhoneMessageEntry>();
 
         public event Action StateChanged;
         public event Action<string, string> DialogueRequested;
         public event Action<bool> Floor18TransitionRequested;
+        public event Action<string> ElevatorTransitionRequested;
         public event Action<string> ToastRequested;
         public event Action<FirstPersonActionAnimType> FirstPersonActionAnimRequested;
         public event Action<float> CrashFeedbackRequested;
@@ -159,10 +186,14 @@ namespace PRJ3.Simulator
                 _lastBroadcastMinute = GetTotalMinutes();
             }
 
+            SeedInitialPhoneMessagesIfEmpty();
+
             Floor18TeleportRegistry.EnsureSubscribed();
             if (Application.isPlaying)
             {
                 HanoiTimeOfDayLighting.EnsureInstance();
+                HanoiWeatherAndDayNight.EnsureInstance();
+                HanoiPoliceController.EnsureInstance();
             }
         }
 
@@ -285,6 +316,11 @@ namespace PRJ3.Simulator
                 {
                     return "Đánh răng & rửa mặt buổi sáng";
                 }
+
+                if (IsOnHomeFloor4)
+                {
+                    return "Đi thang máy từ Tầng 4 xuống Tầng 1 lấy xe máy chở Linh";
+                }
             }
 
             if (!Today.DroppedLinhAtDinhThon && !Today.ExchangedCccdForCard18 && !IsOnFloor18 && TimeOfDayHours < 17.0f)
@@ -307,7 +343,9 @@ namespace PRJ3.Simulator
 
                 if (HasFloor18Card)
                 {
-                    return "Trả thẻ tầng 18 lấy lại CCCD tại Lễ tân 789";
+                    return IsInTower789Basement
+                        ? "Đi thang máy Hầm B1 lên Sảnh Tầng 1 trả thẻ tầng 18"
+                        : "Trả thẻ tầng 18 lấy lại CCCD tại Lễ tân 789";
                 }
 
                 if (!Today.PickedUpLinh && (Today.DroppedLinhAtDinhThon || TimeOfDayHours >= 17.5f))
@@ -315,6 +353,11 @@ namespace PRJ3.Simulator
                     return IsRushHour
                         ? "Đón Linh tại Đình Thôn (Đang tắc đường giờ cao điểm!)"
                         : "Đón Linh tại Đình Thôn về nhà";
+                }
+
+                if (!IsOnHomeFloor4)
+                {
+                    return "Về Nhà Phú Đô đi thang máy từ Tầng 1 lên phòng trọ Tầng 4";
                 }
 
                 if (!Today.CookedDinner)
@@ -343,6 +386,11 @@ namespace PRJ3.Simulator
             // Workday phase before 17:30
             if (!Today.CheckedInFingerprint)
             {
+                if (IsInTower789Basement)
+                {
+                    return "Đi thang máy từ Hầm B1 lên Sảnh Tầng 1 Cao ốc 789";
+                }
+
                 if (!HasFloor18Card)
                 {
                     return "Tới Cao ốc 789 (147 Hoàng Quốc Việt) đổi CCCD lấy thẻ tầng 18";
@@ -376,6 +424,11 @@ namespace PRJ3.Simulator
                 return IsOnFloor18
                     ? $"Xuống tầng 1 ra Quán Cafe gặp {meetingLead.ContactName} chốt HĐ"
                     : $"Gặp {meetingLead.ContactName} ({meetingLead.CompanyName}) tại Quán Cafe ký HĐ LED";
+            }
+
+            if (IsInTower789Basement && !IsOnFloor18)
+            {
+                return "Đi thang máy từ Hầm B1 lên Sảnh Tầng 1 Cao ốc 789";
             }
 
             if (!HasFloor18Card && !IsOnFloor18)
@@ -418,6 +471,11 @@ namespace PRJ3.Simulator
                 {
                     return StationType.BathroomSink;
                 }
+
+                if (IsOnHomeFloor4)
+                {
+                    return StationType.HomeElevator4To1;
+                }
             }
 
             if (!Today.DroppedLinhAtDinhThon && !Today.ExchangedCccdForCard18 && !IsOnFloor18 && TimeOfDayHours < 17.0f)
@@ -440,12 +498,19 @@ namespace PRJ3.Simulator
 
                 if (HasFloor18Card)
                 {
-                    return StationType.Tower789Reception;
+                    return IsInTower789Basement
+                        ? StationType.Tower789BasementElevatorUp
+                        : StationType.Tower789Reception;
                 }
 
                 if (!Today.PickedUpLinh && (Today.DroppedLinhAtDinhThon || TimeOfDayHours >= 17.5f))
                 {
                     return StationType.DinhThonStop;
+                }
+
+                if (!IsOnHomeFloor4)
+                {
+                    return StationType.HomeElevator1To4;
                 }
 
                 if (!Today.CookedDinner)
@@ -473,6 +538,11 @@ namespace PRJ3.Simulator
 
             if (!Today.CheckedInFingerprint)
             {
+                if (IsInTower789Basement)
+                {
+                    return StationType.Tower789BasementElevatorUp;
+                }
+
                 if (!HasFloor18Card)
                 {
                     return StationType.Tower789Reception;
@@ -499,6 +569,11 @@ namespace PRJ3.Simulator
             if (GetBookableMeetingLeadNow() != null)
             {
                 return IsOnFloor18 ? StationType.Elevator18ToGround : StationType.ClientMeetingCafe;
+            }
+
+            if (IsInTower789Basement && !IsOnFloor18)
+            {
+                return StationType.Tower789BasementElevatorUp;
             }
 
             if (!HasFloor18Card && !IsOnFloor18)
@@ -598,6 +673,340 @@ namespace PRJ3.Simulator
             NotifyStateChanged();
         }
 
+        public void ShowToast(string message)
+        {
+            if (!string.IsNullOrEmpty(message))
+            {
+                RaiseToast(message);
+            }
+        }
+
+        public void AddPhoneMessage(string sender, string body, bool isCoopPeer = false)
+        {
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return;
+            }
+
+            PhoneMessages.Add(new PhoneMessageEntry
+            {
+                Sender = string.IsNullOrWhiteSpace(sender) ? "Hệ thống" : sender,
+                Body = body.Trim(),
+                TimeText = GetFormattedTime(),
+                IsFromCoopPeer = isCoopPeer
+            });
+
+            while (PhoneMessages.Count > MaxStoredPhoneMessages)
+            {
+                PhoneMessages.RemoveAt(0);
+            }
+
+            NotifyStateChanged();
+        }
+
+        public bool TrySpendCash(long amountVnd, out string error)
+        {
+            if (amountVnd <= 0L)
+            {
+                error = string.Empty;
+                return true;
+            }
+
+            if (CashVnd < amountVnd)
+            {
+                error = $"Không đủ tiền mặt! Cần {SalesPipelineEngine.FormatVnd(amountVnd)} (hiện có {SalesPipelineEngine.FormatVnd(CashVnd)}).";
+                RaiseToast(error);
+                return false;
+            }
+
+            CashVnd -= amountVnd;
+            error = string.Empty;
+            NotifyStateChanged();
+            return true;
+        }
+
+        public void PayFineOrIncurDebt(long fineVnd, out long paidCash, out long addedDebt)
+        {
+            paidCash = 0L;
+            addedDebt = 0L;
+
+            if (fineVnd <= 0L)
+            {
+                return;
+            }
+
+            paidCash = Math.Min(Math.Max(0L, CashVnd), fineVnd);
+            CashVnd = Math.Max(0L, CashVnd - paidCash);
+            addedDebt = fineVnd - paidCash;
+            if (addedDebt > 0L)
+            {
+                DebtVnd += addedDebt;
+            }
+
+            NotifyStateChanged();
+        }
+
+        public bool TryRepayDebt(out string feedback)
+        {
+            if (DebtVnd <= 0L)
+            {
+                feedback = "Bạn hiện không có khoản nợ nào!";
+                RaiseToast(feedback);
+                return false;
+            }
+
+            if (CashVnd <= 0L)
+            {
+                feedback = "Chưa có tiền mặt để trả nợ. Hãy chốt hợp đồng LED để nhận hoa hồng 6%!";
+                RaiseToast(feedback);
+                return false;
+            }
+
+            long repay = Math.Min(CashVnd, DebtVnd);
+            CashVnd -= repay;
+            DebtVnd -= repay;
+
+            feedback = DebtVnd == 0L
+                ? $"Đã thanh toán toàn bộ {SalesPipelineEngine.FormatVnd(repay)} tiền nợ! Không còn dư nợ."
+                : $"Đã trả {SalesPipelineEngine.FormatVnd(repay)} tiền nợ (Còn nợ {SalesPipelineEngine.FormatVnd(DebtVnd)}).";
+
+            AddPhoneMessage("Ví tiền", feedback, false);
+            RaiseToast(feedback);
+            SaveProgress();
+            NotifyStateChanged();
+            return true;
+        }
+
+        public bool PerformBuyShopItem(ShopItemId item, out string feedback)
+        {
+            if (IsMonthEnded)
+            {
+                feedback = "Tháng làm việc đã kết thúc.";
+                return false;
+            }
+
+            long cost;
+            float hungerDelta = 0f;
+            float thirstDelta = 0f;
+            float fatigueDelta = 0f;
+            string itemName;
+            string statSummary;
+
+            switch (item)
+            {
+                case ShopItemId.WaterBottle:
+                    cost = 10_000L;
+                    thirstDelta = 50f;
+                    itemName = "Nước suối lạnh";
+                    statSummary = "+50% Khát";
+                    break;
+
+                case ShopItemId.IcedMilkCoffee:
+                    cost = 25_000L;
+                    thirstDelta = 30f;
+                    fatigueDelta = -25f;
+                    itemName = "Cà phê sữa đá";
+                    statSummary = "+30% Khát, -25% Mệt";
+                    break;
+
+                case ShopItemId.SnacksBanhMi:
+                    cost = 20_000L;
+                    hungerDelta = 35f;
+                    fatigueDelta = -5f;
+                    itemName = "Bánh mì & Bánh kẹo";
+                    statSummary = "+35% Đói, -5% Mệt";
+                    break;
+
+                case ShopItemId.EnergyDrink:
+                    cost = 15_000L;
+                    thirstDelta = 35f;
+                    fatigueDelta = -20f;
+                    itemName = "Nước tăng lực";
+                    statSummary = "+35% Khát, -20% Mệt";
+                    break;
+
+                default:
+                    feedback = "Mặt hàng không hợp lệ.";
+                    return false;
+            }
+
+            if (!TrySpendCash(cost, out string spendError))
+            {
+                feedback = spendError;
+                return false;
+            }
+
+            if (hungerDelta != 0f) AdjustHunger(hungerDelta);
+            if (thirstDelta != 0f) AdjustThirst(thirstDelta);
+            if (fatigueDelta != 0f) AdjustFatigue(fatigueDelta);
+            AdvanceTimeMinutes(3);
+
+            feedback = $"Đã mua {itemName} (-{SalesPipelineEngine.FormatVnd(cost)}) • {statSummary}.";
+            RaiseToast(feedback);
+            RecomputeStage();
+            NotifyStateChanged();
+            return true;
+        }
+
+        public bool PerformEatPho789(out string feedback)
+        {
+            if (IsMonthEnded)
+            {
+                feedback = "Tháng làm việc đã kết thúc.";
+                return false;
+            }
+
+            const long phoPriceVnd = 45_000L;
+            if (!TrySpendCash(phoPriceVnd, out string spendError))
+            {
+                feedback = spendError;
+                return false;
+            }
+
+            AdjustHunger(55f);
+            AdjustThirst(20f);
+            AdjustFatigue(-12f);
+            AdjustHealth(10f);
+            AdvanceTimeMinutes(20);
+
+            if (IsLunchBreak && Today != null && !Today.AteLunchOrRested)
+            {
+                Today.AteLunchOrRested = true;
+            }
+
+            FirstPersonActionAnimRequested?.Invoke(FirstPersonActionAnimType.EatPho);
+            feedback = "Đã ăn Phở Bò 789 nóng hổi (-45,000 đ • +55% Đói, +20% Khát, -12% Mệt, +10% Máu)!";
+            RaiseDialogue("Chủ quán Phở 789", "Phở bò tái chín nước dùng ninh xương nóng hổi đây em! Ăn no lấy sức chốt hợp đồng LED Goldmoon nhé!");
+            RaiseToast(feedback);
+            RecomputeStage();
+            NotifyStateChanged();
+            return true;
+        }
+
+        public bool PerformRefuelScooter(float targetFuelPercent, long costVnd, out string feedback)
+        {
+            if (IsMonthEnded)
+            {
+                feedback = "Tháng làm việc đã kết thúc.";
+                return false;
+            }
+
+            float clampedTarget = Mathf.Clamp(targetFuelPercent, 0f, 100f);
+            if (costVnd > 0L && !TrySpendCash(costVnd, out string spendError))
+            {
+                feedback = spendError;
+                return false;
+            }
+
+            SavedScooterFuelPercent = clampedTarget;
+            AdvanceTimeMinutes(4);
+
+            feedback = costVnd > 0L
+                ? $"Đã đổ xăng tại Cây xăng Lê Quang Đạo lên {Mathf.RoundToInt(clampedTarget)}% (-{SalesPipelineEngine.FormatVnd(costVnd)})."
+                : $"Bình xăng xe máy đã đạt {Mathf.RoundToInt(clampedTarget)}%.";
+            RaiseToast(feedback);
+            RecomputeStage();
+            NotifyStateChanged();
+            return true;
+        }
+
+        public void PerformHomeElevator(bool goingDownTo1)
+        {
+            if (IsMonthEnded)
+            {
+                return;
+            }
+
+            Floor18TeleportRegistry.EnsureSubscribed();
+            IsOnHomeFloor4 = !goingDownTo1;
+            IsOnFloor18 = false;
+            IsInTower789Basement = false;
+            AdvanceTimeMinutes(1);
+
+            string transitionKey = goingDownTo1 ? "Home4To1" : "Home1To4";
+            ElevatorTransitionRequested?.Invoke(transitionKey);
+            Floor18TeleportRegistry.EnsurePlayerAtElevatorTarget(transitionKey);
+
+            RaiseToast(goingDownTo1
+                ? "Thang máy Nhà Phú Đô: Tầng 4 → Sảnh Tầng 1 (ra sân lấy xe máy)."
+                : "Thang máy Nhà Phú Đô: Sảnh Tầng 1 → Phòng trọ Tầng 4.");
+            RecomputeStage();
+            NotifyStateChanged();
+        }
+
+        public void PerformTower789BasementElevator(bool goingUpToGround)
+        {
+            if (IsMonthEnded)
+            {
+                return;
+            }
+
+            Floor18TeleportRegistry.EnsureSubscribed();
+            IsInTower789Basement = !goingUpToGround;
+            IsOnFloor18 = false;
+            IsOnHomeFloor4 = false;
+            AdvanceTimeMinutes(1);
+
+            string transitionKey = goingUpToGround ? "Tower789B1ToGround" : "Tower789GroundToB1";
+            ElevatorTransitionRequested?.Invoke(transitionKey);
+            Floor18TeleportRegistry.EnsurePlayerAtElevatorTarget(transitionKey);
+
+            RaiseToast(goingUpToGround
+                ? "Thang máy Cao ốc 789: Hầm gửi xe B1 → Sảnh Lễ tân Tầng 1."
+                : "Thang máy Cao ốc 789: Sảnh Tầng 1 → Hầm gửi xe B1.");
+            RecomputeStage();
+            NotifyStateChanged();
+        }
+
+        public void ResolvePoliceViolation(long baseFineVnd, bool negotiatedQuickRule, bool argued, out string outcome)
+        {
+            long safeBase = Math.Max(0L, baseFineVnd);
+            long effectiveFine = negotiatedQuickRule ? safeBase / 2L : safeBase;
+
+            PayFineOrIncurDebt(effectiveFine, out long paidCash, out long addedDebt);
+
+            if (argued)
+            {
+                AdvanceTimeMinutes(20);
+            }
+            else
+            {
+                AdvanceTimeMinutes(5);
+            }
+
+            string debtSuffix = addedDebt > 0L
+                ? $" Thiếu tiền mặt nên ghi nợ {SalesPipelineEngine.FormatVnd(addedDebt)} (vào Điện thoại [P] → Ví tiền để trả nợ sau)."
+                : string.Empty;
+
+            if (negotiatedQuickRule)
+            {
+                outcome =
+                    $"CSGT đồng ý giảm 50% theo phương án xử lý nhanh: mức nộp {SalesPipelineEngine.FormatVnd(effectiveFine)} " +
+                    $"(trả tiền mặt {SalesPipelineEngine.FormatVnd(paidCash)}).{debtSuffix} Nhớ đi đúng làn bên phải nhé!";
+            }
+            else if (argued)
+            {
+                outcome =
+                    $"Tranh cãi bất thành! Bạn phải nộp đủ 100% mức phạt {SalesPipelineEngine.FormatVnd(effectiveFine)} " +
+                    $"(trả tiền mặt {SalesPipelineEngine.FormatVnd(paidCash)}) và mất thêm 20 phút lập biên bản!{debtSuffix}";
+            }
+            else
+            {
+                outcome =
+                    $"Bạn đã chấp hành nộp phạt đủ {SalesPipelineEngine.FormatVnd(effectiveFine)} theo quy định " +
+                    $"(trả tiền mặt {SalesPipelineEngine.FormatVnd(paidCash)}).{debtSuffix}";
+            }
+
+            AddPhoneMessage("CSGT Hà Nội", outcome, false);
+            RaiseToast(addedDebt > 0L
+                ? $"Xử phạt CSGT: -{SalesPipelineEngine.FormatVnd(paidCash)} tiền mặt, +{SalesPipelineEngine.FormatVnd(addedDebt)} nợ!"
+                : $"Đã nộp phạt CSGT -{SalesPipelineEngine.FormatVnd(paidCash)}.");
+
+            SaveProgress();
+            RecomputeStage();
+            NotifyStateChanged();
+        }
+
         /// <summary>
         /// Applies scooter crash impact damage based on collision speed, triggers HUD crash flash,
         /// and evacuates the player to Bệnh viện 19-8 if Health drops to 0.
@@ -641,6 +1050,8 @@ namespace PRJ3.Simulator
                 return;
             }
 
+            IsOnHomeFloor4 = false;
+            IsInTower789Basement = false;
             Today.DroppedLinhAtDinhThon = true;
             IsLinhRidingWithPlayer = false;
             AdvanceTimeMinutes(10);
@@ -667,6 +1078,9 @@ namespace PRJ3.Simulator
             {
                 return;
             }
+
+            IsOnHomeFloor4 = false;
+            IsInTower789Basement = false;
 
             if (!HasFloor18Card)
             {
@@ -711,16 +1125,21 @@ namespace PRJ3.Simulator
                 }
 
                 IsOnFloor18 = true;
+                IsOnHomeFloor4 = false;
+                IsInTower789Basement = false;
                 AdvanceTimeMinutes(3);
                 Floor18TransitionRequested?.Invoke(true);
+                ElevatorTransitionRequested?.Invoke("Tower789GroundTo18");
                 Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(true);
                 RaiseToast("Thang máy Cao ốc 789 → Tầng 18 (Goldmoon Media).");
             }
             else
             {
                 IsOnFloor18 = false;
+                IsInTower789Basement = false;
                 AdvanceTimeMinutes(3);
                 Floor18TransitionRequested?.Invoke(false);
+                ElevatorTransitionRequested?.Invoke("Tower78918ToGround");
                 Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(false);
 
                 if (TimeOfDayHours >= 17.5f && Today.CheckedInFingerprint && !Today.CheckedOutFingerprint)
@@ -893,6 +1312,8 @@ namespace PRJ3.Simulator
             }
 
             IsLinhRidingWithPlayer = false;
+            IsOnHomeFloor4 = true;
+            IsInTower789Basement = false;
             Today.CookedDinner = true;
             AdvanceTimeMinutes(35);
             AdjustFatigue(5f);
@@ -924,6 +1345,8 @@ namespace PRJ3.Simulator
             }
 
             IsLinhRidingWithPlayer = false;
+            IsOnHomeFloor4 = true;
+            IsInTower789Basement = false;
             Today.Showered = true;
             AdvanceTimeMinutes(20);
             AdjustFatigue(-20f);
@@ -954,6 +1377,8 @@ namespace PRJ3.Simulator
             }
 
             IsLinhRidingWithPlayer = false;
+            IsOnHomeFloor4 = true;
+            IsInTower789Basement = false;
             Today.AteDinner = true;
             AdvanceTimeMinutes(30);
             AdjustHunger(50f);
@@ -988,6 +1413,8 @@ namespace PRJ3.Simulator
             }
 
             IsLinhRidingWithPlayer = false;
+            IsOnHomeFloor4 = true;
+            IsInTower789Basement = false;
             Today.WashedDishes = true;
             AdvanceTimeMinutes(15);
             AdjustFatigue(3f);
@@ -1047,6 +1474,8 @@ namespace PRJ3.Simulator
             Today.ResetForNewDay();
             IsLinhRidingWithPlayer = false;
             IsOnFloor18 = false;
+            IsOnHomeFloor4 = true;
+            IsInTower789Basement = false;
             HasFloor18Card = false;
             HasCccd = true;
             Fatigue = 10f;
@@ -1071,7 +1500,14 @@ namespace PRJ3.Simulator
                 Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(false);
             }
 
-            RaiseDialogue("Linh", $"Chào buổi sáng ngày {CurrentDay}/{TotalDaysInMonth} anh ơi! Em rán xúc xích xong rồi, dậy ăn sáng nhé!");
+            if (HanoiWeatherAndDayNight.Instance != null)
+            {
+                HanoiWeatherAndDayNight.Instance.RollWeatherForDay(CurrentDay);
+            }
+
+            string morningMsg = $"Chào buổi sáng ngày {CurrentDay}/{TotalDaysInMonth} anh ơi! Em rán xúc xích xong rồi, dậy ăn sáng nhé!";
+            AddPhoneMessage("Linh", morningMsg, false);
+            RaiseDialogue("Linh", morningMsg);
             RaiseToast($"Ngày {CurrentDay}/{TotalDaysInMonth} — 07:00. Ngủ ngon hồi phục thể lực!");
             SaveProgress();
             RecomputeStage();
@@ -1212,6 +1648,214 @@ namespace PRJ3.Simulator
             return null;
         }
 
+        public MeetingDialogueTurn[] BuildMeetingScriptForLead(SalesLead lead)
+        {
+            string contact = lead != null && !string.IsNullOrWhiteSpace(lead.ContactName)
+                ? lead.ContactName
+                : "Khách hàng";
+            string company = lead != null && !string.IsNullOrWhiteSpace(lead.CompanyName)
+                ? lead.CompanyName
+                : "Quý doanh nghiệp";
+            IndustryType industry = lead != null ? lead.Industry : IndustryType.RealEstate;
+            string industryName = SalesPipelineEngine.GetIndustryNameVi(industry);
+            LedScreenId screenId = lead != null ? lead.ProposedScreen : LedScreenId.HoangQuocVietJunction;
+            LedScreenInfo screenInfo = SalesPipelineEngine.GetLedScreenInfo(screenId);
+            ContractDuration duration = lead != null ? lead.ProposedDuration : ContractDuration.OneMonth;
+            string durationLabel = SalesPipelineEngine.GetDurationLabelVi(duration);
+            long contractValue = lead != null && lead.ProposedTotalVnd > 0L
+                ? lead.ProposedTotalVnd
+                : SalesPipelineEngine.CalculateRecommendedTotalVnd(screenId, duration);
+            string priceStr = SalesPipelineEngine.FormatVnd(contractValue);
+
+            return new MeetingDialogueTurn[]
+            {
+                // Turn 1: Mở đầu & giới thiệu Goldmoon Media
+                new MeetingDialogueTurn
+                {
+                    ClientLine =
+                        $"Chào em, {contact} đại diện {company}. Anh/chị đọc qua báo giá màn {screenInfo.DisplayName} rồi — bên Goldmoon Media có điểm gì nổi bật hơn các đơn vị DOOH khác?",
+                    Options = new MeetingChoiceOption[]
+                    {
+                        new MeetingChoiceOption
+                        {
+                            Text = "Bên em ở tầng 18 Cao ốc 789, có nhiều màn LED đẹp tại Hà Nội, giá đang tốt lắm ạ.",
+                            PersuasionDelta = 1,
+                            ClientReaction = "Ừ, vị trí công ty rõ ràng là ổn, nhưng anh/chị muốn nghe sâu hơn về hiệu quả với tệp khách của bên mình."
+                        },
+                        new MeetingChoiceOption
+                        {
+                            Text = $"Goldmoon Media nắm vị trí vàng {screenInfo.DisplayName} ({screenInfo.SizeSpec}) — tiếp cận trực diện đúng tệp khách hàng ngành {industryName} giờ cao điểm.",
+                            PersuasionDelta = 2,
+                            ClientReaction = $"Nghe thuyết phục đấy! Đúng là tệp khách {industryName} của {company} đi qua trục này cực kỳ đông."
+                        },
+                        new MeetingChoiceOption
+                        {
+                            Text = "Màn này hot lắm, anh/chị ký nhanh hôm nay kẻo bên em bán mất slot cho đối thủ đấy!",
+                            PersuasionDelta = -1,
+                            ClientReaction = "Khoan đã em, bên anh/chị làm việc chuyên nghiệp chứ không thích bị ép ký vội như vậy đâu."
+                        }
+                    }
+                },
+                // Turn 2: Xử lý phản bác chi phí / hiệu quả màn LED
+                new MeetingDialogueTurn
+                {
+                    ClientLine =
+                        $"Thú thật mức {priceStr} cho gói {durationLabel} cũng không nhỏ. Làm sao bên {company} kiểm chứng được màn LED phát đủ tần suất và hiệu quả thực tế?",
+                    Options = new MeetingChoiceOption[]
+                    {
+                        new MeetingChoiceOption
+                        {
+                            Text = "Goldmoon cam kết 120 spots/ngày (15s), trực tiếp đi chụp ảnh & quay nghiệm thu tại màn LED gửi Zalo định kỳ kèm báo cáo lưu lượng minh bạch.",
+                            PersuasionDelta = 2,
+                            ClientReaction = "Tuyệt vời! Có ảnh nghiệm thu thực tế gửi Zalo trực tiếp thì bên anh/chị hoàn toàn yên tâm trình ban giám đốc."
+                        },
+                        new MeetingChoiceOption
+                        {
+                            Text = "Các hãng lớn trả gấp đôi vẫn chạy bình thường, mức này rẻ rồi nên anh/chị đừng lo hiệu quả làm gì.",
+                            PersuasionDelta = -1,
+                            ClientReaction = "Nói thế chưa ổn em ạ. Ngân sách marketing nào cũng cần số liệu và cam kết nghiệm thu rõ ràng."
+                        },
+                        new MeetingChoiceOption
+                        {
+                            Text = "Anh/chị yên tâm màn LED lớn rất nổi bật, nếu chạy lâu dài bên em hỗ trợ thêm chiết khấu tốt hơn.",
+                            PersuasionDelta = 1,
+                            ClientReaction = "Chính sách chiết khấu dài hạn cũng đáng cân nhắc, miễn là nghiệm thu rõ ràng."
+                        }
+                    }
+                },
+                // Turn 3: Chốt thời hạn & điều khoản ký
+                new MeetingDialogueTurn
+                {
+                    ClientLine =
+                        $"Được rồi, về cơ bản bên {company} đã nắm phương án màn {screenInfo.DisplayName}. Em đề xuất phương án chốt thời hạn {durationLabel} và triển khai thế nào?",
+                    Options = new MeetingChoiceOption[]
+                    {
+                        new MeetingChoiceOption
+                        {
+                            Text = "Anh/chị chuyển khoản trước 100% ngay tại đây rồi em mới gửi lịch phát sóng và hợp đồng sau nhé.",
+                            PersuasionDelta = -1,
+                            ClientReaction = "Không có chuyện thanh toán 100% trước khi có hợp đồng và lịch phát sóng đâu em!"
+                        },
+                        new MeetingChoiceOption
+                        {
+                            Text = "Em gửi sẵn bản thảo hợp đồng, anh/chị cứ cầm về cân nhắc thêm khi nào rảnh thì báo lại em.",
+                            PersuasionDelta = 1,
+                            ClientReaction = "Cũng thoải mái đấy, nhưng bên anh/chị đang muốn chốt lịch triển khai sớm nếu điều khoản rõ ràng."
+                        },
+                        new MeetingChoiceOption
+                        {
+                            Text = $"Mình ký hợp đồng gói {durationLabel} hôm nay theo tiến độ thanh toán chuẩn, chốt khung giờ vàng và em trực tiếp qua {screenInfo.DisplayName} chụp nghiệm thu ngay ngày đầu phát sóng!",
+                            PersuasionDelta = 2,
+                            ClientReaction = $"Chốt luôn em! Phong cách tư vấn của Goldmoon Media rất chuyên nghiệp — ký hợp đồng ngay hôm nay!"
+                        }
+                    }
+                }
+            };
+        }
+
+        public bool FinalizeChoiceBasedMeeting(
+            string leadId,
+            int totalPersuasionScore,
+            out string outcome,
+            out ActiveLedContract signedContract)
+        {
+            signedContract = null;
+
+            if (IsMonthEnded)
+            {
+                outcome = "Tháng làm việc đã kết thúc.";
+                return false;
+            }
+
+            if (IsSleepBlockedHour)
+            {
+                outcome = "Đang là giờ ngủ (23:30–06:30), không thể gặp khách hàng lúc này!";
+                RaiseToast(outcome);
+                return false;
+            }
+
+            SalesLead lead = string.IsNullOrEmpty(leadId) ? GetBookableMeetingLeadNow() : FindLeadById(leadId);
+            if (lead == null)
+            {
+                outcome = "Hiện chưa có lịch hẹn khách hàng nào sẵn sàng.";
+                return false;
+            }
+
+            if (lead.Status == LeadStatus.ContractSigned)
+            {
+                outcome = $"Hợp đồng với {lead.CompanyName} đã được ký trước đó rồi.";
+                return false;
+            }
+
+            AdvanceTimeMinutes(45);
+            AdjustFatigue(5.0f);
+
+            if (totalPersuasionScore >= 4)
+            {
+                LedScreenInfo screenInfo = SalesPipelineEngine.GetLedScreenInfo(lead.ProposedScreen);
+                string durationLabel = SalesPipelineEngine.GetDurationLabelVi(lead.ProposedDuration);
+                long contractValue = lead.ProposedTotalVnd > 0L
+                    ? lead.ProposedTotalVnd
+                    : SalesPipelineEngine.CalculateRecommendedTotalVnd(lead.ProposedScreen, lead.ProposedDuration);
+                long commission = SalesPipelineEngine.CalculateCommissionVnd(contractValue);
+
+                lead.Status = LeadStatus.ContractSigned;
+                lead.MeetingPitchDone = true;
+
+                signedContract = new ActiveLedContract
+                {
+                    Id = "HD-" + Guid.NewGuid().ToString("N").Substring(0, 6).ToUpperInvariant(),
+                    ClientCompany = lead.CompanyName,
+                    ContactName = lead.ContactName,
+                    ScreenId = lead.ProposedScreen,
+                    Duration = lead.ProposedDuration,
+                    ContractValueVnd = contractValue,
+                    CommissionVnd = commission,
+                    SignedDay = CurrentDay,
+                    NeedsPhotoAcceptance = true,
+                    PhotoAcceptanceDone = false
+                };
+
+                Contracts.Add(signedContract);
+                TotalCommissionVnd += commission;
+                CashVnd += commission;
+
+                string debtHint = DebtVnd > 0L
+                    ? $" (Bạn đang có nợ {SalesPipelineEngine.FormatVnd(DebtVnd)} — mở Điện thoại [P] → Ví tiền để trả nợ ngay!)"
+                    : string.Empty;
+
+                outcome =
+                    $"KÝ HỢP ĐỒNG THÀNH CÔNG! {lead.ContactName} ({lead.CompanyName}) hài lòng với buổi tư vấn và ký gói {durationLabel} màn {screenInfo.DisplayName} trị giá {SalesPipelineEngine.FormatVnd(contractValue)}. Hoa hồng 6%: +{SalesPipelineEngine.FormatVnd(commission)} đã cộng vào tiền mặt! Nhớ ra màn LED chụp ảnh nghiệm thu gửi Zalo khách nhé!{debtHint}";
+                lead.LastReplyText = $"Đã ký HĐ {SalesPipelineEngine.FormatVndShort(contractValue)} ({durationLabel})";
+
+                AddPhoneMessage(
+                    "Kế toán Goldmoon",
+                    $"Chúc mừng chốt HĐ {lead.CompanyName}! Đã chuyển hoa hồng 6% (+{SalesPipelineEngine.FormatVnd(commission)}) vào tiền mặt.{debtHint}",
+                    false);
+                RaiseDialogue(lead.ContactName, outcome);
+                RaiseToast($"KÝ HỢP ĐỒNG THÀNH CÔNG! Hoa hồng 6%: +{SalesPipelineEngine.FormatVnd(commission)}");
+                SaveProgress();
+                RecomputeStage();
+                NotifyStateChanged();
+                return true;
+            }
+
+            // Persuasion score < 4: client rejects!
+            lead.Status = LeadStatus.Lost;
+            lead.MeetingPitchDone = true;
+            signedContract = null;
+            outcome =
+                $"Khách hàng {lead.ContactName} ({lead.CompanyName}) thấy cách tư vấn chưa thuyết phục nên chưa ký hợp đồng đợt này. Hãy rút kinh nghiệm, mở Laptop Goldmoon tìm khách tiềm năng khác nhé!";
+            lead.LastReplyText = "Chưa thuyết phục — Khách từ chối ký hợp đồng";
+
+            RaiseDialogue(lead.ContactName, outcome);
+            RaiseToast("Khách hàng chưa chốt hợp đồng đợt này (tư vấn chưa đủ thuyết phục)!");
+            SaveProgress();
+            RecomputeStage();
+            NotifyStateChanged();
+            return false;
+        }
+
         public bool CompleteClientMeeting(
             string leadId,
             int pitchIndex,
@@ -1249,7 +1893,20 @@ namespace PRJ3.Simulator
                 signed.SignedDay = CurrentDay;
                 Contracts.Add(signed);
                 TotalCommissionVnd += signed.CommissionVnd;
+                CashVnd += signed.CommissionVnd;
 
+                string debtHint = DebtVnd > 0L
+                    ? $" Lưu ý: Bạn đang nợ {SalesPipelineEngine.FormatVnd(DebtVnd)} — mở Điện thoại [P] → Ví tiền để trả nợ!"
+                    : string.Empty;
+                if (!string.IsNullOrEmpty(debtHint))
+                {
+                    outcome += debtHint;
+                }
+
+                AddPhoneMessage(
+                    "Kế toán Goldmoon",
+                    $"Chúc mừng chốt HĐ {lead.CompanyName}! Hoa hồng 6% (+{SalesPipelineEngine.FormatVnd(signed.CommissionVnd)}) đã cộng vào tiền mặt.{debtHint}",
+                    false);
                 RaiseDialogue("Khách hàng", outcome);
                 RaiseToast($"KÝ HỢP ĐỒNG THÀNH CÔNG! Hoa hồng 6%: +{SalesPipelineEngine.FormatVnd(signed.CommissionVnd)}");
                 SaveProgress();
@@ -1390,8 +2047,13 @@ namespace PRJ3.Simulator
             IsTimePaused = false;
             IsLinhRidingWithPlayer = false;
             IsOnFloor18 = false;
+            IsOnHomeFloor4 = true;
+            IsInTower789Basement = false;
             HasFloor18Card = false;
             HasCccd = true;
+            CashVnd = StartingCashVnd;
+            DebtVnd = 0L;
+            SavedScooterFuelPercent = 100f;
             Health = 100f;
             Hunger = 72f;
             Thirst = 75f;
@@ -1416,6 +2078,8 @@ namespace PRJ3.Simulator
 
             Leads.Clear();
             Contracts.Clear();
+            PhoneMessages.Clear();
+            SeedInitialPhoneMessagesIfEmpty();
             ResetDailyReminderFlags();
 
             PlayerPrefs.DeleteKey(SavePrefsKey);
@@ -1425,6 +2089,11 @@ namespace PRJ3.Simulator
             {
                 Floor18TransitionRequested?.Invoke(false);
                 Floor18TeleportRegistry.EnsurePlayerOnExpectedFloor(false);
+            }
+
+            if (HanoiWeatherAndDayNight.Instance != null)
+            {
+                HanoiWeatherAndDayNight.Instance.RollWeatherForDay(CurrentDay);
             }
 
             RecomputeStage();
@@ -1445,6 +2114,8 @@ namespace PRJ3.Simulator
                     TimeOfDayHours = TimeOfDayHours,
                     IsLinhRidingWithPlayer = IsLinhRidingWithPlayer,
                     IsOnFloor18 = IsOnFloor18,
+                    IsOnHomeFloor4 = IsOnHomeFloor4,
+                    IsInTower789Basement = IsInTower789Basement,
                     HasFloor18Card = HasFloor18Card,
                     HasCccd = HasCccd,
                     Energy = Energy,
@@ -1455,6 +2126,11 @@ namespace PRJ3.Simulator
                     HasSurvivalFields = true,
                     LinhAffection = LinhAffection,
                     TotalCommissionVnd = TotalCommissionVnd,
+                    CashVnd = CashVnd,
+                    DebtVnd = DebtVnd,
+                    ScooterFuelPercent = SavedScooterFuelPercent,
+                    HasSeenOpening = _hasCompletedOpening,
+                    HasEconomyFields = true,
                     TotalCallsMade = TotalCallsMade,
                     TotalRejections = TotalRejections,
                     TotalProposalsSent = TotalProposalsSent,
@@ -1520,6 +2196,23 @@ namespace PRJ3.Simulator
                     Thirst = 75f;
                     Fatigue = Mathf.Clamp(100f - Mathf.Clamp(payload.Energy, 0, 100), 0f, 100f);
                 }
+                if (payload.HasEconomyFields)
+                {
+                    CashVnd = Math.Max(0L, payload.CashVnd);
+                    DebtVnd = Math.Max(0L, payload.DebtVnd);
+                    SavedScooterFuelPercent = Mathf.Clamp(payload.ScooterFuelPercent, 0f, 100f);
+                    _hasCompletedOpening = payload.HasSeenOpening;
+                    IsOnHomeFloor4 = payload.IsOnHomeFloor4;
+                    IsInTower789Basement = payload.IsInTower789Basement;
+                }
+                else
+                {
+                    CashVnd = StartingCashVnd;
+                    DebtVnd = 0L;
+                    SavedScooterFuelPercent = 100f;
+                    IsOnHomeFloor4 = !IsOnFloor18;
+                    IsInTower789Basement = false;
+                }
                 LinhAffection = Mathf.Clamp(payload.LinhAffection, 0, 100);
                 TotalCommissionVnd = Math.Max(0L, payload.TotalCommissionVnd);
                 TotalCallsMade = Math.Max(0, payload.TotalCallsMade);
@@ -1543,6 +2236,7 @@ namespace PRJ3.Simulator
                     Contracts.AddRange(payload.Contracts);
                 }
 
+                SeedInitialPhoneMessagesIfEmpty();
                 ResetDailyReminderFlags();
                 RecomputeStage();
                 _lastBroadcastMinute = GetTotalMinutes();
@@ -1620,19 +2314,47 @@ namespace PRJ3.Simulator
             Fatigue = 35f;
             Thirst = 65f;
             Hunger = 65f;
-            TotalCommissionVnd = Math.Max(0L, TotalCommissionVnd - HospitalEmergencyFeeVnd);
+            PayFineOrIncurDebt(HospitalEmergencyFeeVnd, out long paidCash, out long addedDebt);
+
+            string debtNote = addedDebt > 0L
+                ? $" (Ghi nợ thêm {SalesPipelineEngine.FormatVnd(addedDebt)})"
+                : string.Empty;
 
             string emergencyMsg = fromCrash
-                ? "Bạn bị ngã xe kiệt sức và được đưa vào cấp cứu tại Bệnh viện 19-8 (viện phí 500.000 đ). Hãy chạy xe cẩn thận, ăn uống và nghỉ ngơi đầy đủ nhé!"
-                : "Bạn bị ngã xe kiệt sức và được đưa vào cấp cứu tại Bệnh viện 19-8 do suy nhược (viện phí 500.000 đ). Hãy nhớ ăn uống đầy đủ nhé!";
+                ? $"Bạn bị ngã xe kiệt sức và được đưa vào cấp cứu tại Bệnh viện 19-8 (viện phí 500.000 đ{debtNote}). Hãy chạy xe cẩn thận, ăn uống và nghỉ ngơi đầy đủ nhé!"
+                : $"Bạn bị kiệt sức và được đưa vào cấp cứu tại Bệnh viện 19-8 do suy nhược (viện phí 500.000 đ{debtNote}). Hãy nhớ ăn uống đầy đủ nhé!";
 
             RaiseDialogue("Bệnh viện 19-8", emergencyMsg);
-            RaiseToast("Cấp cứu Bệnh viện 19-8 (+2h, -500.000 đ viện phí, hồi 65% Máu).");
+            RaiseToast($"Cấp cứu Bệnh viện 19-8 (+2h, -{SalesPipelineEngine.FormatVnd(paidCash)} viện phí{debtNote}, hồi 65% Máu).");
 
             CheckTimeMilestones();
             RecomputeStage();
             _lastBroadcastMinute = GetTotalMinutes();
             NotifyStateChanged();
+        }
+
+        private void SeedInitialPhoneMessagesIfEmpty()
+        {
+            if (PhoneMessages.Count > 0)
+            {
+                return;
+            }
+
+            PhoneMessages.Add(new PhoneMessageEntry
+            {
+                Sender = "Linh",
+                Body = "Anh ơi sáng nay dậy ăn xúc xích em rán, đánh răng rửa mặt rồi đi thang máy Tầng 4 xuống sân lấy xe chở em qua Đình Thôn nhé!",
+                TimeText = "07:00",
+                IsFromCoopPeer = false
+            });
+
+            PhoneMessages.Add(new PhoneMessageEntry
+            {
+                Sender = "Quản lý Goldmoon",
+                Body = "Chào mừng tới Goldmoon Media (Tầng 18 Cao ốc 789, 147 Hoàng Quốc Việt)! KPI tháng này tối thiểu 1 HĐ LED (hoa hồng 6%). Nhớ để ý xăng xe và đi đúng làn tránh CSGT nhé!",
+                TimeText = "07:02",
+                IsFromCoopPeer = false
+            });
         }
 
         private void AdjustLinhAffection(int delta)

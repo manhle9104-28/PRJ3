@@ -53,6 +53,14 @@ namespace PRJ3.UI
         private static readonly Color Tower789GoldColor = new Color(0.98f, 0.76f, 0.20f, 1f);
         private static readonly Color CafeAmberColor = new Color(0.96f, 0.60f, 0.18f, 1f);
         private static readonly Color LedCyanColor = new Color(0.18f, 0.92f, 0.98f, 1f);
+        private static readonly Color GasOrangeColor = new Color(1.00f, 0.52f, 0.10f, 1f);
+        private static readonly Color PhoRedColor = new Color(0.96f, 0.32f, 0.24f, 1f);
+        private static readonly Color ShopTealColor = new Color(0.24f, 0.88f, 0.74f, 1f);
+        private static readonly Color PoliceBlueColor = new Color(0.14f, 0.50f, 1.00f, 1f);
+        private static readonly Color PoliceRedColor = new Color(0.96f, 0.20f, 0.22f, 1f);
+        private static readonly Color Floor4BadgeColor = new Color(0.14f, 0.54f, 0.34f, 0.94f);
+        private static readonly Color BasementB1BadgeColor = new Color(0.64f, 0.42f, 0.14f, 0.94f);
+        private static readonly Color Floor18BadgeColor = new Color(0.10f, 0.46f, 0.70f, 0.94f);
         private static readonly Color BadgeBgColor = new Color(0.07f, 0.10f, 0.17f, 0.88f);
         private static readonly Color TextLightColor = new Color(0.94f, 0.96f, 1.00f, 1f);
 
@@ -100,6 +108,7 @@ namespace PRJ3.UI
         private Texture2D _ownedRoundedTex;
 
         private RectTransform _cardRect;
+        private Image _cardBorderImg;
         private CanvasGroup _cardCanvasGroup;
         private RectTransform _mapContentRect;
         private RectTransform _playerArrowRect;
@@ -110,11 +119,13 @@ namespace PRJ3.UI
         private Image _objectiveDotImg;
         private Image _objectiveRingImg;
         private GameObject _floor18BadgeObj;
+        private Image _floor18BadgeImg;
+        private Text _floor18BadgeText;
         private Text _zoomScaleText;
 
         private readonly List<RoadSegmentEntry> _roads = new List<RoadSegmentEntry>(20);
         private readonly List<ParkPatchEntry> _parks = new List<ParkPatchEntry>(8);
-        private readonly List<LandmarkEntry> _landmarks = new List<LandmarkEntry>(14);
+        private readonly List<LandmarkEntry> _landmarks = new List<LandmarkEntry>(24);
         private readonly List<RectTransform> _teammateDots = new List<RectTransform>(4);
         private readonly List<Image> _teammateImgs = new List<Image>(4);
 
@@ -224,11 +235,12 @@ namespace PRJ3.UI
                 return;
             }
 
-            // Automatically hide when full-screen overlays / photo viewfinder are active
+            // Automatically hide when full-screen overlays / photo viewfinder / service modals are active
             bool laptopOpen = GoldmoonLaptopUI.Instance != null && GoldmoonLaptopUI.Instance.IsOpen;
             bool photoActive = LedPhotoCaptureController.Instance != null && LedPhotoCaptureController.Instance.IsCameraModeActive;
-            bool hudModal = SimulatorHudOverlay.Instance != null && SimulatorHudOverlay.Instance.IsBlockingModalOpen;
-            bool shouldShow = _externalVisible && !laptopOpen && !photoActive && !hudModal;
+            bool hudFullModal = SimulatorHudOverlay.Instance != null && SimulatorHudOverlay.Instance.IsFullHudModalOpen;
+            bool shopOrOpeningModal = ShopAndServiceModalsUI.Instance != null && ShopAndServiceModalsUI.Instance.IsBlockingModalOpen;
+            bool shouldShow = _externalVisible && !laptopOpen && !photoActive && !hudFullModal && !shopOrOpeningModal;
 
             if (_cardRect.gameObject.activeSelf != shouldShow)
             {
@@ -260,11 +272,11 @@ namespace PRJ3.UI
             _cardRect.sizeDelta = new Vector2(CardSize, CardSize);
             _cardCanvasGroup = cardObj.AddComponent<CanvasGroup>();
 
-            Image borderImg = cardObj.AddComponent<Image>();
-            borderImg.sprite = _roundedSprite;
-            borderImg.type = Image.Type.Sliced;
-            borderImg.color = CardBorderColor;
-            borderImg.raycastTarget = false;
+            _cardBorderImg = cardObj.AddComponent<Image>();
+            _cardBorderImg.sprite = _roundedSprite;
+            _cardBorderImg.type = Image.Type.Sliced;
+            _cardBorderImg.color = CardBorderColor;
+            _cardBorderImg.raycastTarget = false;
 
             // Clipped inner viewport with RectMask2D
             GameObject viewportObj = CreateUiObject("MapViewport", cardObj.transform);
@@ -431,6 +443,16 @@ namespace PRJ3.UI
             AddLandmark(parent, "LED_SmartCity", new Vector2(-125f, 42f), "LED", LedCyanColor, 5.5f, isOval: false, isSquare: false, labelOffsetY: 8f, microLabel: true);
             AddLandmark(parent, "LED_RoyalCity", new Vector2(80f, 264f), "LED", LedCyanColor, 5.5f, isOval: false, isSquare: false, labelOffsetY: 8f, microLabel: true);
             AddLandmark(parent, "LED_OceanPark", new Vector2(29f, 146f), "LED", LedCyanColor, 5.5f, isOval: false, isSquare: false, labelOffsetY: 8f, microLabel: true);
+
+            // Essential Hanoi Service Stations: Gas Station (Lê Quang Đạo) + Phở & Tạp hóa near Tower 789
+            AddLandmark(parent, "SVC_GasStation", new Vector2(-131f, -56f), "Xăng", GasOrangeColor, 8.5f, isOval: false, isSquare: true, labelOffsetY: 10f);
+            AddLandmark(parent, "SVC_Pho789", new Vector2(106f, 351f), "Phở", PhoRedColor, 7.5f, isOval: false, isSquare: false, labelOffsetY: 10f);
+            AddLandmark(parent, "SVC_Shop789", new Vector2(164f, 351f), "Tạp hóa", ShopTealColor, 7.5f, isOval: false, isSquare: true, labelOffsetY: 10f);
+
+            // 3 Chốt CSGT (blue-red police shield dots along Phạm Hùng / Mai Dịch / PVĐ–Hoàng Quốc Việt)
+            AddPoliceCheckpointMarker(parent, "CSGT_MeTri", new Vector2(0f, -15f));
+            AddPoliceCheckpointMarker(parent, "CSGT_MaiDich", new Vector2(0f, 245f));
+            AddPoliceCheckpointMarker(parent, "CSGT_HQV", new Vector2(0f, 365f));
         }
 
         private void BuildOverlayControls(Transform cardTransform)
@@ -465,20 +487,24 @@ namespace PRJ3.UI
             StretchFull(_zoomScaleText.rectTransform, 2f, 0f);
             _zoomScaleText.raycastTarget = false;
 
-            // Bottom-Left Floor 18 context pill (only visible while on Floor 18)
-            _floor18BadgeObj = CreateRoundedPanel("Floor18Badge", cardTransform, new Color(0.10f, 0.46f, 0.70f, 0.92f));
+            // Bottom-Left Multi-Floor Context Pill (TẦNG 4 • PHÚ ĐÔ / HẦM B1 • 789 / TẦNG 18 • 789)
+            _floor18BadgeObj = CreateRoundedPanel("FloorContextBadge", cardTransform, Floor18BadgeColor);
+            _floor18BadgeImg = _floor18BadgeObj.GetComponent<Image>();
+            _floor18BadgeImg.raycastTarget = false;
             RectTransform f18Rt = _floor18BadgeObj.GetComponent<RectTransform>();
             f18Rt.anchorMin = new Vector2(0f, 0f);
             f18Rt.anchorMax = new Vector2(0f, 0f);
             f18Rt.pivot = new Vector2(0f, 0f);
             f18Rt.anchoredPosition = new Vector2(8f, 8f);
-            f18Rt.sizeDelta = new Vector2(96f, 20f);
-            _floor18BadgeObj.GetComponent<Image>().raycastTarget = false;
+            f18Rt.sizeDelta = new Vector2(108f, 20f);
 
-            Text f18Txt = CreateLabel("F18Txt", _floor18BadgeObj.transform, "TẦNG 18 • 789", 10, TextAnchor.MiddleCenter, TextLightColor);
-            f18Txt.fontStyle = FontStyle.Bold;
-            StretchFull(f18Txt.rectTransform, 3f, 0f);
-            f18Txt.raycastTarget = false;
+            _floor18BadgeText = CreateLabel("ContextTxt", _floor18BadgeObj.transform, "TẦNG 4 • PHÚ ĐÔ", 10, TextAnchor.MiddleCenter, TextLightColor);
+            _floor18BadgeText.fontStyle = FontStyle.Bold;
+            _floor18BadgeText.resizeTextForBestFit = true;
+            _floor18BadgeText.resizeTextMinSize = 8;
+            _floor18BadgeText.resizeTextMaxSize = 10;
+            StretchFull(_floor18BadgeText.rectTransform, 4f, 0f);
+            _floor18BadgeText.raycastTarget = false;
             _floor18BadgeObj.SetActive(false);
 
             // Bottom-Right Zoom + / - buttons
@@ -631,6 +657,59 @@ namespace PRJ3.UI
             });
         }
 
+        private void AddPoliceCheckpointMarker(Transform parent, string name, Vector2 worldPos)
+        {
+            GameObject root = CreateUiObject(name, parent);
+            RectTransform rt = root.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(10f, 10f);
+
+            // Distinctive tiny blue-red police shield badge
+            GameObject blueOuter = CreateUiObject("BlueShield", root.transform);
+            RectTransform boRt = blueOuter.GetComponent<RectTransform>();
+            boRt.anchorMin = new Vector2(0.5f, 0.5f);
+            boRt.anchorMax = new Vector2(0.5f, 0.5f);
+            boRt.sizeDelta = new Vector2(9.5f, 9.5f);
+            Image boImg = blueOuter.AddComponent<Image>();
+            boImg.sprite = _circleSprite;
+            boImg.color = PoliceBlueColor;
+            boImg.raycastTarget = false;
+
+            GameObject redCore = CreateUiObject("RedLight", root.transform);
+            RectTransform rcRt = redCore.GetComponent<RectTransform>();
+            rcRt.anchorMin = new Vector2(0.5f, 0.5f);
+            rcRt.anchorMax = new Vector2(0.5f, 0.5f);
+            rcRt.sizeDelta = new Vector2(4.8f, 4.8f);
+            Image rcImg = redCore.AddComponent<Image>();
+            rcImg.sprite = _circleSprite;
+            rcImg.color = PoliceRedColor;
+            rcImg.raycastTarget = false;
+
+            Text lbl = CreateLabel("Label", root.transform, "CSGT", 8, TextAnchor.MiddleCenter, new Color(0.76f, 0.88f, 1f, 1f));
+            lbl.fontStyle = FontStyle.Bold;
+            lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+            lbl.verticalOverflow = VerticalWrapMode.Overflow;
+            lbl.raycastTarget = false;
+
+            RectTransform lRt = lbl.rectTransform;
+            lRt.anchorMin = new Vector2(0.5f, 0.5f);
+            lRt.anchorMax = new Vector2(0.5f, 0.5f);
+            lRt.anchoredPosition = new Vector2(0f, -9f);
+            lRt.sizeDelta = new Vector2(40f, 12f);
+
+            Outline outline = lbl.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.96f);
+            outline.effectDistance = new Vector2(1f, -1f);
+
+            _landmarks.Add(new LandmarkEntry
+            {
+                Rect = rt,
+                WorldPos = worldPos
+            });
+        }
+
         private RectTransform CreateMarkerDot(string name, Transform parent, float size, Color coreColor, Color rimColor)
         {
             GameObject go = CreateUiObject(name, parent);
@@ -742,15 +821,32 @@ namespace PRJ3.UI
             GetPlayerWorldPose(out Vector3 playerPos, out float playerYawDeg);
 
             bool onFloor18 = (state != null && state.IsOnFloor18) || playerPos.y > 45f;
-            if (_floor18BadgeObj != null && _floor18BadgeObj.activeSelf != onFloor18)
+            bool inBasementB1 = !onFloor18 && ((state != null && state.IsInTower789Basement) || playerPos.y < -1.5f);
+            bool onHomeFloor4 = !onFloor18 && !inBasementB1 &&
+                                ((state != null && state.IsOnHomeFloor4) ||
+                                 (playerPos.y > 6.5f && playerPos.y < 30f && playerPos.x < -80f && playerPos.z < -80f));
+
+            UpdateFloorContextPill(onFloor18, inBasementB1, onHomeFloor4);
+
+            // Flash minimap border red/blue when CSGT is actively chasing!
+            if (_cardBorderImg != null)
             {
-                _floor18BadgeObj.SetActive(onFloor18);
+                HanoiPoliceController police = HanoiPoliceController.Instance;
+                if (police != null && police.IsChasing)
+                {
+                    bool flashRed = Mathf.FloorToInt(Time.unscaledTime * 7f) % 2 == 0;
+                    _cardBorderImg.color = flashRed ? PoliceRedColor : PoliceBlueColor;
+                }
+                else
+                {
+                    _cardBorderImg.color = CardBorderColor;
+                }
             }
 
             // When on Floor 18 interior (X=330, Y=64, Z=332), center the map on Tower 789 so West Hanoi remains legible!
             Vector2 centerWorld = onFloor18
                 ? new Vector2(135f, 332f)
-                : new Vector2(playerPos.x, playerPos.z);
+                : (inBasementB1 ? new Vector2(135f, 332f) : new Vector2(playerPos.x, playerPos.z));
 
             if (_mapContentRect != null)
             {
@@ -771,6 +867,53 @@ namespace PRJ3.UI
 
             // Pulsing Gold Objective beacon (clamped cleanly to minimap perimeter if out of view!)
             UpdateObjectiveBeacon(state, centerWorld, scale, onFloor18);
+        }
+
+        private void UpdateFloorContextPill(bool onFloor18, bool inBasementB1, bool onHomeFloor4)
+        {
+            if (_floor18BadgeObj == null)
+            {
+                return;
+            }
+
+            bool show = onFloor18 || inBasementB1 || onHomeFloor4;
+            if (_floor18BadgeObj.activeSelf != show)
+            {
+                _floor18BadgeObj.SetActive(show);
+            }
+
+            if (!show)
+            {
+                return;
+            }
+
+            string label;
+            Color bgColor;
+            if (onFloor18)
+            {
+                label = "TẦNG 18 • 789";
+                bgColor = Floor18BadgeColor;
+            }
+            else if (inBasementB1)
+            {
+                label = "HẦM B1 • 789";
+                bgColor = BasementB1BadgeColor;
+            }
+            else
+            {
+                label = "TẦNG 4 • PHÚ ĐÔ";
+                bgColor = Floor4BadgeColor;
+            }
+
+            if (_floor18BadgeText != null && _floor18BadgeText.text != label)
+            {
+                _floor18BadgeText.text = label;
+            }
+
+            if (_floor18BadgeImg != null && _floor18BadgeImg.color != bgColor)
+            {
+                _floor18BadgeImg.color = bgColor;
+            }
         }
 
         private void UpdateLinhMarker(GoldmoonGameState state, Vector2 centerWorld, float scale)

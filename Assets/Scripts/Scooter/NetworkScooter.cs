@@ -44,7 +44,17 @@ namespace PRJ3.Scooter
         [SerializeField] private float crashedSideRollDegrees = 74f;
         [SerializeField] private float crashCooldownSeconds = 1.5f;
 
+        [Header("Fuel & Push Mode (Dắt xe)")]
+        [SerializeField] private float fuelDrainPer100Meters = 2.4f;  // ~35-42% per Phú Đô <-> 789 round trip
+        [SerializeField] private float fuelThrottleBurnPerSec = 0.045f;
+        [SerializeField] private float pushForwardSpeedMs = 2.4f;
+        [SerializeField] private float pushReverseSpeedMs = 1.2f;
+        [SerializeField] private float pushAcceleration = 8.0f;
+        [SerializeField] private float pushYawRate = 68f;
+
         public NetworkVariable<ulong> DriverClientId = new NetworkVariable<ulong>(NoDriverId);
+        public NetworkVariable<ulong> PusherClientId = new NetworkVariable<ulong>(NoDriverId);
+        public NetworkVariable<float> FuelPercent = new NetworkVariable<float>(100f);
         public NetworkVariable<float> CurrentSpeedKmh = new NetworkVariable<float>(0f);
         public NetworkVariable<float> CurrentSteer = new NetworkVariable<float>(0f);
         public NetworkVariable<float> CurrentThrottle = new NetworkVariable<float>(0f);
@@ -55,6 +65,10 @@ namespace PRJ3.Scooter
         public ScooterRigRefs Rig { get; private set; }
         public bool IsOccupied => DriverClientId.Value != NoDriverId;
         public bool IsDrivenBy(ulong clientId) => DriverClientId.Value == clientId;
+        public bool IsOutOfFuel => FuelPercent.Value <= 0.05f;
+        public bool IsLowFuel => FuelPercent.Value <= 15f;
+        public bool IsBeingPushed => PusherClientId.Value != NoDriverId;
+        public bool IsPushedBy(ulong clientId) => PusherClientId.Value == clientId;
         public bool IsCrashed => _localCrashedOverride || CrashedState.Value;
         public float OdometerKm { get; private set; }
 
@@ -68,6 +82,9 @@ namespace PRJ3.Scooter
         private float _serverThrottle;
         private float _serverBrake;
         private float _serverSteer;
+        private float _serverPushMove;
+        private float _serverPushSteer;
+        private float _serverFuelPercent = 100f;
         private float _smoothedServerSteer;
         private float _forwardSpeedMs;
         private float _verticalVelocity;
@@ -128,16 +145,22 @@ namespace PRJ3.Scooter
             RegisterHeadlightWithLightingSystem();
 
             DriverClientId.OnValueChanged += HandleDriverChanged;
+            PusherClientId.OnValueChanged += HandlePusherChanged;
 
-            if (IsServer && NetworkManager != null)
+            if (IsServer)
             {
-                NetworkManager.OnClientDisconnectCallback += HandleClientDisconnected;
+                _serverFuelPercent = Mathf.Clamp(FuelPercent.Value, 0f, 100f);
+                if (NetworkManager != null)
+                {
+                    NetworkManager.OnClientDisconnectCallback += HandleClientDisconnected;
+                }
             }
         }
 
         public override void OnNetworkDespawn()
         {
             DriverClientId.OnValueChanged -= HandleDriverChanged;
+            PusherClientId.OnValueChanged -= HandlePusherChanged;
 
             if (NetworkManager != null)
             {
@@ -279,9 +302,21 @@ namespace PRJ3.Scooter
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
         public void RequestMountServerRpc(RpcParams rpcParams = default)
         {
+            ulong senderId = rpcParams.Receive.SenderClientId;
             if (IsOccupied)
             {
                 return;
+            }
+
+            if (IsBeingPushed && PusherClientId.Value != senderId)
+            {
+                return;
+            }
+
+            if (IsBeingPushed)
+            {
+                PusherClientId.Value = NoDriverId;
+                ResetPushInputs();
             }
 
             // Smoothly upright the scooter when the rider picks it back up and mounts
@@ -291,7 +326,7 @@ namespace PRJ3.Scooter
             }
             _localCrashedOverride = false;
 
-            DriverClientId.Value = rpcParams.Receive.SenderClientId;
+            DriverClientId.Value = senderId;
             ResetServerInputs();
         }
 
@@ -324,6 +359,103 @@ namespace PRJ3.Scooter
             _serverThrottle = Mathf.Clamp01(throttle);
             _serverBrake = Mathf.Clamp01(brake);
             _serverSteer = Mathf.Clamp(steer, -1f, 1f);
+        }
+
+        /// <summary>
+        /// Refuels the scooter to <paramref name="targetFuelPercent"/> (0..100).
+        /// Works cleanly on host, client (relays via ServerRpc), or unspawned test instances.
+        /// </summary>
+        public void RefuelTo(float targetFuelPercent)
+        {
+            float clamped = Mathf.Clamp(targetFuelPercent, 0f, 100f);
+            if (!IsSpawned)
+            {
+                _serverFuelPercent = clamped;
+                FuelPercent.Value = clamped;
+                return;
+            }
+
+            if (IsServer)
+            {
+                _serverFuelPercent = clamped;
+                FuelPercent.Value = clamped;
+            }
+            else
+            {
+                RequestRefuelServerRpc(clamped);
+            }
+        }
+
+        /// <summary>
+        /// Sets fuel percentage immediately (0..100) for automated Play Mode verification of empty fuel + push mode.
+        /// </summary>
+        public void SetFuelForTesting(float percent)
+        {
+            RefuelTo(percent);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void RequestRefuelServerRpc(float targetFuelPercent, RpcParams rpcParams = default)
+        {
+            float clamped = Mathf.Clamp(targetFuelPercent, 0f, 100f);
+            _serverFuelPercent = clamped;
+            FuelPercent.Value = clamped;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void RequestStartPushServerRpc(RpcParams rpcParams = default)
+        {
+            ulong senderId = rpcParams.Receive.SenderClientId;
+            if (IsOccupied)
+            {
+                return;
+            }
+
+            if (IsBeingPushed && PusherClientId.Value != senderId)
+            {
+                return;
+            }
+
+            // Upright the scooter smoothly if it had fallen before being pushed
+            if (CrashedState.Value)
+            {
+                CrashedState.Value = false;
+            }
+            _localCrashedOverride = false;
+
+            PusherClientId.Value = senderId;
+            ResetServerInputs();
+            ResetPushInputs();
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void RequestStopPushServerRpc(RpcParams rpcParams = default)
+        {
+            if (PusherClientId.Value != rpcParams.Receive.SenderClientId)
+            {
+                return;
+            }
+
+            PusherClientId.Value = NoDriverId;
+            ResetPushInputs();
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
+        public void SubmitPushInputServerRpc(float moveForward, float steer, RpcParams rpcParams = default)
+        {
+            if (PusherClientId.Value != rpcParams.Receive.SenderClientId || IsOccupied)
+            {
+                return;
+            }
+
+            if (CrashedState.Value)
+            {
+                CrashedState.Value = false;
+                _localCrashedOverride = false;
+            }
+
+            _serverPushMove = Mathf.Clamp(moveForward, -1f, 1f);
+            _serverPushSteer = Mathf.Clamp(steer, -1f, 1f);
         }
 
         /// <summary>
@@ -372,12 +504,22 @@ namespace PRJ3.Scooter
 
             float dt = Time.fixedDeltaTime;
 
-            if (!IsOccupied || IsCrashed)
+            if (!IsOccupied && IsBeingPushed)
             {
                 ResetServerInputs();
+                SimulateServerPush(dt);
+            }
+            else
+            {
+                ResetPushInputs();
+                if (!IsOccupied || IsCrashed)
+                {
+                    ResetServerInputs();
+                }
+
+                SimulateServerDrive(dt);
             }
 
-            SimulateServerDrive(dt);
             SyncNetworkVariables();
         }
 
@@ -392,11 +534,12 @@ namespace PRJ3.Scooter
                 }
             }
 
-            bool isLocalDriver = IsSpawned && NetworkManager != null && IsDrivenBy(NetworkManager.LocalClientId);
+            bool isLocalController = IsSpawned && NetworkManager != null &&
+                (IsDrivenBy(NetworkManager.LocalClientId) || IsPushedBy(NetworkManager.LocalClientId));
 
-            float targetThrottle = (isLocalDriver && _hasLocalPrediction && !IsCrashed) ? _localPredThrottle : CurrentThrottle.Value;
-            float targetBrake = (isLocalDriver && _hasLocalPrediction && !IsCrashed) ? _localPredBrake : CurrentBrake.Value;
-            float targetSteer = (isLocalDriver && _hasLocalPrediction && !IsCrashed) ? _localPredSteer : CurrentSteer.Value;
+            float targetThrottle = (isLocalController && _hasLocalPrediction && !IsCrashed && !IsBeingPushed) ? _localPredThrottle : CurrentThrottle.Value;
+            float targetBrake = (isLocalController && _hasLocalPrediction && !IsCrashed && !IsBeingPushed) ? _localPredBrake : CurrentBrake.Value;
+            float targetSteer = (isLocalController && _hasLocalPrediction && !IsCrashed) ? _localPredSteer : CurrentSteer.Value;
 
             float dt = Time.deltaTime;
             float smooth = 1f - Mathf.Exp(-18f * dt);
@@ -437,13 +580,13 @@ namespace PRJ3.Scooter
                 Rig.HandlebarPivot.localRotation = _handlebarBaseRot * Quaternion.Euler(0f, steerDeg, 0f);
             }
 
-            // 2. Subtle lean into turns + crisp suspension pitch + dramatic 74 deg crash roll onto asphalt
+            // 2. Subtle lean into turns (or gentle upright tilt toward pusher) + crisp suspension pitch + 74 deg crash roll
             if (Rig.BodyVisualRoot != null)
             {
                 float speedFactor = Mathf.Clamp01(Mathf.Abs(speedMs) / 10f);
                 float directionSign = speedMs >= -0.05f ? 1f : -1f;
-                float rideLean = -_visSteer * speedFactor * 12f * directionSign;
-                float ridePitch = (-_visThrottle * 1.2f + (_visBrake > 0.05f && speedMs > 1f ? _visBrake * 2.0f : 0f));
+                float rideLean = IsBeingPushed ? 3.2f : (-_visSteer * speedFactor * 12f * directionSign);
+                float ridePitch = IsBeingPushed ? 0f : (-_visThrottle * 1.2f + (_visBrake > 0.05f && speedMs > 1f ? _visBrake * 2.0f : 0f));
 
                 float bodySmooth = 1f - Mathf.Exp(-10f * dt);
                 _visLeanDeg = Mathf.Lerp(_visLeanDeg, crashedNow ? 0f : rideLean, bodySmooth);
@@ -529,8 +672,8 @@ namespace PRJ3.Scooter
                 ScooterDigitalDashboard dash = Rig.EnsureDashboard();
                 if (dash != null)
                 {
-                    dash.FuelLevel01 = Mathf.Clamp(0.86f - OdometerKm * 0.012f, 0.22f, 1f);
-                    dash.UpdateDashboard(Mathf.Abs(speedKmh), _visThrottle, _visBrake, _visSteer, OdometerKm, clockText, headlightOn);
+                    float fuel01 = Mathf.Clamp01(FuelPercent.Value / 100f);
+                    dash.UpdateDashboard(Mathf.Abs(speedKmh), _visThrottle, _visBrake, _visSteer, OdometerKm, clockText, headlightOn, fuel01);
                 }
             }
         }
@@ -636,7 +779,10 @@ namespace PRJ3.Scooter
             }
 
             // Longitudinal acceleration / braking / gentle reverse / natural coasting
-            if (_serverThrottle > 0.02f)
+            bool outOfFuel = _serverFuelPercent <= 0.05f;
+            float effectiveThrottle = outOfFuel ? 0f : _serverThrottle;
+
+            if (effectiveThrottle > 0.02f)
             {
                 _reverseHoldTimer = 0f;
                 if (_forwardSpeedMs < -0.1f)
@@ -647,7 +793,7 @@ namespace PRJ3.Scooter
                 {
                     float speedRatio = Mathf.Clamp01(_forwardSpeedMs / maxForwardSpeedMs);
                     float torqueFactor = Mathf.Lerp(1.15f, 0.42f, speedRatio);
-                    float targetSpeed = maxForwardSpeedMs * _serverThrottle;
+                    float targetSpeed = maxForwardSpeedMs * effectiveThrottle;
                     if (_forwardSpeedMs < targetSpeed)
                     {
                         _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, targetSpeed, acceleration * torqueFactor * dt);
@@ -667,7 +813,7 @@ namespace PRJ3.Scooter
                     float effectiveBrake = isSkidding ? brakeDeceleration * 0.55f : brakeDeceleration;
                     _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, 0f, effectiveBrake * _serverBrake * dt);
                 }
-                else
+                else if (!outOfFuel)
                 {
                     _reverseHoldTimer += dt;
                     if (_reverseHoldTimer >= 0.22f)
@@ -680,12 +826,29 @@ namespace PRJ3.Scooter
                         _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, 0f, brakeDeceleration * dt);
                     }
                 }
+                else
+                {
+                    _reverseHoldTimer = 0f;
+                    _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, 0f, brakeDeceleration * dt);
+                }
             }
             else
             {
                 _reverseHoldTimer = 0f;
                 float drag = coastDrag + 0.015f * _forwardSpeedMs * _forwardSpeedMs;
                 _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, 0f, drag * dt);
+            }
+
+            // Realistic game-paced fuel drain (~2.4% per 100m + small throttle burn while driven)
+            if (IsOccupied && !outOfFuel)
+            {
+                float distMeters = Mathf.Abs(_forwardSpeedMs) * dt;
+                if (distMeters > 0.0001f || _serverThrottle > 0.02f)
+                {
+                    float distBurn = (distMeters / 100f) * fuelDrainPer100Meters;
+                    float throttleBurn = _serverThrottle * fuelThrottleBurnPerSec * dt;
+                    _serverFuelPercent = Mathf.Clamp(_serverFuelPercent - distBurn - throttleBurn, 0f, 100f);
+                }
             }
 
             // Speed-dependent agile scooter steering
@@ -756,6 +919,81 @@ namespace PRJ3.Scooter
                             {
                                 desiredDisplacement = Vector3.zero;
                                 _forwardSpeedMs *= 0.3f;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        desiredDisplacement = Vector3.zero;
+                        _forwardSpeedMs *= 0.25f;
+                    }
+                }
+            }
+
+            ApplyGroundAndPosition(currentPos + desiredDisplacement, dt);
+        }
+
+        private void SimulateServerPush(float dt)
+        {
+            if (CrashedState.Value)
+            {
+                CrashedState.Value = false;
+                _localCrashedOverride = false;
+            }
+
+            _skidFallTimer = 0f;
+            _skidPeakSpeedMs = 0f;
+            _reverseHoldTimer = 0f;
+
+            _smoothedServerSteer = Mathf.MoveTowards(_smoothedServerSteer, _serverPushSteer, steerResponseSpeed * dt);
+
+            float targetSpeed = _serverPushMove >= 0f
+                ? _serverPushMove * pushForwardSpeedMs
+                : _serverPushMove * pushReverseSpeedMs;
+            _forwardSpeedMs = Mathf.MoveTowards(_forwardSpeedMs, targetSpeed, pushAcceleration * dt);
+
+            float absSpeed = Mathf.Abs(_forwardSpeedMs);
+            if (Mathf.Abs(_smoothedServerSteer) > 0.01f && (absSpeed > 0.04f || Mathf.Abs(_serverPushMove) > 0.05f))
+            {
+                float speedFactor = Mathf.Clamp01(Mathf.Max(absSpeed / 1.2f, 0.35f));
+                float dirSign = _forwardSpeedMs >= -0.05f ? 1f : -1f;
+                float deltaYaw = _smoothedServerSteer * pushYawRate * speedFactor * dirSign * dt;
+                transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y + deltaYaw, 0f);
+            }
+
+            Vector3 currentPos = transform.position;
+            Vector3 desiredDisplacement = transform.forward * (_forwardSpeedMs * dt);
+
+            if (desiredDisplacement.sqrMagnitude > 1e-8f)
+            {
+                Vector3 moveDir = desiredDisplacement.normalized;
+                float moveDist = desiredDisplacement.magnitude;
+                Vector3 probeOrigin = currentPos + Vector3.up * collisionProbeHeight;
+
+                if (TryFindBlockingObstacle(probeOrigin, moveDir, moveDist + collisionClearance, out RaycastHit hit))
+                {
+                    Vector3 flatNormal = new Vector3(hit.normal.x, 0f, hit.normal.z);
+                    if (flatNormal.sqrMagnitude > 0.001f)
+                    {
+                        flatNormal.Normalize();
+                        float intoWall = Vector3.Dot(moveDir, -flatNormal);
+                        if (intoWall > 0.75f)
+                        {
+                            desiredDisplacement = Vector3.zero;
+                            _forwardSpeedMs *= 0.25f;
+                        }
+                        else
+                        {
+                            Vector3 slide = Vector3.ProjectOnPlane(desiredDisplacement, flatNormal);
+                            if (slide.sqrMagnitude > 1e-8f &&
+                                !TryFindBlockingObstacle(probeOrigin, slide.normalized, slide.magnitude + collisionClearance * 0.8f, out _))
+                            {
+                                desiredDisplacement = slide;
+                            }
+                            else
+                            {
+                                desiredDisplacement = Vector3.zero;
+                                _forwardSpeedMs *= 0.25f;
                             }
                         }
                     }
@@ -846,6 +1084,13 @@ namespace PRJ3.Scooter
             if (Mathf.Abs(CurrentBrake.Value - _serverBrake) > 0.005f || (_serverBrake == 0f && CurrentBrake.Value != 0f))
             {
                 CurrentBrake.Value = _serverBrake;
+            }
+
+            if (Mathf.Abs(FuelPercent.Value - _serverFuelPercent) > 0.05f ||
+                (_serverFuelPercent <= 0.001f && FuelPercent.Value != 0f) ||
+                (_serverFuelPercent >= 99.999f && FuelPercent.Value != 100f))
+            {
+                FuelPercent.Value = _serverFuelPercent;
             }
         }
 
@@ -963,7 +1208,22 @@ namespace PRJ3.Scooter
 
         private void HandleDriverChanged(ulong previousDriver, ulong newDriver)
         {
-            if (NetworkManager == null || newDriver != NetworkManager.LocalClientId)
+            bool localControls = NetworkManager != null &&
+                (newDriver == NetworkManager.LocalClientId || PusherClientId.Value == NetworkManager.LocalClientId);
+            if (!localControls)
+            {
+                _hasLocalPrediction = false;
+                _localPredThrottle = 0f;
+                _localPredBrake = 0f;
+                _localPredSteer = 0f;
+            }
+        }
+
+        private void HandlePusherChanged(ulong previousPusher, ulong newPusher)
+        {
+            bool localControls = NetworkManager != null &&
+                (DriverClientId.Value == NetworkManager.LocalClientId || newPusher == NetworkManager.LocalClientId);
+            if (!localControls)
             {
                 _hasLocalPrediction = false;
                 _localPredThrottle = 0f;
@@ -979,6 +1239,12 @@ namespace PRJ3.Scooter
                 DriverClientId.Value = NoDriverId;
                 ResetServerInputs();
             }
+
+            if (IsServer && PusherClientId.Value == clientId)
+            {
+                PusherClientId.Value = NoDriverId;
+                ResetPushInputs();
+            }
         }
 
         private void ResetServerInputs()
@@ -986,6 +1252,12 @@ namespace PRJ3.Scooter
             _serverThrottle = 0f;
             _serverBrake = 0f;
             _serverSteer = 0f;
+        }
+
+        private void ResetPushInputs()
+        {
+            _serverPushMove = 0f;
+            _serverPushSteer = 0f;
         }
 
         private void RegisterHeadlightWithLightingSystem()

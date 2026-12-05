@@ -44,11 +44,13 @@ namespace PRJ3.UI
         private Button _localHostBtn;
         private Button _localJoinBtn;
         private Button _leaveBtn;
-        private bool _coopExpanded = true;
+        private bool _coopExpanded;
+        private bool _wasSessionActive;
         private CoopSessionManager _subscribedSessionManager;
 
         // Center & HUD refs
         private GameObject _crosshairObj;
+        private GameObject _helpHintCard;
         private GameObject _interactButtonObj;
         private Text _interactButtonText;
         private GameObject _walkingControlsRoot;
@@ -202,25 +204,26 @@ namespace PRJ3.UI
             innerDot.color = new Color(1f, 1f, 1f, 0.92f);
             innerDot.raycastTarget = false;
 
-            // Subtle PC control hint at top-center
-            GameObject hintPill = CreateRoundedPanel("ControlHintPill", parent, new Color(0.06f, 0.08f, 0.12f, 0.62f));
-            RectTransform hintRt = hintPill.GetComponent<RectTransform>();
-            hintRt.anchorMin = new Vector2(0.5f, 1f);
-            hintRt.anchorMax = new Vector2(0.5f, 1f);
-            hintRt.pivot = new Vector2(0.5f, 1f);
-            hintRt.anchoredPosition = new Vector2(80f, -18f);
-            hintRt.sizeDelta = new Vector2(650f, 38f);
-            hintPill.GetComponent<Image>().raycastTarget = false;
+            // Collapsible PC hotkey popover (hidden by default so the top sky stays 100% clean; toggled via tiny '?' button)
+            _helpHintCard = CreateRoundedPanel("ControlHintPill", parent, new Color(0.06f, 0.08f, 0.12f, 0.90f));
+            RectTransform hintRt = _helpHintCard.GetComponent<RectTransform>();
+            hintRt.anchorMin = new Vector2(0f, 1f);
+            hintRt.anchorMax = new Vector2(0f, 1f);
+            hintRt.pivot = new Vector2(0f, 1f);
+            hintRt.anchoredPosition = new Vector2(20f, -72f);
+            hintRt.sizeDelta = new Vector2(430f, 54f);
+            _helpHintCard.GetComponent<Image>().raycastTarget = false;
 
             Text hintText = CreateLabel(
                 "HintText",
-                hintPill.transform,
-                "PC: WASD + Chuột phải xoay + E lên/xuống xe + Space phanh",
-                18,
+                _helpHintCard.transform,
+                "WASD: Đi/Lái  •  Chuột phải: Nhìn  •  E: Tương tác/Xe\nSpace: Phanh  •  F: Dắt xe  •  P: Điện thoại",
+                14,
                 TextAnchor.MiddleCenter,
-                TextMutedColor);
-            StretchFull(hintText.rectTransform, 12f, 2f);
+                TextPrimaryColor);
+            StretchFull(hintText.rectTransform, 10f, 4f);
             hintText.raycastTarget = false;
+            _helpHintCard.SetActive(false);
         }
 
         private void BuildCoopPanel(Transform parent)
@@ -245,8 +248,8 @@ namespace PRJ3.UI
             Button toggleBtn = CreateButton(
                 "CoopToggleBtn",
                 header.transform,
-                "Co-op ▾",
-                20,
+                "Co-op ▸",
+                18,
                 PrimaryAccentColor,
                 out _coopToggleLabel);
             RectTransform toggleRt = toggleBtn.GetComponent<RectTransform>();
@@ -254,24 +257,34 @@ namespace PRJ3.UI
             toggleRt.anchorMax = new Vector2(0f, 0.5f);
             toggleRt.pivot = new Vector2(0f, 0.5f);
             toggleRt.anchoredPosition = new Vector2(8f, 0f);
-            toggleRt.sizeDelta = new Vector2(118f, 34f);
+            toggleRt.sizeDelta = new Vector2(106f, 32f);
             toggleBtn.onClick.AddListener(ToggleCoopPanel);
 
             _coopCollapsedStatus = CreateLabel(
                 "CompactStatus",
                 header.transform,
-                "Chưa kết nối",
-                17,
+                "Offline",
+                16,
                 TextAnchor.MiddleLeft,
                 TextPrimaryColor);
             RectTransform csRt = _coopCollapsedStatus.rectTransform;
             csRt.anchorMin = new Vector2(0f, 0f);
             csRt.anchorMax = new Vector2(1f, 1f);
-            csRt.offsetMin = new Vector2(136f, 4f);
-            csRt.offsetMax = new Vector2(-12f, -4f);
+            csRt.offsetMin = new Vector2(124f, 4f);
+            csRt.offsetMax = new Vector2(-46f, -4f);
             _coopCollapsedStatus.raycastTarget = false;
 
-            // Collapsible body card
+            // Tiny '?' hotkey help toggle button inside Co-op header
+            Button helpBtn = CreateButton("HelpToggleBtn", header.transform, "?", 16, NeutralBtnColor, out _);
+            RectTransform hRt = helpBtn.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(1f, 0.5f);
+            hRt.anchorMax = new Vector2(1f, 0.5f);
+            hRt.pivot = new Vector2(1f, 0.5f);
+            hRt.anchoredPosition = new Vector2(-8f, 0f);
+            hRt.sizeDelta = new Vector2(32f, 32f);
+            helpBtn.onClick.AddListener(ToggleHelpHint);
+
+            // Collapsible body card (starts collapsed cleanly once entering gameplay)
             _coopBody = CreateRoundedPanel("CoopBody", panel.transform, CardBgColor);
             RectTransform bodyRt = _coopBody.GetComponent<RectTransform>();
             bodyRt.anchorMin = new Vector2(0f, 1f);
@@ -284,8 +297,8 @@ namespace PRJ3.UI
             _coopStatusText = CreateLabel(
                 "StatusText",
                 _coopBody.transform,
-                "Chưa kết nối (chọn Local Host để test ngay)",
-                17,
+                "Chưa kết nối",
+                16,
                 TextAnchor.MiddleLeft,
                 TextMutedColor);
             RectTransform stRt = _coopStatusText.rectTransform;
@@ -321,6 +334,9 @@ namespace PRJ3.UI
             _localJoinBtn = CreateButton("LocalJoinBtn", _coopBody.transform, "Local Join", 18, NeutralBtnColor, out _);
             SetAnchoredBox(_localJoinBtn.GetComponent<RectTransform>(), 220f, -150f, 198f, 40f);
             _localJoinBtn.onClick.AddListener(OnLocalJoinClicked);
+
+            // Start collapsed so Minimap and top-left stay sleek and clean
+            SetCoopExpanded(false);
         }
 
         private void BuildVirtualJoystick(Transform parent)
@@ -549,6 +565,13 @@ namespace PRJ3.UI
             int count = mgr.ConnectedPlayerCount;
             string code = mgr.CurrentJoinCode;
 
+            // Auto-collapse Co-op drawer as soon as a session starts so gameplay HUD stays minimal & open
+            if (active && !_wasSessionActive)
+            {
+                SetCoopExpanded(false);
+            }
+            _wasSessionActive = active;
+
             string statusLine;
             string compactLine;
 
@@ -556,21 +579,19 @@ namespace PRJ3.UI
             {
                 if (!string.IsNullOrEmpty(code) && code != "LOCAL")
                 {
-                    statusLine = $"Phòng Online: {code} | {count}/{CoopSessionManager.MaxPlayers} người";
-                    compactLine = $"Mã: {code} | {count}/{CoopSessionManager.MaxPlayers}";
+                    statusLine = $"Online: {code} • {count}/{CoopSessionManager.MaxPlayers}";
+                    compactLine = $"Mã {code} • {count}/{CoopSessionManager.MaxPlayers}";
                 }
                 else
                 {
-                    statusLine = $"{(string.IsNullOrEmpty(mgr.StatusText) ? "Phòng Local" : mgr.StatusText)} | {count}/{CoopSessionManager.MaxPlayers} người";
-                    compactLine = $"Local | {count}/{CoopSessionManager.MaxPlayers} người";
+                    statusLine = $"Local • {count}/{CoopSessionManager.MaxPlayers} người";
+                    compactLine = $"Local • {count}/{CoopSessionManager.MaxPlayers}";
                 }
             }
             else
             {
-                statusLine = string.IsNullOrEmpty(mgr.StatusText)
-                    ? "Chưa kết nối (chọn Local Host để test ngay)"
-                    : mgr.StatusText;
-                compactLine = busy ? "Đang kết nối..." : "Chưa kết nối";
+                statusLine = string.IsNullOrEmpty(mgr.StatusText) ? "Chưa kết nối" : mgr.StatusText;
+                compactLine = busy ? "Đang kết nối..." : "Offline";
             }
 
             if (_coopStatusText != null)
@@ -599,16 +620,37 @@ namespace PRJ3.UI
 
         private void ToggleCoopPanel()
         {
-            _coopExpanded = !_coopExpanded;
+            SetCoopExpanded(!_coopExpanded);
+        }
+
+        private void SetCoopExpanded(bool expanded)
+        {
+            _coopExpanded = expanded;
             if (_coopBody != null)
             {
                 _coopBody.SetActive(_coopExpanded);
+            }
+
+            if (_coopExpanded && _helpHintCard != null && _helpHintCard.activeSelf)
+            {
+                _helpHintCard.SetActive(false);
             }
 
             if (_coopToggleLabel != null)
             {
                 _coopToggleLabel.text = _coopExpanded ? "Co-op ▾" : "Co-op ▸";
             }
+        }
+
+        private void ToggleHelpHint()
+        {
+            if (_helpHintCard == null) return;
+            bool next = !_helpHintCard.activeSelf;
+            if (next && _coopExpanded)
+            {
+                SetCoopExpanded(false);
+            }
+            _helpHintCard.SetActive(next);
         }
 
         private async void OnHostOnlineClicked()

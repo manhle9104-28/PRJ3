@@ -65,6 +65,14 @@ namespace PRJ3.Player
         private Transform[] _waterDroplets;
         private Vector3[] _waterDropDirs;
 
+        // Reusable Hanoi Phở props (EatPho ~2.8s)
+        private GameObject _phoBowlProp;
+        private Transform[] _phoSteamPuffs;
+        private GameObject _phoChopsticksProp;
+        private Transform _phoUpperChopstick;
+        private Quaternion _phoUpperChopstickBaseRot = Quaternion.identity;
+        private GameObject _phoBiteVisual;
+
         // Runtime generated meshes owned by this rig (cleaned up on OnDestroy)
         private readonly List<Mesh> _generatedMeshes = new List<Mesh>();
 
@@ -128,8 +136,8 @@ namespace PRJ3.Player
         }
 
         /// <summary>
-        /// Triggers a scripted 1st-person hand action animation (EatSausage or BrushAndWash).
-        /// Pass durationSeconds &lt;= 0 to use the default choreography duration (2.5s EatSausage, 2.6s BrushAndWash).
+        /// Triggers a scripted 1st-person hand action animation (EatSausage, BrushAndWash, or EatPho).
+        /// Pass durationSeconds &lt;= 0 to use the default choreography duration (2.5s EatSausage, 2.6s BrushAndWash, 2.8s EatPho).
         /// </summary>
         public void PlayActionAnimation(FirstPersonActionAnimType animType, float durationSeconds = -1f)
         {
@@ -143,9 +151,22 @@ namespace PRJ3.Player
 
             ActiveActionAnim = animType;
             _actionElapsed = 0f;
-            _actionDuration = durationSeconds > 0.1f
-                ? durationSeconds
-                : (animType == FirstPersonActionAnimType.EatSausage ? 2.5f : 2.6f);
+            if (durationSeconds > 0.1f)
+            {
+                _actionDuration = durationSeconds;
+            }
+            else if (animType == FirstPersonActionAnimType.EatPho)
+            {
+                _actionDuration = 2.8f;
+            }
+            else if (animType == FirstPersonActionAnimType.BrushAndWash)
+            {
+                _actionDuration = 2.6f;
+            }
+            else
+            {
+                _actionDuration = 2.5f;
+            }
 
             if (_armsRoot != null && !_armsRoot.gameObject.activeSelf)
             {
@@ -204,6 +225,10 @@ namespace PRJ3.Player
             else if (ActiveActionAnim == FirstPersonActionAnimType.BrushAndWash)
             {
                 EvaluateBrushAndWashPose(cam, _actionElapsed, _actionDuration);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.EatPho)
+            {
+                EvaluateEatPhoPose(cam, progress, _actionElapsed);
             }
 
             return true;
@@ -355,6 +380,154 @@ namespace PRJ3.Player
             float rightCurl = Mathf.Lerp(0.32f, 0.96f, blend);
             SetHandFingerCurls(_rightArm, gripThumb, rightCurl, rightCurl, rightCurl + 0.02f, rightCurl + 0.02f);
 
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        /// <summary>
+        /// "Dắt xe" Push Scooter Pose: both sculpted hands reach forward onto the scooter's LeftHandGrip
+        /// and RightHandGrip from a slightly elevated standing-beside-bike angle with subtle walking step bob.
+        /// </summary>
+        public void SetPushingScooterPose(ScooterRigRefs scooterRig, float steer, float walkSpeed01, float time)
+        {
+            EnsureBuilt();
+            Transform cam = ResolveCameraTransform();
+            if (cam == null || _armsRoot == null)
+            {
+                return;
+            }
+
+            if (IsPlayingActionAnimation)
+            {
+                StopActionAnimation();
+            }
+
+            ApplyActionPropVisibility(FirstPersonActionAnimType.None);
+
+            if (!_armsRoot.gameObject.activeSelf)
+            {
+                _armsRoot.gameObject.SetActive(true);
+            }
+
+            float speed = Mathf.Clamp01(walkSpeed01);
+            float walkCycle = time * 6.8f;
+            float stepBobY = Mathf.Abs(Mathf.Sin(walkCycle)) * 0.018f * speed + Mathf.Sin(time * 2.0f) * 0.004f;
+            float stepSwayX = Mathf.Cos(walkCycle) * 0.010f * speed;
+            float clampedSteer = Mathf.Clamp(steer, -1f, 1f);
+
+            // Slightly leaning toward the right (beside the bike) with gentle walking bob on shoulders
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.22f + stepSwayX, -0.25f + stepBobY, 0.02f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.28f + stepSwayX, -0.24f + stepBobY, 0.09f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.50f, -0.42f, 0.22f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.58f, -0.40f, 0.24f));
+
+            if (scooterRig != null && scooterRig.LeftHandGrip != null && scooterRig.RightHandGrip != null)
+            {
+                Transform leftGrip = scooterRig.LeftHandGrip;
+                Transform rightGrip = scooterRig.RightHandGrip;
+
+                // Standing slightly above and to the left of the handlebars: elevated palm angle gripping both bars
+                Quaternion leftPushRot = leftGrip.rotation * Quaternion.Euler(14f, 8f, -8f);
+                Quaternion rightPushRot = rightGrip.rotation * Quaternion.Euler(16f, -14f, 10f);
+
+                Vector3 microGripBob = Vector3.up * (stepBobY * 0.18f);
+                _leftArm.HandRoot.SetPositionAndRotation(leftGrip.position + microGripBob, leftPushRot);
+                _rightArm.HandRoot.SetPositionAndRotation(rightGrip.position + microGripBob, rightPushRot);
+            }
+            else
+            {
+                // Fallback camera-relative pushing pose if rig grips are unavailable
+                Vector3 leftFallback = cam.TransformPoint(new Vector3(-0.18f + clampedSteer * 0.05f, -0.22f + stepBobY * 0.3f, 0.48f));
+                Vector3 rightFallback = cam.TransformPoint(new Vector3(0.28f + clampedSteer * 0.05f, -0.22f + stepBobY * 0.3f, 0.52f));
+                _leftArm.HandRoot.SetPositionAndRotation(leftFallback, cam.rotation * Quaternion.Euler(22f, 12f, -10f));
+                _rightArm.HandRoot.SetPositionAndRotation(rightFallback, cam.rotation * Quaternion.Euler(22f, -14f, 10f));
+            }
+
+            // Firm push grip around both handlebars
+            SetHandFingerCurls(_leftArm, 0.88f, 0.90f, 0.94f, 0.96f, 0.96f);
+            SetHandFingerCurls(_rightArm, 0.88f, 0.92f, 0.94f, 0.96f, 0.96f);
+
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        /// <summary>
+        /// Sitting at Café Meeting Pose: both sculpted arms &amp; hands rest comfortably forward at table level
+        /// (left hand resting near the coffee cup, right hand gesturing softly while pitching Goldmoon Media LED slots).
+        /// </summary>
+        public void SetCafeSittingPose(Transform tableSurface, float time, bool isTalking)
+        {
+            EnsureBuilt();
+            Transform cam = ResolveCameraTransform();
+            if (cam == null || _armsRoot == null)
+            {
+                return;
+            }
+
+            if (IsPlayingActionAnimation)
+            {
+                StopActionAnimation();
+            }
+
+            ApplyActionPropVisibility(FirstPersonActionAnimType.None);
+
+            if (!_armsRoot.gameObject.activeSelf)
+            {
+                _armsRoot.gameObject.SetActive(true);
+            }
+
+            // Compute comfortable table-surface Y relative to camera eye height
+            float localTableY = -0.33f;
+            if (tableSurface != null)
+            {
+                float worldDeltaY = (tableSurface.position.y + 0.045f) - cam.position.y;
+                localTableY = Mathf.Clamp(worldDeltaY, -0.44f, -0.22f);
+            }
+
+            float breath = Mathf.Sin(time * 1.9f) * 0.0045f;
+
+            // LEFT HAND: rests calmly forward-left on the café table beside the coffee cup (wristwatch visible)
+            float leftShiftX = Mathf.Sin(time * 0.85f) * 0.006f;
+            Vector3 leftLocalPos = new Vector3(-0.21f + leftShiftX, localTableY + breath, 0.43f);
+            Quaternion leftLocalRot = Quaternion.Euler(10f, 22f, -18f);
+            _leftArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(leftLocalPos), cam.rotation * leftLocalRot);
+            SetHandFingerCurls(_leftArm, 0.28f, 0.36f, 0.40f, 0.44f, 0.48f);
+
+            // RIGHT HAND: gestures warmly while pitching Goldmoon Media LED slots, or rests poised near proposal folder
+            Vector3 rightLocalPos;
+            Quaternion rightLocalRot;
+            if (isTalking)
+            {
+                float gestureA = Mathf.Sin(time * 2.5f);
+                float gestureB = Mathf.Cos(time * 1.85f);
+                float liftWave = 0.5f + 0.5f * Mathf.Sin(time * 3.1f);
+                rightLocalPos = new Vector3(
+                    0.185f + gestureB * 0.036f,
+                    localTableY + 0.055f + liftWave * 0.042f,
+                    0.44f + gestureA * 0.028f);
+                // Relaxed open-palm presenter gesture turning subtly inward/upward
+                rightLocalRot = Quaternion.Euler(
+                    8f - liftWave * 14f,
+                    -26f + gestureB * 10f,
+                    -34f - gestureA * 14f);
+                float openCurl = 0.20f + (1f - liftWave) * 0.14f;
+                SetHandFingerCurls(_rightArm, 0.22f, openCurl, openCurl + 0.04f, openCurl + 0.10f, openCurl + 0.16f);
+            }
+            else
+            {
+                float idleShift = Mathf.Cos(time * 0.9f) * 0.005f;
+                rightLocalPos = new Vector3(0.20f + idleShift, localTableY + breath, 0.42f);
+                rightLocalRot = Quaternion.Euler(11f, -20f, 16f);
+                SetHandFingerCurls(_rightArm, 0.28f, 0.34f, 0.38f, 0.42f, 0.46f);
+            }
+
+            _rightArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(rightLocalPos), cam.rotation * rightLocalRot);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.29f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.29f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.56f, -0.46f, 0.14f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.56f, -0.46f, 0.14f));
+
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
             SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
         }
 
@@ -549,6 +722,8 @@ namespace PRJ3.Player
 
             if (_plateProp != null) _plateProp.SetActive(false);
             if (_forkProp != null) _forkProp.SetActive(false);
+            if (_phoBowlProp != null) _phoBowlProp.SetActive(false);
+            if (_phoChopsticksProp != null) _phoChopsticksProp.SetActive(false);
             if (_toothbrushProp != null) _toothbrushProp.SetActive(inBrushPhase);
             if (_waterSplashRoot != null) _waterSplashRoot.SetActive(!inBrushPhase);
 
@@ -664,10 +839,139 @@ namespace PRJ3.Player
             SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
         }
 
+        private void EvaluateEatPhoPose(Transform cam, float p, float elapsed)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.EatPho);
+
+            // Smooth entry (0..0.12) and exit (0.88..1.0) envelope over ~2.8s
+            float enterT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.12f));
+            float exitT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - p) / 0.12f));
+            float activeWeight = Mathf.Min(enterT, exitT);
+
+            // LEFT HAND cradles steaming white ceramic Hanoi Phở bowl in lower-left/center view
+            Vector3 leftRestPos = new Vector3(-0.30f, -0.34f, 0.44f);
+            Quaternion leftRestRot = Quaternion.Euler(14f, 16f, -14f);
+            float bowlBob = Mathf.Sin(elapsed * 2.2f) * 0.004f;
+            Vector3 leftHoldPos = new Vector3(-0.135f, -0.180f + bowlBob, 0.42f);
+            Quaternion leftHoldRot = Quaternion.Euler(-10f, 24f, 148f);
+
+            Vector3 leftLocalPos = Vector3.Lerp(leftRestPos, leftHoldPos, activeWeight);
+            Quaternion leftLocalRot = Quaternion.Slerp(leftRestRot, leftHoldRot, activeWeight);
+            _leftArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(leftLocalPos), cam.rotation * leftLocalRot);
+            SetHandFingerCurls(_leftArm, 0.34f, 0.32f, 0.30f, 0.34f, 0.38f);
+
+            // RIGHT HAND holds wooden chopsticks with 3 rhythmic dip-and-lift Phở noodle + beef bites
+            Vector3 rightRestPos = new Vector3(0.30f, -0.34f, 0.44f);
+            Quaternion rightRestRot = Quaternion.Euler(14f, -16f, 14f);
+            Vector3 chopDipPos = new Vector3(0.055f, -0.145f, 0.405f);
+            Quaternion chopDipRot = Quaternion.Euler(28f, -54f, 20f);
+            Vector3 chopLiftPos = new Vector3(0.095f, -0.090f, 0.355f);
+            Quaternion chopLiftRot = Quaternion.Euler(18f, -44f, 24f);
+            Vector3 chopMouthPos = new Vector3(0.022f, -0.048f, 0.245f);
+            Quaternion chopMouthRot = Quaternion.Euler(32f, -64f, 16f);
+
+            Vector3 rightActivePos = chopLiftPos;
+            Quaternion rightActiveRot = chopLiftRot;
+            float pinchAngle = 0f;
+            bool showBite = false;
+
+            if (p >= 0.12f && p <= 0.88f)
+            {
+                float biteWindow = (p - 0.12f) / 0.76f; // 0..1 across 3 bites
+                float scaled = biteWindow * 3f;
+                int biteIndex = Mathf.Clamp(Mathf.FloorToInt(scaled), 0, 2);
+                float t = scaled - biteIndex;
+
+                if (t < 0.26f)
+                {
+                    // Dip chopsticks down into the steaming bowl and pinch noodles + rare beef
+                    float k = Mathf.SmoothStep(0f, 1f, t / 0.26f);
+                    rightActivePos = Vector3.Lerp(chopLiftPos, chopDipPos, k);
+                    rightActiveRot = Quaternion.Slerp(chopLiftRot, chopDipRot, k);
+                    pinchAngle = Mathf.Lerp(5.5f, 0f, k); // Open tips then close on noodles
+                    showBite = t > 0.18f;
+                }
+                else if (t < 0.62f)
+                {
+                    // Smooth arc lifting pho noodles + beef slice out of bowl toward mouth
+                    float k = Mathf.SmoothStep(0f, 1f, (t - 0.26f) / 0.36f);
+                    Vector3 arcLift = Vector3.up * (Mathf.Sin(k * Mathf.PI) * 0.042f);
+                    rightActivePos = Vector3.Lerp(chopDipPos, chopMouthPos, k) + arcLift;
+                    rightActiveRot = Quaternion.Slerp(chopDipRot, chopMouthRot, k);
+                    pinchAngle = 0f;
+                    showBite = true;
+                }
+                else if (t < 0.76f)
+                {
+                    // Bite / slurp hold near mouth
+                    float k = (t - 0.62f) / 0.14f;
+                    float slurpMicro = Mathf.Sin(k * Mathf.PI) * 0.012f;
+                    rightActivePos = chopMouthPos + new Vector3(0f, -slurpMicro, slurpMicro * 0.5f);
+                    rightActiveRot = chopMouthRot;
+                    pinchAngle = Mathf.Lerp(0f, 3.5f, k);
+                    showBite = k < 0.45f;
+                }
+                else
+                {
+                    // Return gracefully over bowl for next dip
+                    float k = Mathf.SmoothStep(0f, 1f, (t - 0.76f) / 0.24f);
+                    rightActivePos = Vector3.Lerp(chopMouthPos, chopLiftPos, k);
+                    rightActiveRot = Quaternion.Slerp(chopMouthRot, chopLiftRot, k);
+                    pinchAngle = 4.5f;
+                    showBite = false;
+                }
+            }
+
+            Vector3 rightLocalPos = Vector3.Lerp(rightRestPos, rightActivePos, activeWeight);
+            Quaternion rightLocalRot = Quaternion.Slerp(rightRestRot, rightActiveRot, activeWeight);
+            _rightArm.HandRoot.SetPositionAndRotation(cam.TransformPoint(rightLocalPos), cam.rotation * rightLocalRot);
+            SetHandFingerCurls(_rightArm, 0.66f, 0.54f, 0.74f, 0.86f, 0.90f);
+
+            if (_phoUpperChopstick != null)
+            {
+                _phoUpperChopstick.localRotation = _phoUpperChopstickBaseRot * Quaternion.Euler(-pinchAngle, 0f, 0f);
+            }
+
+            if (_phoBiteVisual != null && _phoBiteVisual.activeSelf != showBite)
+            {
+                _phoBiteVisual.SetActive(showBite);
+            }
+
+            // Animate rising wisps of hot Hanoi Phở steam above the ceramic bowl
+            if (_phoSteamPuffs != null)
+            {
+                for (int i = 0; i < _phoSteamPuffs.Length; i++)
+                {
+                    Transform puff = _phoSteamPuffs[i];
+                    if (puff == null)
+                    {
+                        continue;
+                    }
+
+                    float cycle = Mathf.Repeat(elapsed * 0.85f + i * 0.25f, 1f);
+                    float y = 0.085f + cycle * 0.095f;
+                    float x = Mathf.Sin(elapsed * 2.6f + i * 1.9f) * 0.022f;
+                    float z = Mathf.Cos(elapsed * 2.1f + i * 1.3f) * 0.018f;
+                    float scale = Mathf.Sin(cycle * Mathf.PI) * 0.026f;
+                    puff.localPosition = new Vector3(x, y, z);
+                    puff.localScale = Vector3.one * Mathf.Max(0.001f, scale);
+                }
+            }
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.32f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.32f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.54f, -0.48f, 0.16f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.54f, -0.48f, 0.16f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
         private void ApplyActionPropVisibility(FirstPersonActionAnimType mode)
         {
             if (_plateProp != null) _plateProp.SetActive(mode == FirstPersonActionAnimType.EatSausage);
             if (_forkProp != null) _forkProp.SetActive(mode == FirstPersonActionAnimType.EatSausage);
+            if (_phoBowlProp != null) _phoBowlProp.SetActive(mode == FirstPersonActionAnimType.EatPho);
+            if (_phoChopsticksProp != null) _phoChopsticksProp.SetActive(mode == FirstPersonActionAnimType.EatPho);
             if (_toothbrushProp != null) _toothbrushProp.SetActive(false);
             if (_waterSplashRoot != null) _waterSplashRoot.SetActive(false);
         }
@@ -1123,6 +1427,87 @@ namespace PRJ3.Player
                 _waterDroplets[i] = drop != null ? drop.transform : null;
             }
             _waterSplashRoot = splashRoot.gameObject;
+
+            // --- 3. EAT PHO PROPS: White Ceramic Hanoi Phở Bowl (left hand) + Wooden Chopsticks & Noodle/Beef Bite (right hand) ---
+            Material phoBowlWhiteMat = CreateMaterial("FPS_PhoBowlCeramic", new Color(0.97f, 0.97f, 0.95f, 1f), 0.02f, 0.82f);
+            Material phoBowlBlueTrimMat = CreateMaterial("FPS_PhoBowlBlueTrim", new Color(0.14f, 0.34f, 0.62f, 1f), 0.04f, 0.78f);
+            Material phoBrothMat = CreateMaterial("FPS_PhoBrothGold", new Color(0.84f, 0.60f, 0.22f, 1f), 0.05f, 0.88f);
+            Material phoNoodleMat = CreateMaterial("FPS_PhoNoodleWhite", new Color(0.96f, 0.94f, 0.86f, 1f), 0.0f, 0.38f);
+            Material phoBeefMat = CreateMaterial("FPS_PhoRareBeef", new Color(0.56f, 0.27f, 0.19f, 1f), 0.02f, 0.48f);
+            Material phoScallionMat = CreateMaterial("FPS_PhoScallionGreen", new Color(0.22f, 0.66f, 0.24f, 1f), 0.0f, 0.36f);
+            Material phoChiliMat = CreateMaterial("FPS_PhoChiliRed", new Color(0.86f, 0.18f, 0.12f, 1f), 0.02f, 0.55f);
+            Material chopstickWoodMat = CreateMaterial("FPS_ChopstickWood", new Color(0.68f, 0.48f, 0.26f, 1f), 0.02f, 0.42f);
+
+            // White ceramic bowl resting on palm underside (local +Y points UP once left hand flips palm-up)
+            Transform phoBowlRoot = CreateEmpty("EatPhoBowlProp", _leftArm.HandRoot, new Vector3(-0.02f, -0.042f, 0.048f), Quaternion.Euler(180f, 0f, 0f));
+            CreateVisualPart("PhoBowlFoot", PrimitiveType.Cylinder, phoBowlRoot, new Vector3(0f, 0.006f, 0f), Quaternion.identity, new Vector3(0.095f, 0.008f, 0.095f), phoBowlWhiteMat);
+            CreateVisualPart("PhoBowlLower", PrimitiveType.Cylinder, phoBowlRoot, new Vector3(0f, 0.024f, 0f), Quaternion.identity, new Vector3(0.142f, 0.020f, 0.142f), phoBowlWhiteMat);
+            CreateVisualPart("PhoBowlUpper", PrimitiveType.Cylinder, phoBowlRoot, new Vector3(0f, 0.052f, 0f), Quaternion.identity, new Vector3(0.184f, 0.024f, 0.184f), phoBowlWhiteMat);
+            // Delicate Bát Tràng blue outer band strictly BELOW the broth top surface so golden broth stays 100% visible!
+            CreateVisualPart("PhoBowlBlueStripe", PrimitiveType.Cylinder, phoBowlRoot, new Vector3(0f, 0.062f, 0f), Quaternion.identity, new Vector3(0.188f, 0.0045f, 0.188f), phoBowlBlueTrimMat);
+
+            // Warm golden Hanoi beef broth surface sitting cleanly on top inside the white ceramic rim
+            CreateVisualPart("PhoBrothSurface", PrimitiveType.Cylinder, phoBowlRoot, new Vector3(0f, 0.075f, 0f), Quaternion.identity, new Vector3(0.172f, 0.003f, 0.172f), phoBrothMat);
+
+            // White flat rice noodles (bánh phở) layered cleanly on top of the golden broth
+            CreateVisualPart("PhoNoodleStripA", PrimitiveType.Cube, phoBowlRoot, new Vector3(-0.022f, 0.0785f, 0.012f), Quaternion.Euler(0f, 22f, 0f), new Vector3(0.088f, 0.0035f, 0.014f), phoNoodleMat);
+            CreateVisualPart("PhoNoodleStripB", PrimitiveType.Cube, phoBowlRoot, new Vector3(0.018f, 0.0788f, -0.018f), Quaternion.Euler(0f, -34f, 0f), new Vector3(0.092f, 0.0035f, 0.013f), phoNoodleMat);
+            CreateVisualPart("PhoNoodleStripC", PrimitiveType.Cube, phoBowlRoot, new Vector3(-0.005f, 0.0792f, -0.028f), Quaternion.Euler(0f, 68f, 0f), new Vector3(0.076f, 0.0035f, 0.012f), phoNoodleMat);
+            CreateVisualPart("PhoNoodleStripD", PrimitiveType.Cube, phoBowlRoot, new Vector3(0.026f, 0.0786f, 0.024f), Quaternion.Euler(0f, -72f, 0f), new Vector3(0.072f, 0.0035f, 0.012f), phoNoodleMat);
+
+            // Tender sliced rare beef (thịt bò tái chín)
+            CreateVisualPart("PhoBeefSliceA", PrimitiveType.Sphere, phoBowlRoot, new Vector3(-0.028f, 0.081f, -0.014f), Quaternion.Euler(0f, 18f, 0f), new Vector3(0.052f, 0.008f, 0.032f), phoBeefMat);
+            CreateVisualPart("PhoBeefSliceB", PrimitiveType.Sphere, phoBowlRoot, new Vector3(0.024f, 0.0815f, 0.010f), Quaternion.Euler(0f, -26f, 0f), new Vector3(0.048f, 0.008f, 0.030f), phoBeefMat);
+            CreateVisualPart("PhoBeefSliceC", PrimitiveType.Sphere, phoBowlRoot, new Vector3(0.004f, 0.0812f, 0.034f), Quaternion.Euler(0f, 44f, 0f), new Vector3(0.044f, 0.0075f, 0.028f), phoBeefMat);
+
+            // Green scallion rings (hành lá) & chili dot floating on broth
+            Vector3[] scallionOffsets =
+            {
+                new Vector3(-0.038f, 0.0808f, 0.024f),
+                new Vector3(0.014f, 0.0808f, -0.036f),
+                new Vector3(0.042f, 0.0808f, -0.006f),
+                new Vector3(-0.010f, 0.0808f, 0.005f),
+                new Vector3(-0.044f, 0.0808f, -0.022f),
+                new Vector3(0.030f, 0.0808f, 0.032f)
+            };
+            for (int i = 0; i < scallionOffsets.Length; i++)
+            {
+                CreateVisualPart("PhoScallion" + i, PrimitiveType.Cylinder, phoBowlRoot, scallionOffsets[i], Quaternion.identity, new Vector3(0.014f, 0.0025f, 0.014f), phoScallionMat);
+            }
+            CreateVisualPart("PhoChiliDot", PrimitiveType.Cylinder, phoBowlRoot, new Vector3(0.008f, 0.0812f, -0.008f), Quaternion.identity, new Vector3(0.010f, 0.0028f, 0.010f), phoChiliMat);
+
+            // Rising wisps of hot Phở steam
+            _phoSteamPuffs = new Transform[4];
+            for (int i = 0; i < _phoSteamPuffs.Length; i++)
+            {
+                Renderer puff = CreateVisualPart("PhoSteamPuff" + i, PrimitiveType.Sphere, phoBowlRoot, new Vector3(0f, 0.09f, 0f), Quaternion.identity, Vector3.one * 0.018f, steamMat);
+                _phoSteamPuffs[i] = puff != null ? puff.transform : null;
+            }
+            _phoBowlProp = phoBowlRoot.gameObject;
+
+            // Pair of wooden chopsticks held in right hand + lifted Phở noodles & rare beef slice
+            Transform chopsticksRoot = CreateEmpty("EatPhoChopsticksProp", _rightArm.HandRoot, new Vector3(-0.014f, -0.008f, 0.016f), Quaternion.Euler(-10f, -15f, 0f));
+            Mesh chopstickMesh = RegisterMesh(CreateTaperedCapsuleMesh(0.0036f, 0.0018f, 0.215f, 8, 2, 1f));
+
+            // Lower stationary chopstick
+            CreateCustomMeshPart("PhoLowerChopstick", chopsticksRoot, new Vector3(-0.002f, -0.006f, -0.038f), Quaternion.Euler(2.5f, 1.2f, 0f), Vector3.one, chopstickMesh, chopstickWoodMat);
+
+            // Upper pivoting chopstick (opens/closes on dip-and-lift)
+            _phoUpperChopstickBaseRot = Quaternion.Euler(-1.5f, -1.2f, 0f);
+            _phoUpperChopstick = CreateEmpty("PhoUpperChopstickPivot", chopsticksRoot, new Vector3(0.003f, 0.006f, -0.038f), _phoUpperChopstickBaseRot);
+            CreateCustomMeshPart("PhoUpperChopstickMesh", _phoUpperChopstick, Vector3.zero, Quaternion.identity, Vector3.one, chopstickMesh, chopstickWoodMat);
+
+            // Lifted Phở noodle strands + tender beef slice + scallion at chopstick tips
+            Transform biteRoot = CreateEmpty("PhoLiftedBite", chopsticksRoot, new Vector3(0f, 0.001f, 0.168f), Quaternion.identity);
+            CreateVisualPart("BiteBeefSlice", PrimitiveType.Sphere, biteRoot, new Vector3(0f, 0.002f, 0f), Quaternion.Euler(14f, 20f, 0f), new Vector3(0.026f, 0.012f, 0.032f), phoBeefMat);
+            CreateVisualPart("BiteNoodleStrandA", PrimitiveType.Capsule, biteRoot, new Vector3(-0.008f, -0.024f, 0.002f), Quaternion.Euler(6f, 0f, 8f), new Vector3(0.007f, 0.028f, 0.004f), phoNoodleMat);
+            CreateVisualPart("BiteNoodleStrandB", PrimitiveType.Capsule, biteRoot, new Vector3(0.002f, -0.028f, -0.003f), Quaternion.Euler(-5f, 0f, -4f), new Vector3(0.007f, 0.032f, 0.004f), phoNoodleMat);
+            CreateVisualPart("BiteNoodleStrandC", PrimitiveType.Capsule, biteRoot, new Vector3(0.010f, -0.022f, 0.004f), Quaternion.Euler(4f, 0f, -10f), new Vector3(0.0065f, 0.025f, 0.004f), phoNoodleMat);
+            CreateVisualPart("BiteScallionBit", PrimitiveType.Sphere, biteRoot, new Vector3(0.004f, 0.008f, 0.006f), Quaternion.identity, new Vector3(0.009f, 0.006f, 0.009f), phoScallionMat);
+            _phoBiteVisual = biteRoot.gameObject;
+            _phoBiteVisual.SetActive(false);
+
+            _phoChopsticksProp = chopsticksRoot.gameObject;
         }
 
         private Mesh RegisterMesh(Mesh mesh)
