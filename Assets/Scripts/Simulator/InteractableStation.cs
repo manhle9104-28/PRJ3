@@ -334,6 +334,12 @@ namespace PRJ3.Simulator
                     {
                         state.PerformLunchRest();
                     }
+                    else if (state.IsOnApprovedLeaveToday &&
+                             state.TimeOfDayHours < 17.5f &&
+                             (today == null || !today.WashedDishes))
+                    {
+                        state.PerformLeaveDayRest();
+                    }
                     else
                     {
                         state.PerformSleepNextDay();
@@ -610,6 +616,14 @@ namespace PRJ3.Simulator
                         priority = 7;
                         return true;
                     }
+                    if (state.IsOnApprovedLeaveToday &&
+                        state.TimeOfDayHours < 17.5f &&
+                        !today.WashedDishes)
+                    {
+                        prompt = "Nghỉ ngơi hồi sức (Ngày nghỉ phép) [E]";
+                        priority = 8;
+                        return true;
+                    }
                     if (state.CurrentStage == DayStage.ReadyToSleep ||
                         today.WashedDishes ||
                         (today.AteDinner && today.WashedDishes) ||
@@ -785,7 +799,10 @@ namespace PRJ3.Simulator
                 case StationType.HomeElevator1To4:
                     if (!state.IsOnHomeFloor4 || playerWorldPos.y < 6.0f)
                     {
-                        bool returningEvening = today.PickedUpLinh || state.TimeOfDayHours >= 17.5f || state.CurrentStage == DayStage.EveningHomeRoutine;
+                        bool returningEvening = today.PickedUpLinh ||
+                                                state.TimeOfDayHours >= 17.5f ||
+                                                state.CurrentStage == DayStage.EveningHomeRoutine ||
+                                                (state.IsOnApprovedLeaveToday && today.DroppedLinhAtDinhThon);
                         prompt = "Thang máy lên Phòng trọ Tầng 4 [E]";
                         priority = returningEvening ? 12 : 8;
                         return true;
@@ -1000,10 +1017,10 @@ namespace PRJ3.Simulator
     /// </summary>
     public static class Floor18TeleportRegistry
     {
-        public static readonly Vector3 FallbackHomeFloor4LobbyPosition = new Vector3(-150f, 10.9f, -129f);
+        public static readonly Vector3 FallbackHomeFloor4LobbyPosition = new Vector3(-242f, 10.9f, -176.5f);
         public static readonly Quaternion FallbackHomeFloor4LobbyRotation = Quaternion.Euler(0f, 180f, 0f);
 
-        public static readonly Vector3 FallbackHomeFloor1LobbyPosition = new Vector3(-150f, 0.15f, -128.5f);
+        public static readonly Vector3 FallbackHomeFloor1LobbyPosition = new Vector3(-242f, 0.15f, -175.8f);
         public static readonly Quaternion FallbackHomeFloor1LobbyRotation = Quaternion.identity;
 
         public static readonly Vector3 FallbackTower789BasementPosition = new Vector3(138f, -4.1f, 339f);

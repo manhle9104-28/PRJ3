@@ -40,6 +40,7 @@ namespace PRJ3.UI
         private static readonly Color CardBorderColor = new Color(0.24f, 0.44f, 0.66f, 0.88f);
         private static readonly Color MapBgColor = new Color(0.05f, 0.08f, 0.13f, 0.92f);
         private static readonly Color ParkPatchColor = new Color(0.09f, 0.20f, 0.17f, 0.82f);
+        private static readonly Color AlleyRoadColor = new Color(0.28f, 0.35f, 0.45f, 0.95f);
         private static readonly Color SecondaryRoadColor = new Color(0.32f, 0.38f, 0.48f, 0.95f);
         private static readonly Color MainAvenueColor = new Color(0.46f, 0.54f, 0.66f, 0.98f);
         private static readonly Color RingRoad3Color = new Color(0.32f, 0.70f, 0.96f, 0.92f);
@@ -123,7 +124,7 @@ namespace PRJ3.UI
         private Text _floor18BadgeText;
         private Text _zoomScaleText;
 
-        private readonly List<RoadSegmentEntry> _roads = new List<RoadSegmentEntry>(20);
+        private readonly List<RoadSegmentEntry> _roads = new List<RoadSegmentEntry>(26);
         private readonly List<ParkPatchEntry> _parks = new List<ParkPatchEntry>(8);
         private readonly List<LandmarkEntry> _landmarks = new List<LandmarkEntry>(24);
         private readonly List<RectTransform> _teammateDots = new List<RectTransform>(4);
@@ -392,7 +393,7 @@ namespace PRJ3.UI
         {
             // Matching HanoiGoldmoonWorldBuilder urban park coordinates
             AddParkPatch(parent, "Park_MyDinh", new Vector2(-220f, 15f), new Vector2(110f, 130f));
-            AddParkPatch(parent, "Park_PhuDoWest", new Vector2(-206f, -125f), new Vector2(58f, 82f));
+            AddParkPatch(parent, "Park_PhuDoWest", new Vector2(-248f, -112f), new Vector2(56f, 68f));
             AddParkPatch(parent, "Park_MeTriSouth", new Vector2(-82f, -80f), new Vector2(92f, 68f));
             AddParkPatch(parent, "Park_MyDinhMid", new Vector2(-96f, 52f), new Vector2(68f, 76f));
             AddParkPatch(parent, "Park_CauGiayWest", new Vector2(-92f, 185f), new Vector2(64f, 62f));
@@ -402,8 +403,13 @@ namespace PRJ3.UI
 
         private void BuildWestHanoiRoads(Transform parent)
         {
-            // 1. Ngõ Phú Đô & Đường Lê Quang Đạo (N-S at X = -150)
-            AddRoadSegment(parent, "Road_NgoPhuDo", new Vector2(-150f, -135f), new Vector2(-150f, -58f), 11f, 3.5f, SecondaryRoadColor);
+            // 1. Deep winding Ngõ 147 Phú Đô -> Phố Phú Đô -> Cổng Làng Phú Đô -> Đường Lê Quang Đạo
+            AddRoadSegment(parent, "Road_Ngo147_HomeSpur", new Vector2(-242f, -182f), new Vector2(-242f, -168f), 7.5f, 2.8f, AlleyRoadColor);
+            AddRoadSegment(parent, "Road_Ngo147_East", new Vector2(-242f, -168f), new Vector2(-202f, -168f), 7.5f, 2.8f, AlleyRoadColor);
+            AddRoadSegment(parent, "Road_Ngo147_North", new Vector2(-202f, -168f), new Vector2(-202f, -135f), 7.5f, 2.8f, AlleyRoadColor);
+            AddRoadSegment(parent, "Road_PhoPhuDo_East", new Vector2(-202f, -135f), new Vector2(-150f, -135f), 9.5f, 3.2f, SecondaryRoadColor);
+            AddRoadSegment(parent, "Road_PhoPhuDo_North", new Vector2(-150f, -135f), new Vector2(-150f, -96f), 10.5f, 3.5f, SecondaryRoadColor);
+            AddRoadSegment(parent, "Road_CongLangPhuDo", new Vector2(-150f, -96f), new Vector2(-150f, -58f), 12.5f, 4.0f, SecondaryRoadColor);
             AddRoadSegment(parent, "Road_LeQuangDao", new Vector2(-150f, -58f), new Vector2(-150f, 92f), 17f, 5.0f, MainAvenueColor);
 
             // 2. Đường Mễ Trì / Phố Đình Thôn / Dương Đình Nghệ (E-W at Z = -15)
@@ -431,7 +437,8 @@ namespace PRJ3.UI
         private void BuildWestHanoiLandmarks(Transform parent)
         {
             // Primary landmarks with color-coded icons & crisp tiny labels
-            AddLandmark(parent, "LM_PhuDoHome", new Vector2(-150f, -135f), "Nhà", HomeGreenColor, 9f, isOval: false, isSquare: true, labelOffsetY: -10f);
+            AddLandmark(parent, "LM_PhuDoHome", new Vector2(-242f, -182f), "Nhà", HomeGreenColor, 9f, isOval: false, isSquare: true, labelOffsetY: -10f);
+            AddLandmark(parent, "LM_CongLangPhuDo", new Vector2(-150f, -96f), "Cổng Làng", Tower789GoldColor, 6.5f, isOval: false, isSquare: true, labelOffsetY: -10f);
             AddLandmark(parent, "LM_MyDinh", new Vector2(-215f, 15f), "Mỹ Đình", StadiumCyanColor, 14f, isOval: true, isSquare: false, labelOffsetY: -12f);
             AddLandmark(parent, "LM_DinhThon", new Vector2(-65f, -2f), "Đình Thôn", LinhPinkColor, 8.5f, isOval: false, isSquare: false, labelOffsetY: 10f);
             AddLandmark(parent, "LM_Landmark72", new Vector2(48f, -34f), "LM72", Landmark72SkyColor, 9.5f, isOval: false, isSquare: true, labelOffsetY: -10f);
@@ -487,7 +494,7 @@ namespace PRJ3.UI
             StretchFull(_zoomScaleText.rectTransform, 2f, 0f);
             _zoomScaleText.raycastTarget = false;
 
-            // Bottom-Left Multi-Floor Context Pill (TẦNG 4 • PHÚ ĐÔ / HẦM B1 • 789 / TẦNG 18 • 789)
+            // Bottom-Left Multi-Floor Context Pill (TẦNG 4 • NGÕ 147 / HẦM B1 • 789 / TẦNG 18 • 789)
             _floor18BadgeObj = CreateRoundedPanel("FloorContextBadge", cardTransform, Floor18BadgeColor);
             _floor18BadgeImg = _floor18BadgeObj.GetComponent<Image>();
             _floor18BadgeImg.raycastTarget = false;
@@ -498,7 +505,7 @@ namespace PRJ3.UI
             f18Rt.anchoredPosition = new Vector2(8f, 8f);
             f18Rt.sizeDelta = new Vector2(108f, 20f);
 
-            _floor18BadgeText = CreateLabel("ContextTxt", _floor18BadgeObj.transform, "TẦNG 4 • PHÚ ĐÔ", 10, TextAnchor.MiddleCenter, TextLightColor);
+            _floor18BadgeText = CreateLabel("ContextTxt", _floor18BadgeObj.transform, "TẦNG 4 • NGÕ 147", 10, TextAnchor.MiddleCenter, TextLightColor);
             _floor18BadgeText.fontStyle = FontStyle.Bold;
             _floor18BadgeText.resizeTextForBestFit = true;
             _floor18BadgeText.resizeTextMinSize = 8;
@@ -759,7 +766,7 @@ namespace PRJ3.UI
                 if (r.Rect == null) continue;
                 r.Rect.anchoredPosition = r.MidWorld * scale;
                 float pxWidth = Mathf.Max(r.MinPixelWidth, r.WidthWorld * scale);
-                float pxLen = r.LengthWorld * scale + pxWidth * 0.5f;
+                float pxLen = r.LengthWorld * scale + pxWidth * 0.85f;
                 r.Rect.sizeDelta = new Vector2(pxLen, pxWidth);
                 r.Rect.localRotation = Quaternion.Euler(0f, 0f, r.AngleDeg);
             }
@@ -901,7 +908,7 @@ namespace PRJ3.UI
             }
             else
             {
-                label = "TẦNG 4 • PHÚ ĐÔ";
+                label = "TẦNG 4 • NGÕ 147";
                 bgColor = Floor4BadgeColor;
             }
 
@@ -1149,7 +1156,7 @@ namespace PRJ3.UI
                 return;
             }
 
-            worldPos = new Vector3(-150f, 0f, -135f);
+            worldPos = new Vector3(-242f, 0f, -182f);
             yawDeg = 0f;
         }
 

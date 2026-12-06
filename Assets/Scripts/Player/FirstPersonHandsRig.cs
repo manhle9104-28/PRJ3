@@ -73,6 +73,13 @@ namespace PRJ3.Player
         private Quaternion _phoUpperChopstickBaseRot = Quaternion.identity;
         private GameObject _phoBiteVisual;
 
+        // Reusable Honda/Hanoi Half-Face Helmet prop (PutOnHelmet ~1.15s, TakeOffHelmet ~1.05s)
+        private GameObject _helmetProp;
+        private GameObject _helmetShellGroup;
+        private Transform _helmetVisorPivot;
+        private Transform _helmetLeftGripAnchor;
+        private Transform _helmetRightGripAnchor;
+
         // Runtime generated meshes owned by this rig (cleaned up on OnDestroy)
         private readonly List<Mesh> _generatedMeshes = new List<Mesh>();
 
@@ -136,8 +143,8 @@ namespace PRJ3.Player
         }
 
         /// <summary>
-        /// Triggers a scripted 1st-person hand action animation (EatSausage, BrushAndWash, or EatPho).
-        /// Pass durationSeconds &lt;= 0 to use the default choreography duration (2.5s EatSausage, 2.6s BrushAndWash, 2.8s EatPho).
+        /// Triggers a scripted 1st-person hand action animation (EatSausage, BrushAndWash, EatPho, PutOnHelmet, or TakeOffHelmet).
+        /// Pass durationSeconds &lt;= 0 to use the default choreography duration.
         /// </summary>
         public void PlayActionAnimation(FirstPersonActionAnimType animType, float durationSeconds = -1f)
         {
@@ -154,6 +161,14 @@ namespace PRJ3.Player
             if (durationSeconds > 0.1f)
             {
                 _actionDuration = durationSeconds;
+            }
+            else if (animType == FirstPersonActionAnimType.PutOnHelmet)
+            {
+                _actionDuration = 1.15f;
+            }
+            else if (animType == FirstPersonActionAnimType.TakeOffHelmet)
+            {
+                _actionDuration = 1.05f;
             }
             else if (animType == FirstPersonActionAnimType.EatPho)
             {
@@ -229,6 +244,14 @@ namespace PRJ3.Player
             else if (ActiveActionAnim == FirstPersonActionAnimType.EatPho)
             {
                 EvaluateEatPhoPose(cam, progress, _actionElapsed);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.PutOnHelmet)
+            {
+                EvaluatePutOnHelmetPose(cam, progress);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.TakeOffHelmet)
+            {
+                EvaluateTakeOffHelmetPose(cam, progress);
             }
 
             return true;
@@ -316,7 +339,17 @@ namespace PRJ3.Player
 
             if (IsPlayingActionAnimation)
             {
-                StopActionAnimation();
+                if (IsHelmetActionAnim(ActiveActionAnim))
+                {
+                    if (UpdateActionAnimation(Time.deltaTime))
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    StopActionAnimation();
+                }
             }
 
             ApplyActionPropVisibility(FirstPersonActionAnimType.None);
@@ -398,7 +431,17 @@ namespace PRJ3.Player
 
             if (IsPlayingActionAnimation)
             {
-                StopActionAnimation();
+                if (IsHelmetActionAnim(ActiveActionAnim))
+                {
+                    if (UpdateActionAnimation(Time.deltaTime))
+                    {
+                        return;
+                    }
+                }
+                else
+                {
+                    StopActionAnimation();
+                }
             }
 
             ApplyActionPropVisibility(FirstPersonActionAnimType.None);
@@ -724,6 +767,7 @@ namespace PRJ3.Player
             if (_forkProp != null) _forkProp.SetActive(false);
             if (_phoBowlProp != null) _phoBowlProp.SetActive(false);
             if (_phoChopsticksProp != null) _phoChopsticksProp.SetActive(false);
+            if (_helmetProp != null) _helmetProp.SetActive(false);
             if (_toothbrushProp != null) _toothbrushProp.SetActive(inBrushPhase);
             if (_waterSplashRoot != null) _waterSplashRoot.SetActive(!inBrushPhase);
 
@@ -966,12 +1010,272 @@ namespace PRJ3.Player
             SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
         }
 
+        private static bool IsHelmetActionAnim(FirstPersonActionAnimType animType)
+        {
+            return animType == FirstPersonActionAnimType.PutOnHelmet ||
+                   animType == FirstPersonActionAnimType.TakeOffHelmet;
+        }
+
+        private static Vector3 EvalQuadraticBezier(Vector3 p0, Vector3 p1, Vector3 p2, float t)
+        {
+            float u = 1f - t;
+            return (u * u) * p0 + (2f * u * t) * p1 + (t * t) * p2;
+        }
+
+        /// <summary>
+        /// PutOnHelmet (~1.15s): Both sculpted hands grip left &amp; right sides of the Honda/Hanoi half-face helmet,
+        /// raise it smoothly from chest level up &amp; back onto the camera/head, then right hand taps the clear visor down!
+        /// </summary>
+        private void EvaluatePutOnHelmetPose(Transform cam, float p)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.PutOnHelmet);
+
+            Vector3 leftRestLocal = new Vector3(-0.30f, -0.34f, 0.44f);
+            Quaternion leftRestRot = Quaternion.Euler(14f, 16f, -14f);
+            Vector3 rightRestLocal = new Vector3(0.30f, -0.34f, 0.44f);
+            Quaternion rightRestRot = Quaternion.Euler(14f, -16f, 14f);
+
+            Vector3 helmetLocalPos;
+            Quaternion helmetLocalRot;
+            float visorAngleDeg = -44f; // Raised open while putting helmet on
+            bool showShell = true;
+            bool showVisor = true;
+
+            Vector3 leftHandWorld;
+            Quaternion leftHandWorldRot;
+            Vector3 rightHandWorld;
+            Quaternion rightHandWorldRot;
+
+            if (p < 0.24f)
+            {
+                // Phase 1: Raise helmet up into chest-level view with both hands gripping left & right rims
+                float t = Mathf.SmoothStep(0f, 1f, p / 0.24f);
+                helmetLocalPos = Vector3.Lerp(new Vector3(0f, -0.36f, 0.39f), new Vector3(0f, -0.10f, 0.39f), t);
+                helmetLocalRot = Quaternion.Slerp(Quaternion.Euler(-8f, 0f, 0f), Quaternion.Euler(-18f, 0f, 0f), t);
+
+                PositionHelmetInCameraSpace(cam, helmetLocalPos, helmetLocalRot, visorAngleDeg, showShell, showVisor);
+                ComputeHelmetSideGripPoses(cam, out leftHandWorld, out leftHandWorldRot, out rightHandWorld, out rightHandWorldRot);
+
+                SetHandFingerCurls(_leftArm, 0.72f, 0.66f, 0.68f, 0.72f, 0.74f);
+                SetHandFingerCurls(_rightArm, 0.72f, 0.66f, 0.68f, 0.72f, 0.74f);
+            }
+            else if (p < 0.62f)
+            {
+                // Phase 2: Smooth overhead arc placing the half-face helmet up & back onto the rider's head
+                float t = Mathf.SmoothStep(0f, 1f, (p - 0.24f) / 0.38f);
+                helmetLocalPos = EvalQuadraticBezier(
+                    new Vector3(0f, -0.10f, 0.39f),
+                    new Vector3(0f, 0.24f, 0.27f),
+                    new Vector3(0f, 0.13f, 0.02f),
+                    t);
+                helmetLocalRot = Quaternion.Slerp(Quaternion.Euler(-18f, 0f, 0f), Quaternion.Euler(4f, 0f, 0f), t);
+                showShell = t < 0.86f;
+
+                PositionHelmetInCameraSpace(cam, helmetLocalPos, helmetLocalRot, visorAngleDeg, showShell, showVisor);
+                ComputeHelmetSideGripPoses(cam, out leftHandWorld, out leftHandWorldRot, out rightHandWorld, out rightHandWorldRot);
+
+                SetHandFingerCurls(_leftArm, 0.74f, 0.68f, 0.70f, 0.74f, 0.76f);
+                SetHandFingerCurls(_rightArm, 0.74f, 0.68f, 0.70f, 0.74f, 0.76f);
+            }
+            else if (p < 0.88f)
+            {
+                // Phase 3: Helmet is seated on head — left hand lowers cleanly while right hand taps the clear visor down!
+                float t = Mathf.SmoothStep(0f, 1f, (p - 0.62f) / 0.26f);
+                showShell = false;
+                showVisor = true;
+
+                // Visor sweeps crisply from raised (-44 deg) down to closed (+2 deg) under right hand tap
+                float visorTapT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.18f) / 0.64f));
+                visorAngleDeg = Mathf.Lerp(-44f, 2f, visorTapT);
+                PositionHelmetInCameraSpace(cam, new Vector3(0f, 0.095f, 0.045f), Quaternion.Euler(4f, 0f, 0f), visorAngleDeg, showShell, showVisor);
+
+                // Left hand relaxes smoothly back down
+                Vector3 leftStart = new Vector3(-0.145f, 0.110f, 0.21f);
+                Vector3 leftPos = Vector3.Lerp(leftStart, leftRestLocal, t);
+                Quaternion leftRot = Quaternion.Slerp(Quaternion.Euler(-12f, 10f, 84f), leftRestRot, t);
+                leftHandWorld = cam.TransformPoint(leftPos);
+                leftHandWorldRot = cam.rotation * leftRot;
+                SetHandFingerCurls(_leftArm, Mathf.Lerp(0.68f, 0.28f, t), Mathf.Lerp(0.64f, 0.32f, t), 0.38f, 0.40f, 0.42f);
+
+                // Right hand catches right visor tab near brow and sweeps smoothly downward
+                Vector3 rightVisorTop = new Vector3(0.140f, 0.115f, 0.245f);
+                Vector3 rightVisorBottom = new Vector3(0.165f, -0.025f, 0.285f);
+                Vector3 rightPos = Vector3.Lerp(rightVisorTop, rightVisorBottom, visorTapT);
+                Quaternion rightRot = Quaternion.Slerp(Quaternion.Euler(-22f, -18f, -72f), Quaternion.Euler(14f, -22f, -44f), visorTapT);
+                rightHandWorld = cam.TransformPoint(rightPos);
+                rightHandWorldRot = cam.rotation * rightRot;
+                SetHandFingerCurls(_rightArm, 0.62f, 0.50f, 0.56f, 0.72f, 0.78f);
+            }
+            else
+            {
+                // Phase 4: Clean return to rest/handlebar pose as subtle HUD visor overlay takes over
+                float t = Mathf.SmoothStep(0f, 1f, (p - 0.88f) / 0.12f);
+                PositionHelmetInCameraSpace(cam, new Vector3(0f, 0.095f, 0.045f), Quaternion.Euler(4f, 0f, 0f), 2f, showShell: false, showVisor: false);
+
+                leftHandWorld = cam.TransformPoint(leftRestLocal);
+                leftHandWorldRot = cam.rotation * leftRestRot;
+
+                Vector3 rightPos = Vector3.Lerp(new Vector3(0.165f, -0.025f, 0.285f), rightRestLocal, t);
+                Quaternion rightRot = Quaternion.Slerp(Quaternion.Euler(14f, -22f, -44f), rightRestRot, t);
+                rightHandWorld = cam.TransformPoint(rightPos);
+                rightHandWorldRot = cam.rotation * rightRot;
+
+                SetHandFingerCurls(_leftArm, 0.26f, 0.30f, 0.34f, 0.38f, 0.40f);
+                SetHandFingerCurls(_rightArm, Mathf.Lerp(0.55f, 0.26f, t), Mathf.Lerp(0.48f, 0.30f, t), 0.34f, 0.38f, 0.40f);
+            }
+
+            _leftArm.HandRoot.SetPositionAndRotation(leftHandWorld, leftHandWorldRot);
+            _rightArm.HandRoot.SetPositionAndRotation(rightHandWorld, rightHandWorldRot);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.30f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.30f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.56f, -0.44f, 0.16f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.56f, -0.44f, 0.16f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        /// <summary>
+        /// TakeOffHelmet (~1.05s): Both hands reach up to the sides of the brow, lift the helmet off forward
+        /// into clear view, and lower it smoothly out of frame.
+        /// </summary>
+        private void EvaluateTakeOffHelmetPose(Transform cam, float p)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.TakeOffHelmet);
+
+            Vector3 leftRestLocal = new Vector3(-0.30f, -0.34f, 0.44f);
+            Quaternion leftRestRot = Quaternion.Euler(14f, 16f, -14f);
+            Vector3 rightRestLocal = new Vector3(0.30f, -0.34f, 0.44f);
+            Quaternion rightRestRot = Quaternion.Euler(14f, -16f, 14f);
+
+            Vector3 leftHandWorld;
+            Quaternion leftHandWorldRot;
+            Vector3 rightHandWorld;
+            Quaternion rightHandWorldRot;
+
+            if (p < 0.22f)
+            {
+                // Phase 1: Both sculpted hands reach up to the temple sides of the brow to unseat the helmet
+                float t = Mathf.SmoothStep(0f, 1f, p / 0.22f);
+                float visorFlick = Mathf.Lerp(0f, -40f, t);
+                PositionHelmetInCameraSpace(cam, new Vector3(0f, 0.135f, 0.03f), Quaternion.Euler(4f, 0f, 0f), visorFlick, showShell: false, showVisor: t < 0.85f);
+
+                Vector3 leftReach = Vector3.Lerp(leftRestLocal, new Vector3(-0.140f, 0.115f, 0.20f), t);
+                Vector3 rightReach = Vector3.Lerp(rightRestLocal, new Vector3(0.140f, 0.115f, 0.20f), t);
+                leftHandWorld = cam.TransformPoint(leftReach);
+                rightHandWorld = cam.TransformPoint(rightReach);
+                leftHandWorldRot = cam.rotation * Quaternion.Slerp(leftRestRot, Quaternion.Euler(-14f, 10f, 86f), t);
+                rightHandWorldRot = cam.rotation * Quaternion.Slerp(rightRestRot, Quaternion.Euler(-14f, -10f, -86f), t);
+
+                float grip = Mathf.Lerp(0.30f, 0.72f, t);
+                SetHandFingerCurls(_leftArm, grip, grip, grip, grip + 0.04f, grip + 0.04f);
+                SetHandFingerCurls(_rightArm, grip, grip, grip, grip + 0.04f, grip + 0.04f);
+            }
+            else if (p < 0.68f)
+            {
+                // Phase 2: Lift helmet smoothly up & forward off the head into chest-level view
+                float t = Mathf.SmoothStep(0f, 1f, (p - 0.22f) / 0.46f);
+                Vector3 helmetLocalPos = EvalQuadraticBezier(
+                    new Vector3(0f, 0.14f, 0.04f),
+                    new Vector3(0f, 0.24f, 0.28f),
+                    new Vector3(0f, -0.10f, 0.40f),
+                    t);
+                Quaternion helmetLocalRot = Quaternion.Slerp(Quaternion.Euler(4f, 0f, 0f), Quaternion.Euler(-16f, 0f, 0f), t);
+
+                PositionHelmetInCameraSpace(cam, helmetLocalPos, helmetLocalRot, -40f, showShell: t > 0.10f, showVisor: true);
+                ComputeHelmetSideGripPoses(cam, out leftHandWorld, out leftHandWorldRot, out rightHandWorld, out rightHandWorldRot);
+
+                SetHandFingerCurls(_leftArm, 0.74f, 0.68f, 0.70f, 0.74f, 0.76f);
+                SetHandFingerCurls(_rightArm, 0.74f, 0.68f, 0.70f, 0.74f, 0.76f);
+            }
+            else
+            {
+                // Phase 3: Lower helmet smoothly out of frame
+                float t = Mathf.SmoothStep(0f, 1f, (p - 0.68f) / 0.32f);
+                Vector3 helmetLocalPos = Vector3.Lerp(new Vector3(0f, -0.10f, 0.40f), new Vector3(0f, -0.40f, 0.41f), t);
+                Quaternion helmetLocalRot = Quaternion.Slerp(Quaternion.Euler(-16f, 0f, 0f), Quaternion.Euler(-6f, 0f, 0f), t);
+
+                PositionHelmetInCameraSpace(cam, helmetLocalPos, helmetLocalRot, -40f, showShell: true, showVisor: true);
+                ComputeHelmetSideGripPoses(cam, out leftHandWorld, out leftHandWorldRot, out rightHandWorld, out rightHandWorldRot);
+
+                float curl = Mathf.Lerp(0.72f, 0.34f, t);
+                SetHandFingerCurls(_leftArm, curl, curl, curl, curl + 0.04f, curl + 0.04f);
+                SetHandFingerCurls(_rightArm, curl, curl, curl, curl + 0.04f, curl + 0.04f);
+            }
+
+            _leftArm.HandRoot.SetPositionAndRotation(leftHandWorld, leftHandWorldRot);
+            _rightArm.HandRoot.SetPositionAndRotation(rightHandWorld, rightHandWorldRot);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.30f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.30f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.56f, -0.44f, 0.16f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.56f, -0.44f, 0.16f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+        }
+
+        private void PositionHelmetInCameraSpace(
+            Transform cam,
+            Vector3 localPos,
+            Quaternion localRot,
+            float visorPitchDeg,
+            bool showShell,
+            bool showVisor)
+        {
+            if (_helmetProp == null)
+            {
+                return;
+            }
+
+            _helmetProp.transform.SetPositionAndRotation(cam.TransformPoint(localPos), cam.rotation * localRot);
+
+            if (_helmetShellGroup != null && _helmetShellGroup.activeSelf != showShell)
+            {
+                _helmetShellGroup.SetActive(showShell);
+            }
+
+            if (_helmetVisorPivot != null)
+            {
+                if (_helmetVisorPivot.gameObject.activeSelf != showVisor)
+                {
+                    _helmetVisorPivot.gameObject.SetActive(showVisor);
+                }
+
+                _helmetVisorPivot.localRotation = Quaternion.Euler(visorPitchDeg, 0f, 0f);
+            }
+        }
+
+        private void ComputeHelmetSideGripPoses(
+            Transform cam,
+            out Vector3 leftPos,
+            out Quaternion leftRot,
+            out Vector3 rightPos,
+            out Quaternion rightRot)
+        {
+            if (_helmetProp != null && _helmetLeftGripAnchor != null && _helmetRightGripAnchor != null)
+            {
+                Quaternion hRot = _helmetProp.transform.rotation;
+                leftPos = _helmetLeftGripAnchor.position;
+                rightPos = _helmetRightGripAnchor.position;
+                leftRot = hRot * Quaternion.Euler(-14f, 10f, 86f);
+                rightRot = hRot * Quaternion.Euler(-14f, -10f, -86f);
+            }
+            else
+            {
+                leftPos = cam.TransformPoint(new Vector3(-0.14f, -0.10f, 0.38f));
+                rightPos = cam.TransformPoint(new Vector3(0.14f, -0.10f, 0.38f));
+                leftRot = cam.rotation * Quaternion.Euler(-14f, 10f, 86f);
+                rightRot = cam.rotation * Quaternion.Euler(-14f, -10f, -86f);
+            }
+        }
+
         private void ApplyActionPropVisibility(FirstPersonActionAnimType mode)
         {
             if (_plateProp != null) _plateProp.SetActive(mode == FirstPersonActionAnimType.EatSausage);
             if (_forkProp != null) _forkProp.SetActive(mode == FirstPersonActionAnimType.EatSausage);
             if (_phoBowlProp != null) _phoBowlProp.SetActive(mode == FirstPersonActionAnimType.EatPho);
             if (_phoChopsticksProp != null) _phoChopsticksProp.SetActive(mode == FirstPersonActionAnimType.EatPho);
+            if (_helmetProp != null) _helmetProp.SetActive(IsHelmetActionAnim(mode));
             if (_toothbrushProp != null) _toothbrushProp.SetActive(false);
             if (_waterSplashRoot != null) _waterSplashRoot.SetActive(false);
         }
@@ -1508,6 +1812,264 @@ namespace PRJ3.Player
             _phoBiteVisual.SetActive(false);
 
             _phoChopsticksProp = chopsticksRoot.gameObject;
+
+            // --- 4. HONDA / HANOI HALF-FACE HELMET PROP (PutOnHelmet / TakeOffHelmet) ---
+            BuildHalfFaceHelmetProp();
+        }
+
+        private void BuildHalfFaceHelmetProp()
+        {
+            Material shellMat = CreateMaterial("FPS_HelmetShellNavy", new Color(0.11f, 0.15f, 0.23f, 1f), 0.16f, 0.78f);
+            Material linerMat = CreateMaterial("FPS_HelmetInnerLiner", new Color(0.09f, 0.095f, 0.11f, 1f), 0.0f, 0.16f);
+            Material stripeMat = CreateMaterial("FPS_HelmetWhiteStripe", new Color(0.96f, 0.97f, 0.99f, 1f), 0.08f, 0.80f);
+            Material accentRedMat = CreateMaterial("FPS_HelmetHondaRed", new Color(0.84f, 0.14f, 0.15f, 1f), 0.12f, 0.70f);
+            Material trimRubberMat = CreateMaterial("FPS_HelmetRimBlack", new Color(0.06f, 0.065f, 0.075f, 1f), 0.05f, 0.30f);
+            Material hingeSilverMat = CreateMaterial("FPS_HelmetHingeMetal", new Color(0.76f, 0.79f, 0.84f, 1f), 0.85f, 0.82f);
+            Material visorMat = CreateTransparentMaterial("FPS_HelmetClearVisor", new Color(0.74f, 0.88f, 0.98f, 0.36f), 0.95f);
+
+            Transform helmetRoot = CreateEmpty("HalfFaceHelmetProp", _armsRoot, Vector3.zero, Quaternion.identity);
+            Transform shellGroup = CreateEmpty("HelmetShellGroup", helmetRoot, Vector3.zero, Quaternion.identity);
+
+            // Hollow sculpted half-face outer shell + dark interior padded liner
+            Mesh outerShellMesh = RegisterMesh(CreateHalfFaceHelmetShellMesh(0.118f, 20, 9, inwardNormals: false));
+            Mesh innerLinerMesh = RegisterMesh(CreateHalfFaceHelmetShellMesh(0.106f, 18, 8, inwardNormals: true));
+            Mesh centerStripeMesh = RegisterMesh(CreateHelmetCenterStripeMesh(0.1202f, 0.015f, 16));
+
+            CreateCustomMeshPart("HelmetOuterShell", shellGroup, Vector3.zero, Quaternion.identity, Vector3.one, outerShellMesh, shellMat);
+            CreateCustomMeshPart("HelmetInnerLiner", shellGroup, Vector3.zero, Quaternion.identity, Vector3.one, innerLinerMesh, linerMat);
+            CreateCustomMeshPart("HelmetWhiteStripe", shellGroup, Vector3.zero, Quaternion.identity, Vector3.one, centerStripeMesh, stripeMat);
+
+            // Subtle Honda red side accent dots + matte rubber brow edge + visor temple hinges
+            CreateVisualPart("HelmetSideEmblemLeft", PrimitiveType.Cube, shellGroup, new Vector3(-0.115f, 0.030f, -0.015f), Quaternion.Euler(0f, 0f, 12f), new Vector3(0.008f, 0.016f, 0.048f), accentRedMat);
+            CreateVisualPart("HelmetSideEmblemRight", PrimitiveType.Cube, shellGroup, new Vector3(0.115f, 0.030f, -0.015f), Quaternion.Euler(0f, 0f, -12f), new Vector3(0.008f, 0.016f, 0.048f), accentRedMat);
+            CreateVisualPart("HelmetHingeLeft", PrimitiveType.Cylinder, shellGroup, new Vector3(-0.118f, 0.016f, 0.014f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.026f, 0.007f, 0.026f), hingeSilverMat);
+            CreateVisualPart("HelmetHingeRight", PrimitiveType.Cylinder, shellGroup, new Vector3(0.118f, 0.016f, 0.014f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.026f, 0.007f, 0.026f), hingeSilverMat);
+
+            // Chin strap & quick-release red buckle hanging below the ear rims
+            CreateVisualPart("ChinStrapLeft", PrimitiveType.Cube, shellGroup, new Vector3(-0.098f, -0.072f, 0.008f), Quaternion.Euler(0f, 0f, 16f), new Vector3(0.008f, 0.088f, 0.018f), trimRubberMat);
+            CreateVisualPart("ChinStrapRight", PrimitiveType.Cube, shellGroup, new Vector3(0.098f, -0.072f, 0.008f), Quaternion.Euler(0f, 0f, -16f), new Vector3(0.008f, 0.088f, 0.018f), trimRubberMat);
+            CreateVisualPart("ChinStrapBuckle", PrimitiveType.Cube, shellGroup, new Vector3(-0.084f, -0.114f, 0.010f), Quaternion.identity, new Vector3(0.016f, 0.022f, 0.022f), accentRedMat);
+
+            // Hinged translucent curved clear visor (pivots cleanly at the temple axis!)
+            _helmetVisorPivot = CreateEmpty("HelmetVisorPivot", helmetRoot, new Vector3(0f, 0.016f, 0.014f), Quaternion.identity);
+            Mesh visorMesh = RegisterMesh(CreateCurvedVisorMesh(0.125f, 68f, 0.096f, 16));
+            CreateCustomMeshPart("HelmetVisorShield", _helmetVisorPivot, Vector3.zero, Quaternion.identity, Vector3.one, visorMesh, visorMat);
+            CreateVisualPart("VisorTopTrim", PrimitiveType.Cube, _helmetVisorPivot, new Vector3(0f, 0.024f, 0.122f), Quaternion.identity, new Vector3(0.135f, 0.008f, 0.008f), trimRubberMat);
+            CreateVisualPart("VisorFingerTabRight", PrimitiveType.Cube, _helmetVisorPivot, new Vector3(0.095f, -0.068f, 0.082f), Quaternion.Euler(0f, 42f, 0f), new Vector3(0.028f, 0.012f, 0.014f), trimRubberMat);
+
+            // Exact left & right hand grip anchors on the helmet cheek rims
+            _helmetLeftGripAnchor = CreateEmpty("HelmetLeftGripAnchor", helmetRoot, new Vector3(-0.124f, -0.018f, 0.010f), Quaternion.identity);
+            _helmetRightGripAnchor = CreateEmpty("HelmetRightGripAnchor", helmetRoot, new Vector3(0.124f, -0.018f, 0.010f), Quaternion.identity);
+
+            _helmetShellGroup = shellGroup.gameObject;
+            _helmetProp = helmetRoot.gameObject;
+            _helmetProp.SetActive(false);
+        }
+
+        /// <summary>
+        /// Generates a smooth low-poly hollow half-face helmet shell mesh (+Z = front face opening,
+        /// +Y = crown, dipping cleanly around ears and rear neck).
+        /// </summary>
+        private static Mesh CreateHalfFaceHelmetShellMesh(float radius, int yawSegs, int pitchRings, bool inwardNormals)
+        {
+            Mesh mesh = new Mesh { name = inwardNormals ? "FPS_HelmetInnerLiner" : "FPS_HelmetOuterShell" };
+            int yCount = Mathf.Max(10, yawSegs);
+            int pCount = Mathf.Max(5, pitchRings);
+            int ringVerts = yCount + 1;
+
+            Vector3[] verts = new Vector3[(pCount + 1) * ringVerts];
+            Vector2[] uvs = new Vector2[verts.Length];
+
+            for (int r = 0; r <= pCount; r++)
+            {
+                float v = r / (float)pCount; // 0 = top crown (+90 deg), 1 = sculpted bottom skirt
+                for (int s = 0; s <= yCount; s++)
+                {
+                    float u = s / (float)yCount;
+                    float azim = u * Mathf.PI * 2f; // 0 = +Z front, PI/2 = +X right, PI = -Z back
+                    float cosA = Mathf.Cos(azim);
+                    float sinA = Mathf.Sin(azim);
+
+                    // Higher brow cutout at front (+Z, cosA > 0), deeper ear & rear neck coverage on sides/back
+                    float frontCutout = Mathf.Clamp01((cosA - 0.15f) / 0.85f);
+                    float bottomElevDeg = Mathf.Lerp(-24f, 12f, frontCutout * frontCutout);
+                    float elevRad = Mathf.Lerp(89.5f, bottomElevDeg, v) * Mathf.Deg2Rad;
+
+                    float cosE = Mathf.Cos(elevRad);
+                    float sinE = Mathf.Sin(elevRad);
+                    float x = sinA * cosE * radius * 0.96f;
+                    float y = sinE * radius * 1.03f;
+                    float z = cosA * cosE * radius * 1.08f;
+
+                    int idx = r * ringVerts + s;
+                    verts[idx] = new Vector3(x, y, z);
+                    uvs[idx] = new Vector2(u, v);
+                }
+            }
+
+            int[] tris = new int[pCount * yCount * 6];
+            int ti = 0;
+            for (int r = 0; r < pCount; r++)
+            {
+                int rowA = r * ringVerts;
+                int rowB = (r + 1) * ringVerts;
+                for (int s = 0; s < yCount; s++)
+                {
+                    int a = rowA + s;
+                    int b = rowA + s + 1;
+                    int c = rowB + s;
+                    int d = rowB + s + 1;
+
+                    if (inwardNormals)
+                    {
+                        tris[ti++] = a;
+                        tris[ti++] = b;
+                        tris[ti++] = c;
+                        tris[ti++] = b;
+                        tris[ti++] = d;
+                        tris[ti++] = c;
+                    }
+                    else
+                    {
+                        tris[ti++] = a;
+                        tris[ti++] = c;
+                        tris[ti++] = b;
+                        tris[ti++] = b;
+                        tris[ti++] = c;
+                        tris[ti++] = d;
+                    }
+                }
+            }
+
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Generates a smooth white racing stripe ribbon hugging the helmet shell from front brow over the crown to rear neck.
+        /// </summary>
+        private static Mesh CreateHelmetCenterStripeMesh(float radius, float halfWidth, int segs)
+        {
+            Mesh mesh = new Mesh { name = "FPS_HelmetCenterStripe" };
+            int count = Mathf.Max(8, segs);
+            Vector3[] verts = new Vector3[(count + 1) * 2];
+            Vector2[] uvs = new Vector2[verts.Length];
+
+            // Angle from front brow (+14 deg) over top (+90 deg) to rear neck (+202 deg)
+            for (int i = 0; i <= count; i++)
+            {
+                float t = i / (float)count;
+                float ang = Mathf.Lerp(14f, 202f, t) * Mathf.Deg2Rad;
+                float y = Mathf.Sin(ang) * radius * 1.03f;
+                float z = Mathf.Cos(ang) * radius * 1.08f;
+
+                verts[i * 2] = new Vector3(-halfWidth, y, z);
+                verts[i * 2 + 1] = new Vector3(halfWidth, y, z);
+                uvs[i * 2] = new Vector2(0f, t);
+                uvs[i * 2 + 1] = new Vector2(1f, t);
+            }
+
+            int[] tris = new int[count * 6];
+            int ti = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int a = i * 2;
+                int b = a + 1;
+                int c = a + 2;
+                int d = a + 3;
+                tris[ti++] = a;
+                tris[ti++] = b;
+                tris[ti++] = c;
+                tris[ti++] = b;
+                tris[ti++] = d;
+                tris[ti++] = c;
+            }
+
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Generates a smooth curved half-face clear visor shield centered around the temple hinge pivot (+Z forward).
+        /// </summary>
+        private static Mesh CreateCurvedVisorMesh(float radius, float halfAngleDeg, float height, int segs)
+        {
+            Mesh mesh = new Mesh { name = "FPS_HelmetCurvedVisor" };
+            int count = Mathf.Max(8, segs);
+            // Double-sided so the clear visor catches subtle sheen cleanly from inside (1st-person) and outside!
+            int halfVerts = (count + 1) * 2;
+            Vector3[] verts = new Vector3[halfVerts * 2];
+            Vector2[] uvs = new Vector2[verts.Length];
+
+            float topY = 0.024f;
+            float botY = topY - height;
+
+            for (int i = 0; i <= count; i++)
+            {
+                float t = i / (float)count;
+                float ang = Mathf.Lerp(-halfAngleDeg, halfAngleDeg, t) * Mathf.Deg2Rad;
+                float x = Mathf.Sin(ang) * radius;
+                float z = Mathf.Cos(ang) * radius;
+                // Gentle tapered bottom curve at the cheek edges
+                float edgeLift = Mathf.Pow(Mathf.Abs(t * 2f - 1f), 2f) * 0.026f;
+
+                Vector3 topPt = new Vector3(x, topY, z);
+                Vector3 botPt = new Vector3(x, botY + edgeLift, z * 1.03f);
+
+                verts[i * 2] = topPt;
+                verts[i * 2 + 1] = botPt;
+                uvs[i * 2] = new Vector2(t, 1f);
+                uvs[i * 2 + 1] = new Vector2(t, 0f);
+
+                verts[halfVerts + i * 2] = topPt;
+                verts[halfVerts + i * 2 + 1] = botPt;
+                uvs[halfVerts + i * 2] = new Vector2(t, 1f);
+                uvs[halfVerts + i * 2 + 1] = new Vector2(t, 0f);
+            }
+
+            int[] tris = new int[count * 12];
+            int ti = 0;
+            for (int i = 0; i < count; i++)
+            {
+                // Front/outer face (outward normal along +Z for crisp URP Lit sheen)
+                int a = i * 2;
+                int b = a + 1;
+                int c = a + 2;
+                int d = a + 3;
+                tris[ti++] = a;
+                tris[ti++] = b;
+                tris[ti++] = c;
+                tris[ti++] = b;
+                tris[ti++] = d;
+                tris[ti++] = c;
+
+                // Inner face (inward normal facing 1st-person rider when tapping visor down)
+                int ia = halfVerts + a;
+                int ib = halfVerts + b;
+                int ic = halfVerts + c;
+                int id = halfVerts + d;
+                tris[ti++] = ia;
+                tris[ti++] = ic;
+                tris[ti++] = ib;
+                tris[ti++] = ib;
+                tris[ti++] = ic;
+                tris[ti++] = id;
+            }
+
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private Mesh RegisterMesh(Mesh mesh)

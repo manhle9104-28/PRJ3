@@ -42,7 +42,8 @@ namespace PRJ3.Editor
         private const string Tower789PrefabPath = "Assets/Buildings/Tower789/Prefabs/PF_Tower789_Shell.prefab";
 
         // West Hanoi Master Coordinate Constants (+Z = North, +X = East)
-        private static readonly Vector3 PhuDoHomePos = new Vector3(-150f, 0f, -135f);
+        private static readonly Vector3 PhuDoHomePos = new Vector3(-242f, 0f, -182f);
+        private static readonly Vector3 CongLangPhuDoPos = new Vector3(-150f, 0f, -96f);
         private static readonly Vector3 GasStationPos = new Vector3(-131f, 0f, -56f);
         private static readonly Vector3 MyDinhStadiumPos = new Vector3(-215f, 0f, 15f);
         private static readonly Vector3 DinhThonWorkplacePos = new Vector3(-65f, 0f, -2f);
@@ -189,7 +190,7 @@ namespace PRJ3.Editor
             // 2. Authentic West Hanoi Landmarks, Viaduct, Streetscape & Blue Highway/Street Signs (+ simplified Làng Phú Đô)
             BuildWestHanoiLandmarksAndSigns(worldRoot.transform);
 
-            // 3. Zone 1 — Nhà trọ 4 tầng Phú Đô (Floor 1 parking/elevator + Floor 4 room, working mirror & Linh anchors)
+            // 3. Zone 1 — Nhà trọ 4 tầng Phú Đô deep inside Ngõ 147 at (-242, 0, -182)
             BuildHomeApartment(
                 worldRoot.transform,
                 pal,
@@ -198,6 +199,9 @@ namespace PRJ3.Editor
                 out Transform homeDoorPt,
                 out Transform homeFloor4LobbySpawn,
                 out Transform homeFloor1LobbySpawn);
+
+            // 3A. Deep Winding Ngõ 147 Phú Đô -> Phố Phú Đô & Mini Chợ Phú Đô Village Streetscape
+            BuildNgo147AndPhoPhuDoVillage(worldRoot.transform, pal);
 
             // 3B. Cây xăng Petrolimex Lê Quang Đạo at (-131, 0, -56)
             BuildPetrolimexGasStation(worldRoot.transform, pal);
@@ -279,7 +283,7 @@ namespace PRJ3.Editor
             int scooterCount = Object.FindObjectsByType<NetworkScooter>(FindObjectsInactive.Include).Length;
 
             return saved
-                ? $"Built West Hanoi Goldmoon Simulator World in {ScenePath} | Stations: {stationCount} | Scooters: {scooterCount} | Home4F: (-150,10.8,-135) | Gas: {GasStationPos} | B1: {Tower789BasementPos} | Pho789: {PhoShop789Pos} | Shop789: {ConvenienceStore789Pos} | Floor18: {Floor18OfficePos}."
+                ? $"Built West Hanoi Goldmoon Simulator World in {ScenePath} | Stations: {stationCount} | Scooters: {scooterCount} | Home4F: (-242,10.8,-182) | CongLang: {CongLangPhuDoPos} | Gas: {GasStationPos} | B1: {Tower789BasementPos} | Pho789: {PhoShop789Pos} | Shop789: {ConvenienceStore789Pos} | Floor18: {Floor18OfficePos}."
                 : $"WARNING: World built, but failed to save {ScenePath}.";
         }
 
@@ -539,7 +543,7 @@ namespace PRJ3.Editor
 
             // Soft urban green park lawn patches bordering West Hanoi corridors (top at Y = 0.008, visual-only)
             CreateBox("Lawn_MyDinhStadiumPark", groundRoot.transform, new Vector3(-220f, 0.004f, 15f), Quaternion.identity, new Vector3(110f, 0.008f, 130f), pal.GrassLawn, false);
-            CreateBox("Lawn_PhuDoWestGreen", groundRoot.transform, new Vector3(-206f, 0.004f, -125f), Quaternion.identity, new Vector3(58f, 0.008f, 82f), pal.GrassLawn, false);
+            CreateBox("Lawn_PhuDoWestGreen", groundRoot.transform, new Vector3(-248f, 0.004f, -112f), Quaternion.identity, new Vector3(56f, 0.008f, 68f), pal.GrassLawn, false);
             CreateBox("Lawn_MeTriSouthBelt", groundRoot.transform, new Vector3(-82f, 0.004f, -80f), Quaternion.identity, new Vector3(92f, 0.008f, 68f), pal.GrassLawn, false);
             CreateBox("Lawn_MyDinhMidPark", groundRoot.transform, new Vector3(-96f, 0.004f, 52f), Quaternion.identity, new Vector3(68f, 0.008f, 76f), pal.GrassLawn, false);
             CreateBox("Lawn_CauGiayParkWest", groundRoot.transform, new Vector3(-92f, 0.004f, 185f), Quaternion.identity, new Vector3(64f, 0.008f, 62f), pal.GrassLawn, false);
@@ -557,9 +561,15 @@ namespace PRJ3.Editor
             //   Lane dashes/stripes = top 0.045 (y=0.042, h=0.006)
             //   Sidewalks / medians = top 0.140 (y=0.070, h=0.140, visual-only)
 
-            // ---- Road 1A: Ngõ Phú Đô & Đường Lê Quang Đạo (N-S at X = -150) ----
-            // Ngõ Phú Đô: Z from -126 to -58 (width 11m -> fits cleanly through Làng Phú Đô gate pillars & tube houses)
-            CreateBox("Road_NgoPhuDo", roads.transform, new Vector3(-150f, 0.015f, -92f), Quaternion.identity, new Vector3(11f, 0.020f, 68f), pal.RoadAsphalt, false);
+            // ---- Road 1A: Deep Winding Ngõ 147 Phú Đô -> Phố Phú Đô -> Cổng Làng Phú Đô -> Đường Lê Quang Đạo ----
+            // Leg 1 (Ngõ 147 heading East): (-250, -168) -> (-198.5, -168), width 6.4m (E-W top 0.021)
+            CreateBox("Road_Ngo147_Leg1_EW", roads.transform, new Vector3(-224.25f, 0.011f, -168.0f), Quaternion.identity, new Vector3(51.5f, 0.020f, 6.4f), pal.RoadAsphalt, false);
+            // Leg 2 (Ngõ 147 turning North): (-202, -171.3) -> (-202, -131.5), width 6.4m (N-S top 0.025)
+            CreateBox("Road_Ngo147_Leg2_NS", roads.transform, new Vector3(-202.0f, 0.015f, -151.4f), Quaternion.identity, new Vector3(6.4f, 0.020f, 39.8f), pal.RoadAsphalt, false);
+            // Leg 3 (Phố Phú Đô heading East past Mini Chợ Phú Đô): (-205.3, -135) -> (-144.5, -135), width 7.6m (E-W top 0.021)
+            CreateBox("Road_PhoPhuDo_Leg3_EW", roads.transform, new Vector3(-174.9f, 0.011f, -135.0f), Quaternion.identity, new Vector3(60.8f, 0.020f, 7.6f), pal.RoadAsphalt, false);
+            // Leg 4 (Phố Phú Đô heading North under Cổng Làng Phú Đô at Z=-96 to Lê Quang Đạo at Z=-58): width 10.4m (N-S top 0.025)
+            CreateBox("Road_NgoPhuDo", roads.transform, new Vector3(-150f, 0.015f, -98.4f), Quaternion.identity, new Vector3(10.4f, 0.020f, 80.8f), pal.RoadAsphalt, false);
             // Đường Lê Quang Đạo: wide boulevard from Z = -58 to Z = +92 passing Sân Mỹ Đình on the left (width 17m)
             CreateBox("Road_LeQuangDao", roads.transform, new Vector3(-150f, 0.015f, 17f), Quaternion.identity, new Vector3(17f, 0.020f, 150f), pal.RoadAsphalt, false);
 
@@ -590,8 +600,8 @@ namespace PRJ3.Editor
             CreateBox("Road_HoangQuocViet", roads.transform, new Vector3(101f, 0.011f, HoangQuocVietZ), Quaternion.identity, new Vector3(212f, 0.020f, 19f), pal.RoadAsphalt, false);
 
             // ---- Sandstone Forecourts & Parking Aprons (top Y = 0.029) ----
-            // Phú Đô 4F Home scooter parking forecourt apron (between front facade Z=-127.5 and Phú Đô lane Z=-118)
-            CreateBox("Apron_PhuDoHome", roads.transform, new Vector3(-150f, 0.019f, -123.0f), Quaternion.identity, new Vector3(20f, 0.020f, 10.2f), pal.SidewalkStone, false);
+            // Deep Ngõ 147 Phú Đô 4F Home scooter parking courtyard apron (between front portal Z=-174.7 and Ngõ 147 Leg 1 Z=-171.2)
+            CreateBox("Apron_PhuDoHome", roads.transform, new Vector3(-242f, 0.019f, -172.8f), Quaternion.identity, new Vector3(16.0f, 0.020f, 4.0f), pal.SidewalkStone, false);
             // Mỹ Đình Stadium West-side avenue transition apron connecting Lê Quang Đạo curb (-158.5) to East Plaza (-168.5)
             CreateBox("Apron_MyDinhCurbTransition", roads.transform, new Vector3(-163.5f, 0.019f, 15f), Quaternion.identity, new Vector3(10.5f, 0.020f, 48f), pal.SidewalkStone, false);
             // Tower 789 Grand Entrance Forecourt along South side of Hoàng Quốc Việt (X in [115.2, 158], keeping B1 ramp cutout 108.8..115.2 open!)
@@ -659,8 +669,12 @@ namespace PRJ3.Editor
             GameObject markings = new GameObject("LaneMarkings");
             markings.transform.SetParent(roads.transform, false);
 
-            // Lê Quang Đạo & Phú Đô dashes
-            for (float z = -114f; z <= 86f; z += 7.5f)
+            // Phố Phú Đô Leg 3 & Leg 4 + Lê Quang Đạo dashes
+            for (float x = -194f; x <= -158f; x += 6.5f)
+            {
+                CreateBox($"Dash_PhoPhuDo3_{x:F0}", markings.transform, new Vector3(x, 0.042f, -135f), Quaternion.identity, new Vector3(2.4f, 0.006f, 0.18f), pal.LaneDashWhite, false);
+            }
+            for (float z = -128f; z <= 86f; z += 7.5f)
             {
                 if (Mathf.Abs(z - MeTriZ) < 11f) continue;
                 CreateBox($"Dash_LQD_{z:F0}", markings.transform, new Vector3(-150f, 0.042f, z), Quaternion.identity, new Vector3(0.24f, 0.006f, 3.2f), pal.LaneDashWhite, false);
@@ -747,52 +761,53 @@ namespace PRJ3.Editor
             // Road 2 — Continuous Elevated Đường Vành Đai 3 trên cao + Cầu vượt Mai Dịch
             HanoiLandmarksBuilder.BuildRingRoad3Viaduct(landmarksRoot.transform, PhamHungX, -85f, 415f, MaiDichZ);
 
-            // Streetscape Urban Backdrop (Làng Phú Đô village gate & nhà ống, Phố Đình Thôn, Bến xe Mỹ Đình, Phạm Hùng skyline, Hoàng Quốc Việt median/trees)
-            GameObject backdropRoot = HanoiLandmarksBuilder.BuildHanoiUrbanBackdrop(
+            // Streetscape Urban Backdrop (Cổng Làng Phú Đô at (-150,0,-96) & Leg 4 nhà ống, Phố Đình Thôn, Bến xe Mỹ Đình, Phạm Hùng skyline, Hoàng Quốc Việt median/trees)
+            HanoiLandmarksBuilder.BuildHanoiUrbanBackdrop(
                 landmarksRoot.transform,
-                PhuDoHomePos,
+                CongLangPhuDoPos,
                 new Vector3(-65f, 0f, MeTriZ),
                 MyDinhBusPos,
                 PhamHungX,
                 HoangQuocVietZ);
 
-            // Simplify Làng Phú Đô lane & clear the Petrolimex Lê Quang Đạo gas station site (-131, 0, -56)
-            // so Phú Đô stays recognizable, airy, and 100% overlap-free with the gas station & 4F apartment!
-            if (backdropRoot != null)
-            {
-                Transform phuDoZone = backdropRoot.transform.Find("Zone_LangPhuDo");
-                if (phuDoZone != null)
-                {
-                    string[] pruneNames =
-                    {
-                        "PhuDo_TubeHouse_E4",
-                        "PhuDo_TubeHouse_E5",
-                        "PhuDo_TubeHouse_E6",
-                        "PhuDo_TubeHouse_W5",
-                        "PhuDo_TubeHouse_W6",
-                        "PhuDo_TreeE_3",
-                        "PhuDo_TreeE_4",
-                        "PhuDo_TreeW_4",
-                        "PhuDo_HomeBack_W",
-                        "PhuDo_HomeBack_E"
-                    };
-                    for (int i = 0; i < pruneNames.Length; i++)
-                    {
-                        Transform child = phuDoZone.Find(pruneNames[i]);
-                        if (child != null)
-                        {
-                            Object.DestroyImmediate(child.gameObject);
-                        }
-                    }
-                }
-            }
-
-            // Authentic Blue Vietnamese Hanoi Street & Overhead Expressway Signs
-            // NOTE: BuildHanoiStreetSign front face points along local +Z, so:
+            // Authentic Blue Vietnamese Hanoi Street, Alley & Overhead Expressway Signs
+            // NOTE: BuildHanoiStreetSign / BuildHanoiAlleySign front face points along local +Z, so:
             //   - Approaching Northbound (+Z) -> yRotationDeg = 180f (sign faces South toward rider)
             //   - Approaching Eastbound (+X)  -> yRotationDeg = -90f (sign faces West toward rider)
             GameObject signsRoot = new GameObject("HanoiStreetSigns");
             signsRoot.transform.SetParent(landmarksRoot.transform, false);
+
+            // 0A. Deep Ngõ 147 Phú Đô entrance sign right beside Home & the 3 Honda bikes (facing West toward bikes, 100% clear of wall/awning!)
+            HanoiLandmarksBuilder.BuildHanoiAlleySign(
+                signsRoot.transform,
+                new Vector3(-234.6f, 0f, -164.65f),
+                -90f,
+                "NGÕ 147 PHÚ ĐÔ",
+                "RA PHỐ PHÚ ĐÔ >");
+
+            // 0B. Corner 1 T-bend sign at East end of Leg 1 pointing North up Ngõ 147 toward Phố Phú Đô
+            HanoiLandmarksBuilder.BuildHanoiAlleySign(
+                signsRoot.transform,
+                new Vector3(-197.4f, 0f, -168.0f),
+                -90f,
+                "NGÕ 147 -> PHỐ PHÚ ĐÔ",
+                "< RẼ TRÁI RA CỔNG LÀNG");
+
+            // 0C. Corner 2 sign at North end of Leg 2 turning East onto Phố Phú Đô & Mini Chợ Phú Đô
+            HanoiLandmarksBuilder.BuildHanoiAlleySign(
+                signsRoot.transform,
+                new Vector3(-202.0f, 0f, -129.6f),
+                180f,
+                "PHỐ PHÚ ĐÔ",
+                "CHỢ PHÚ ĐÔ -> CỔNG LÀNG");
+
+            // 0D. Corner 3 sign turning North under Cổng Làng Phú Đô out onto Đường Lê Quang Đạo
+            HanoiLandmarksBuilder.BuildHanoiAlleySign(
+                signsRoot.transform,
+                new Vector3(-141.6f, 0f, -135.0f),
+                -90f,
+                "CỔNG LÀNG PHÚ ĐÔ",
+                "< RẼ TRÁI RA LÊ QUANG ĐẠO");
 
             // 1. Exiting Phú Đô onto Lê Quang Đạo (Northbound approach on East verge, clear of tube houses)
             HanoiLandmarksBuilder.BuildHanoiStreetSign(
@@ -892,7 +907,7 @@ namespace PRJ3.Editor
             // Crisp building signboard above Floor 1 portal facing North (+Z)
             CreateBox("F1_SignBack", floor1.transform, new Vector3(0f, 3.84f, 7.56f), Quaternion.identity, new Vector3(9.4f, 0.78f, 0.16f), pal.WallGoldmoonNavy, false);
             CreateBox("F1_SignGoldBar", floor1.transform, new Vector3(0f, 3.46f, 7.62f), Quaternion.identity, new Vector3(9.4f, 0.08f, 0.08f), pal.GoldGlow, false);
-            CreateWorldSignText("F1_SignText", floor1.transform, new Vector3(0f, 3.86f, 7.66f), Vector3.forward, "NHÀ TRỌ PHÚ ĐÔ — PHÒNG 401", 8.8f, 0.62f, 44, new Color(1.0f, 0.90f, 0.48f, 1f));
+            CreateWorldSignText("F1_SignText", floor1.transform, new Vector3(0f, 3.86f, 7.66f), Vector3.forward, "NHÀ TRỌ NGÕ 147 PHÚ ĐÔ — P.401", 8.8f, 0.62f, 40, new Color(1.0f, 0.90f, 0.48f, 1f));
 
             // Painted indoor motorbike parking bay lines & mailboxes in Floor 1 vestibule
             for (int b = -2; b <= 2; b++)
@@ -908,8 +923,8 @@ namespace PRJ3.Editor
             BuildPottedPlant(floor1.transform, "F1_Plant_W", new Vector3(-5.6f, 0.04f, 6.7f), pal);
             BuildPottedPlant(floor1.transform, "F1_Plant_E", new Vector3( 5.6f, 0.04f, 6.7f), pal);
 
-            // Floor 1 arrival anchor strictly at world (-150, 0.15, -128.5) facing +Z toward the 3 parked scooters!
-            homeFloor1LobbySpawn = CreateAnchor("HomeFloor1LobbySpawn", home.transform, new Vector3(0f, 0.15f, 6.5f), Quaternion.identity);
+            // Floor 1 arrival anchor strictly at world (-242, 0.15, -175.8) facing +Z toward the 3 parked Honda bikes & Ngõ 147!
+            homeFloor1LobbySpawn = CreateAnchor("HomeFloor1LobbySpawn", home.transform, new Vector3(0f, 0.15f, 6.2f), Quaternion.identity);
 
             // Floor 1 Elevator Bank (centered behind HomeFloor1LobbySpawn facing +Z)
             GameObject elev1To4Go = new GameObject("Station_HomeElevator1To4");
@@ -1025,7 +1040,7 @@ namespace PRJ3.Editor
             // Rooftop crown sign visible across Phú Đô & Opening Skyline
             CreateBox("RoofCrownSign_Back", floor4.transform, new Vector3(0f, 4.65f, 7.56f), Quaternion.identity, new Vector3(10.8f, 1.05f, 0.22f), pal.WallGoldmoonNavy, false);
             CreateBox("RoofCrownSign_Gold", floor4.transform, new Vector3(0f, 4.14f, 7.68f), Quaternion.identity, new Vector3(10.8f, 0.10f, 0.08f), pal.GoldGlow, false);
-            CreateWorldSignText("RoofCrownSign_Text", floor4.transform, new Vector3(0f, 4.68f, 7.70f), Vector3.forward, "NHÀ TRỌ PHÚ ĐÔ — PHÒNG 401", 10.2f, 0.82f, 52, new Color(1.0f, 0.88f, 0.42f, 1f));
+            CreateWorldSignText("RoofCrownSign_Text", floor4.transform, new Vector3(0f, 4.68f, 7.70f), Vector3.forward, "NHÀ TRỌ NGÕ 147 PHÚ ĐÔ", 10.2f, 0.82f, 48, new Color(1.0f, 0.88f, 0.42f, 1f));
             // Classic Hanoi stainless rooftop water tank + stand
             CreateBox("RoofTank_Stand", floor4.transform, new Vector3(-4.2f, 4.25f, -3.5f), Quaternion.identity, new Vector3(1.6f, 0.8f, 1.6f), pal.DarkSteel, false);
             CreateDecorativePrimitive(PrimitiveType.Cylinder, "RoofWaterTank", floor4.transform, new Vector3(-4.2f, 5.45f, -3.5f), Quaternion.identity, new Vector3(1.45f, 0.95f, 1.45f), pal.ChromeMetal);
@@ -1047,8 +1062,8 @@ namespace PRJ3.Editor
             CreatePointLight("HomeWarmLight_Bed", floor4.transform, new Vector3(3.4f, 2.95f, -3.0f), new Color(1f, 0.89f, 0.74f, 1f), 2.0f, 10f);
             CreatePointLight("HomeWarmLight_Bath", floor4.transform, new Vector3(4.6f, 3.00f, 4.6f), new Color(0.96f, 0.98f, 1f, 1f), 1.9f, 8.5f);
 
-            // Floor 4 arrival anchor strictly at world (-150, 10.9, -129.0) facing South (-Z) into the room!
-            homeFloor4LobbySpawn = CreateAnchor("HomeFloor4LobbySpawn", floor4.transform, new Vector3(0f, 0.10f, 6.0f), Quaternion.Euler(0f, 180f, 0f));
+            // Floor 4 arrival anchor strictly at world (-242, 10.9, -176.5) facing South (-Z) into the room!
+            homeFloor4LobbySpawn = CreateAnchor("HomeFloor4LobbySpawn", floor4.transform, new Vector3(0f, 0.10f, 5.5f), Quaternion.Euler(0f, 180f, 0f));
 
             // Floor 4 Elevator Corridor Bank on North wall (local Z = +6.90, facing South -Z into Floor 4)
             GameObject elev4To1Go = new GameObject("Station_HomeElevator4To1");
@@ -1256,6 +1271,362 @@ namespace PRJ3.Editor
             CreateDecorativePrimitive(PrimitiveType.Cylinder, "AcFanGrille", ac.transform, new Vector3(-0.12f, 0f, 0.155f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.38f, 0.02f, 0.38f), pal.DarkSteel);
             CreateBox("AcBracketL", ac.transform, new Vector3(-0.28f, -0.32f, -0.04f), Quaternion.identity, new Vector3(0.06f, 0.14f, 0.34f), pal.ChromeMetal, false);
             CreateBox("AcBracketR", ac.transform, new Vector3( 0.28f, -0.32f, -0.04f), Quaternion.identity, new Vector3(0.06f, 0.14f, 0.34f), pal.ChromeMetal, false);
+        }
+
+        // ------------------------------------------------------------------
+        // 3A. Deep Winding Ngõ 147 Phú Đô -> Phố Phú Đô -> Mini Chợ Phú Đô
+        // ------------------------------------------------------------------
+
+        private static void BuildNgo147AndPhoPhuDoVillage(Transform parent, WorldPalette pal)
+        {
+            GameObject alleyRoot = new GameObject("Village_Ngo147_And_PhoPhuDo");
+            alleyRoot.transform.SetParent(parent, false);
+
+            Material[] wallMats =
+            {
+                pal.WallCream,
+                pal.WallPlasterWarm,
+                pal.FabricOchre,
+                pal.FabricMint,
+                pal.FabricSky,
+                pal.RoofTerracotta
+            };
+            Material[] shutterMats =
+            {
+                pal.WallGoldmoonNavy,
+                pal.WoodDark,
+                pal.PetrolimexBlue,
+                pal.PhoRed,
+                pal.FoliageA
+            };
+            Material[] roofMats =
+            {
+                pal.RoofTerracotta,
+                pal.PetrolimexBlue,
+                pal.DarkSteel,
+                pal.WoodOak
+            };
+
+            // 1. Cozy Village Curbs bordering Leg 1, Leg 2, and Leg 3 (visual-only, zero colliders so bikes glide cleanly!)
+            CreateBox("Curb_Leg1_N", alleyRoot.transform, new Vector3(-227.5f, 0.032f, -164.45f), Quaternion.identity, new Vector3(44.0f, 0.064f, 0.55f), pal.SidewalkStone, false);
+            CreateBox("Curb_Leg1_S", alleyRoot.transform, new Vector3(-215.5f, 0.032f, -171.55f), Quaternion.identity, new Vector3(36.0f, 0.064f, 0.55f), pal.SidewalkStone, false);
+            CreateBox("Curb_Leg2_W", alleyRoot.transform, new Vector3(-205.55f, 0.032f, -149.0f), Quaternion.identity, new Vector3(0.55f, 0.064f, 26.0f), pal.SidewalkStone, false);
+            CreateBox("Curb_Leg2_E", alleyRoot.transform, new Vector3(-198.45f, 0.032f, -154.5f), Quaternion.identity, new Vector3(0.55f, 0.064f, 30.0f), pal.SidewalkStone, false);
+            CreateBox("Curb_Leg3_N", alleyRoot.transform, new Vector3(-181.5f, 0.032f, -130.85f), Quaternion.identity, new Vector3(42.0f, 0.064f, 0.65f), pal.SidewalkStone, false);
+            CreateBox("Curb_Leg3_S", alleyRoot.transform, new Vector3(-169.5f, 0.032f, -139.15f), Quaternion.identity, new Vector3(46.0f, 0.064f, 0.65f), pal.SidewalkStone, false);
+
+            // 2. Cozy Village Houses nestling Nhà trọ 4 tầng (-242, 0, -182) & closing West dead-end of Ngõ 147
+            BuildNgo147TubeHouse(alleyRoot.transform, "Ngo147_WestEndHouse", new Vector3(-255.0f, 0f, -168.0f), 90f, new Vector3(9.0f, 12.6f, 8.6f), pal.WallPlasterWarm, pal.RoofTerracotta, pal.WoodDark, pal, true);
+            BuildNgo147TubeHouse(alleyRoot.transform, "Ngo147_HomeWestFlank", new Vector3(-255.0f, 0f, -180.5f), 90f, new Vector3(10.0f, 11.8f, 8.6f), pal.WallCream, pal.PetrolimexBlue, pal.WallGoldmoonNavy, pal, false);
+            BuildNgo147TubeHouse(alleyRoot.transform, "Ngo147_HomeBack_W", new Vector3(-248.0f, 0f, -195.0f), 0f, new Vector3(9.0f, 13.0f, 9.0f), pal.FabricOchre, pal.RoofTerracotta, pal.WoodDark, pal, false);
+            BuildNgo147TubeHouse(alleyRoot.transform, "Ngo147_HomeBack_E", new Vector3(-237.0f, 0f, -195.0f), 0f, new Vector3(9.5f, 11.6f, 9.0f), pal.FabricMint, pal.DarkSteel, pal.WallGoldmoonNavy, pal, false);
+
+            // 3. Leg 1 (Ngõ 147 Eastbound: (-246,-168) -> (-202,-168)) tightly flanked on BOTH North & South sides!
+            // North row (facing South -Z across from Home & bikes, stopping at X=-223.6 so Corner 1 has generous turn bevel)
+            float[] leg1NorthXs = { -246.4f, -238.8f, -231.2f, -223.6f };
+            for (int i = 0; i < leg1NorthXs.Length; i++)
+            {
+                float h = 10.6f + ((i * 5 + 1) % 3) * 1.7f;
+                BuildNgo147TubeHouse(
+                    alleyRoot.transform,
+                    $"Ngo147_Leg1_North_{i + 1}",
+                    new Vector3(leg1NorthXs[i], 0f, -158.4f),
+                    180f,
+                    new Vector3(7.0f, h, 9.0f),
+                    wallMats[i % wallMats.Length],
+                    roofMats[i % roofMats.Length],
+                    shutterMats[i % shutterMats.Length],
+                    pal,
+                    addCurbPlant: true);
+            }
+
+            // South row east of Home (facing North +Z)
+            float[] leg1SouthXs = { -230.2f, -222.8f, -215.4f, -208.0f, -200.6f };
+            for (int i = 0; i < leg1SouthXs.Length; i++)
+            {
+                float h = 11.0f + ((i * 7 + 2) % 3) * 1.6f;
+                BuildNgo147TubeHouse(
+                    alleyRoot.transform,
+                    $"Ngo147_Leg1_South_{i + 1}",
+                    new Vector3(leg1SouthXs[i], 0f, -177.8f),
+                    0f,
+                    new Vector3(6.8f, h, 9.0f),
+                    wallMats[(i + 2) % wallMats.Length],
+                    roofMats[(i + 1) % roofMats.Length],
+                    shutterMats[(i + 1) % shutterMats.Length],
+                    pal,
+                    addCurbPlant: true);
+            }
+
+            // 4. Leg 2 (Ngõ 147 Northbound: (-202,-168) -> (-202,-135))
+            // West row (facing East +X; leaves 5.7m inside bevel at Corner 1 so turning North is effortless!)
+            float[] leg2WestZs = { -155.5f, -147.8f, -140.1f, -132.4f };
+            for (int i = 0; i < leg2WestZs.Length; i++)
+            {
+                float h = 11.2f + ((i * 3 + 1) % 3) * 1.5f;
+                BuildNgo147TubeHouse(
+                    alleyRoot.transform,
+                    $"Ngo147_Leg2_West_{i + 1}",
+                    new Vector3(-211.6f, 0f, leg2WestZs[i]),
+                    90f,
+                    new Vector3(7.1f, h, 8.6f),
+                    wallMats[(i + 1) % wallMats.Length],
+                    roofMats[(i + 2) % roofMats.Length],
+                    shutterMats[(i + 2) % shutterMats.Length],
+                    pal,
+                    addCurbPlant: true);
+            }
+
+            // East row (facing West -X; Z=-168 closes East T-bend of Leg 1 so Cổng Làng is 100% hidden from doorstep!)
+            float[] leg2EastZs = { -168.0f, -160.2f, -152.4f, -144.8f };
+            for (int i = 0; i < leg2EastZs.Length; i++)
+            {
+                float h = 11.4f + ((i * 5) % 3) * 1.6f;
+                BuildNgo147TubeHouse(
+                    alleyRoot.transform,
+                    $"Ngo147_Leg2_East_{i + 1}",
+                    new Vector3(-192.4f, 0f, leg2EastZs[i]),
+                    -90f,
+                    new Vector3(7.2f, h, 8.6f),
+                    wallMats[(i + 3) % wallMats.Length],
+                    roofMats[i % roofMats.Length],
+                    shutterMats[(i + 3) % shutterMats.Length],
+                    pal,
+                    addCurbPlant: i != 0);
+            }
+
+            // 5. Leg 3 (Phố Phú Đô Eastbound: (-202,-135) -> (-150,-135)) + Vibrant Mini Chợ Phú Đô!
+            // North row (facing South -Z; stops at X=-167.5 leaving generous 8.4m turn bevel into Leg 4!)
+            float[] leg3NorthXs = { -201.5f, -193.0f, -184.5f, -176.0f, -167.5f };
+            for (int i = 0; i < leg3NorthXs.Length; i++)
+            {
+                float h = 11.6f + ((i * 4 + 1) % 3) * 1.8f;
+                BuildNgo147TubeHouse(
+                    alleyRoot.transform,
+                    $"PhoPhuDo_Leg3_North_{i + 1}",
+                    new Vector3(leg3NorthXs[i], 0f, -124.4f),
+                    180f,
+                    new Vector3(7.8f, h, 9.0f),
+                    wallMats[(i + 4) % wallMats.Length],
+                    roofMats[(i + 1) % roofMats.Length],
+                    shutterMats[i % shutterMats.Length],
+                    pal,
+                    addCurbPlant: false);
+            }
+
+            // South row (facing North +Z; closes Corner 3 South edge at X=-148.5)
+            float[] leg3SouthXs = { -182.5f, -174.0f, -165.5f, -157.0f, -148.5f };
+            for (int i = 0; i < leg3SouthXs.Length; i++)
+            {
+                float h = 11.2f + ((i * 5 + 2) % 3) * 1.7f;
+                BuildNgo147TubeHouse(
+                    alleyRoot.transform,
+                    $"PhoPhuDo_Leg3_South_{i + 1}",
+                    new Vector3(leg3SouthXs[i], 0f, -145.8f),
+                    0f,
+                    new Vector3(7.8f, h, 9.0f),
+                    wallMats[(i + 1) % wallMats.Length],
+                    roofMats[(i + 2) % roofMats.Length],
+                    shutterMats[(i + 2) % shutterMats.Length],
+                    pal,
+                    addCurbPlant: false);
+            }
+
+            // 6. Overhead Alley Lamp Poles & Hanoi Power-Wire Accents (zero colliders!)
+            float[] leg1LampXs = { -243.5f, -229.0f, -214.5f };
+            for (int i = 0; i < leg1LampXs.Length; i++)
+            {
+                BuildAlleyLampPole(alleyRoot.transform, $"Ngo147_Leg1_Lamp_{i + 1}", new Vector3(leg1LampXs[i], 0f, -163.7f), 180f, 8.8f, pal);
+            }
+            float[] leg2LampZs = { -160.5f, -146.5f };
+            for (int i = 0; i < leg2LampZs.Length; i++)
+            {
+                BuildAlleyLampPole(alleyRoot.transform, $"Ngo147_Leg2_Lamp_{i + 1}", new Vector3(-197.5f, 0f, leg2LampZs[i]), -90f, 8.8f, pal);
+            }
+            float[] leg3LampXs = { -191.5f, -175.5f, -159.5f };
+            for (int i = 0; i < leg3LampXs.Length; i++)
+            {
+                BuildAlleyLampPole(alleyRoot.transform, $"PhoPhuDo_Leg3_Lamp_{i + 1}", new Vector3(leg3LampXs[i], 0f, -129.9f), 180f, 10.2f, pal);
+            }
+
+            // 7. Sidewalk Trà Đá Stall along Leg 2 East sidewalk + Corner 1 cozy potted tree (zero colliders!)
+            BuildSidewalkTraDaStall(alleyRoot.transform, "Ngo147_TraDaStall_Leg2", new Vector3(-197.5f, 0f, -155.5f), -90f, pal);
+            BuildSidewalkTraDaStall(alleyRoot.transform, "Ngo147_TraDaStall_Corner1", new Vector3(-212.0f, 0f, -162.4f), 180f, pal);
+            BuildStreetShadeTree(alleyRoot.transform, "Ngo147_Corner1_Tree", new Vector3(-216.0f, 0f, -162.2f), 0.78f, pal);
+
+            // 8. Decorative Parked NPC Scooters tucked tight at alley curbs (zero colliders!)
+            BuildCurbNpcScooter(alleyRoot.transform, "AlleyNpcScooter_1", new Vector3(-231.0f, 0f, -163.65f), 85f, pal.FabricSky, pal);
+            BuildCurbNpcScooter(alleyRoot.transform, "AlleyNpcScooter_2", new Vector3(-223.8f, 0f, -163.65f), 96f, pal.FabricCoral, pal);
+            BuildCurbNpcScooter(alleyRoot.transform, "AlleyNpcScooter_3", new Vector3(-221.5f, 0f, -172.45f), -84f, pal.FabricMint, pal);
+            BuildCurbNpcScooter(alleyRoot.transform, "AlleyNpcScooter_4", new Vector3(-206.45f, 0f, -148.5f), 174f, pal.ShopAmber, pal);
+            BuildCurbNpcScooter(alleyRoot.transform, "AlleyNpcScooter_5", new Vector3(-197.55f, 0f, -146.0f), -6f, pal.WallCream, pal);
+
+            // 9. Vibrant Mini Chợ Phú Đô Colorful Awnings & Market Stalls lining Leg 3 Phố Phú Đô (zero colliders!)
+            Material[] awningMats = { pal.PhoRed, pal.PetrolimexBlue, pal.ShopAmber, pal.FabricMint, pal.FabricCoral };
+            float[] marketNorthXs = { -193.0f, -184.5f, -176.0f, -167.5f };
+            for (int i = 0; i < marketNorthXs.Length; i++)
+            {
+                BuildMiniMarketStall(
+                    alleyRoot.transform,
+                    $"ChoPhuDo_StallN_{i + 1}",
+                    new Vector3(marketNorthXs[i], 0f, -130.05f),
+                    180f,
+                    awningMats[i % awningMats.Length],
+                    awningMats[(i + 2) % awningMats.Length],
+                    pal);
+            }
+
+            float[] marketSouthXs = { -182.5f, -174.0f, -165.5f, -157.0f };
+            for (int i = 0; i < marketSouthXs.Length; i++)
+            {
+                BuildMiniMarketStall(
+                    alleyRoot.transform,
+                    $"ChoPhuDo_StallS_{i + 1}",
+                    new Vector3(marketSouthXs[i], 0f, -139.95f),
+                    0f,
+                    awningMats[(i + 1) % awningMats.Length],
+                    awningMats[(i + 3) % awningMats.Length],
+                    pal);
+            }
+
+            // Crisp Chợ Phú Đô market entrance banner arch spanning high overhead at X = -188 (Y = 4.6m, zero colliders!)
+            GameObject marketBanner = new GameObject("ChoPhuDo_OverheadBanner");
+            marketBanner.transform.SetParent(alleyRoot.transform, false);
+            marketBanner.transform.position = new Vector3(-188.5f, 0f, -135.0f);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "PoleN", marketBanner.transform, new Vector3(0f, 2.5f,  4.45f), Quaternion.identity, new Vector3(0.12f, 2.5f, 0.12f), pal.DarkSteel);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "PoleS", marketBanner.transform, new Vector3(0f, 2.5f, -4.45f), Quaternion.identity, new Vector3(0.12f, 2.5f, 0.12f), pal.DarkSteel);
+            CreateBox("BannerBoard", marketBanner.transform, new Vector3(0f, 4.75f, 0f), Quaternion.identity, new Vector3(0.16f, 0.85f, 9.0f), pal.PhoRed, false);
+            CreateBox("BannerGoldTrim", marketBanner.transform, new Vector3(0f, 4.30f, 0f), Quaternion.identity, new Vector3(0.18f, 0.08f, 9.0f), pal.GoldGlow, false);
+            CreateWorldSignText("BannerText_W", marketBanner.transform, new Vector3(-0.10f, 4.76f, 0f), Vector3.left, "CHỢ PHÚ ĐÔ — BÚN PHÚ ĐÔ HÀ NỘI", 7.8f, 0.64f, 42, new Color(1.0f, 0.90f, 0.42f, 1f));
+            CreateWorldSignText("BannerText_E", marketBanner.transform, new Vector3( 0.10f, 4.76f, 0f), Vector3.right, "CHỢ PHÚ ĐÔ — NGÕ 147 PHÚ ĐÔ", 7.8f, 0.64f, 42, new Color(1.0f, 0.90f, 0.42f, 1f));
+        }
+
+        private static void BuildNgo147TubeHouse(
+            Transform parent,
+            string name,
+            Vector3 worldPos,
+            float yYaw,
+            Vector3 size,
+            Material wallMat,
+            Material roofMat,
+            Material shutterMat,
+            WorldPalette pal,
+            bool addCurbPlant)
+        {
+            GameObject house = new GameObject(name);
+            house.transform.SetParent(parent, false);
+            house.transform.position = worldPos;
+            house.transform.rotation = Quaternion.Euler(0f, yYaw, 0f);
+
+            // Single clean BoxCollider strictly on main house body
+            CreateBox("Body", house.transform, new Vector3(0f, size.y * 0.5f, 0f), Quaternion.identity, size, wallMat, true);
+            CreateBox("RoofCap", house.transform, new Vector3(0f, size.y + 0.28f, 0f), Quaternion.identity, new Vector3(size.x + 0.28f, 0.56f, size.z + 0.28f), roofMat, false);
+
+            float frontZ = size.z * 0.5f;
+
+            // Ground-floor Hanoi rolling metal gate + colorful storefront awning
+            CreateBox("GroundShutterDoor", house.transform, new Vector3(0f, 1.42f, frontZ + 0.04f), Quaternion.identity, new Vector3(size.x * 0.64f, 2.76f, 0.08f), pal.GarageConcrete, false);
+            CreateBox("GroundDoorHeader", house.transform, new Vector3(0f, 2.86f, frontZ + 0.08f), Quaternion.identity, new Vector3(size.x * 0.72f, 0.20f, 0.14f), shutterMat, false);
+            CreateBox("GroundAwning", house.transform, new Vector3(0f, 3.16f, frontZ + 0.55f), Quaternion.Euler(14f, 0f, 0f), new Vector3(size.x * 0.90f, 0.12f, 1.25f), roofMat, false);
+
+            // Upper stories: recessed windows, traditional Vietnamese side shutters, balconies & AC units
+            int floors = Mathf.Max(2, Mathf.FloorToInt(size.y / 3.3f));
+            for (int f = 1; f < Mathf.Min(floors, 5); f++)
+            {
+                float by = f * 3.3f;
+                if (by + 1.3f >= size.y) break;
+
+                CreateBox($"BalconySlab_{f}", house.transform, new Vector3(0f, by, frontZ + 0.36f), Quaternion.identity, new Vector3(size.x * 0.78f, 0.16f, 0.74f), pal.WallCream, false);
+                CreateBox($"BalconyRail_{f}", house.transform, new Vector3(0f, by + 0.44f, frontZ + 0.68f), Quaternion.identity, new Vector3(size.x * 0.76f, 0.72f, 0.06f), pal.DarkSteel, false);
+                CreateBox($"WindowGlass_{f}", house.transform, new Vector3(0f, by + 1.15f, frontZ + 0.04f), Quaternion.identity, new Vector3(size.x * 0.42f, 1.45f, 0.06f), pal.GlassTintBlue, false);
+                // Flanking wooden/louvre shutters
+                float sx = size.x * 0.26f;
+                CreateBox($"ShutterL_{f}", house.transform, new Vector3(-sx, by + 1.15f, frontZ + 0.06f), Quaternion.identity, new Vector3(0.42f, 1.45f, 0.07f), shutterMat, false);
+                CreateBox($"ShutterR_{f}", house.transform, new Vector3( sx, by + 1.15f, frontZ + 0.06f), Quaternion.identity, new Vector3(0.42f, 1.45f, 0.07f), shutterMat, false);
+
+                if (f == 1)
+                {
+                    BuildAcOutdoorUnit($"AC_{f}", house.transform, new Vector3(size.x * 0.34f, by + 2.05f, frontZ + 0.18f), Quaternion.identity, pal);
+                }
+            }
+
+            if (addCurbPlant)
+            {
+                BuildPottedPlant(house.transform, "FrontPlant", new Vector3(size.x * 0.36f, 0.02f, frontZ + 0.46f), pal);
+            }
+        }
+
+        private static void BuildAlleyLampPole(Transform parent, string name, Vector3 pos, float yawDeg, float wireSpanMeters, WorldPalette pal)
+        {
+            GameObject pole = new GameObject(name);
+            pole.transform.SetParent(parent, false);
+            pole.transform.position = pos;
+            pole.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Zero colliders so riders never snag in tight alleys!
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Pole", pole.transform, new Vector3(0f, 3.1f, 0f), Quaternion.identity, new Vector3(0.11f, 3.1f, 0.11f), pal.DarkSteel);
+            CreateBox("CrossArm", pole.transform, new Vector3(0f, 5.75f, 0.55f), Quaternion.Euler(-12f, 0f, 0f), new Vector3(0.08f, 0.08f, 1.25f), pal.DarkSteel, false);
+            CreateBox("LampHead", pole.transform, new Vector3(0f, 5.88f, 1.12f), Quaternion.identity, new Vector3(0.24f, 0.09f, 0.42f), pal.ChromeMetal, false);
+            CreateBox("LampGlow", pole.transform, new Vector3(0f, 5.82f, 1.12f), Quaternion.identity, new Vector3(0.18f, 0.05f, 0.34f), pal.BrassGlow, false);
+            // Iconic Hanoi alley overhead wire accent spanning across the lane at Y = 5.45m
+            CreateBox("OverheadWire_A", pole.transform, new Vector3(0f, 5.45f, wireSpanMeters * 0.5f), Quaternion.identity, new Vector3(0.03f, 0.03f, wireSpanMeters), pal.DarkSteel, false);
+            CreateBox("OverheadWire_B", pole.transform, new Vector3(0.12f, 5.32f, wireSpanMeters * 0.5f), Quaternion.identity, new Vector3(0.025f, 0.025f, wireSpanMeters), pal.DarkSteel, false);
+        }
+
+        private static void BuildSidewalkTraDaStall(Transform parent, string name, Vector3 pos, float yawDeg, WorldPalette pal)
+        {
+            GameObject stall = new GameObject(name);
+            stall.transform.SetParent(parent, false);
+            stall.transform.position = pos;
+            stall.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Zero colliders: classic Hanoi sidewalk iced-tea stall (table, low blue/red plastic stools, pitcher, umbrella)
+            CreateBox("TeaTable", stall.transform, new Vector3(0f, 0.42f, 0f), Quaternion.identity, new Vector3(0.75f, 0.06f, 0.55f), pal.PetrolimexBlue, false);
+            CreateBox("TeaLegL", stall.transform, new Vector3(-0.30f, 0.21f, 0f), Quaternion.identity, new Vector3(0.05f, 0.42f, 0.46f), pal.ChromeMetal, false);
+            CreateBox("TeaLegR", stall.transform, new Vector3( 0.30f, 0.21f, 0f), Quaternion.identity, new Vector3(0.05f, 0.42f, 0.46f), pal.ChromeMetal, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "TeaPitcher", stall.transform, new Vector3(-0.14f, 0.56f, 0f), Quaternion.identity, new Vector3(0.14f, 0.13f, 0.14f), pal.FabricMint);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "SnackJar", stall.transform, new Vector3(0.16f, 0.54f, 0.06f), Quaternion.identity, new Vector3(0.11f, 0.10f, 0.11f), pal.GlassClear);
+            CreateBox("Stool_1", stall.transform, new Vector3(-0.62f, 0.16f, 0.12f), Quaternion.identity, new Vector3(0.28f, 0.32f, 0.28f), pal.PhoRed, false);
+            CreateBox("Stool_2", stall.transform, new Vector3( 0.62f, 0.16f, 0.10f), Quaternion.identity, new Vector3(0.28f, 0.32f, 0.28f), pal.PetrolimexBlue, false);
+            CreateBox("Stool_3", stall.transform, new Vector3( 0.04f, 0.16f, 0.56f), Quaternion.identity, new Vector3(0.28f, 0.32f, 0.28f), pal.PhoRed, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "UmbrellaPole", stall.transform, new Vector3(0f, 1.25f, -0.32f), Quaternion.identity, new Vector3(0.05f, 1.25f, 0.05f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "UmbrellaCanopy", stall.transform, new Vector3(0f, 2.48f, -0.32f), Quaternion.identity, new Vector3(1.85f, 0.12f, 1.85f), pal.PetrolimexBlue);
+        }
+
+        private static void BuildCurbNpcScooter(Transform parent, string name, Vector3 pos, float yawDeg, Material paintMat, WorldPalette pal)
+        {
+            GameObject bike = new GameObject(name);
+            bike.transform.SetParent(parent, false);
+            bike.transform.position = pos;
+            bike.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Lightweight visual-only curb scooter (zero colliders, 7 primitives) for authentic Hanoi alley atmosphere
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "WheelF", bike.transform, new Vector3(0f, 0.26f,  0.56f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.50f, 0.08f, 0.50f), pal.DarkSteel);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "WheelR", bike.transform, new Vector3(0f, 0.26f, -0.54f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.50f, 0.08f, 0.50f), pal.DarkSteel);
+            CreateBox("BodyRear", bike.transform, new Vector3(0f, 0.56f, -0.30f), Quaternion.identity, new Vector3(0.42f, 0.34f, 0.88f), paintMat, false);
+            CreateBox("FrontShield", bike.transform, new Vector3(0f, 0.66f, 0.44f), Quaternion.Euler(-16f, 0f, 0f), new Vector3(0.40f, 0.62f, 0.20f), paintMat, false);
+            CreateBox("Seat", bike.transform, new Vector3(0f, 0.77f, -0.26f), Quaternion.identity, new Vector3(0.34f, 0.11f, 0.72f), pal.StoveDark, false);
+            CreateBox("Handlebar", bike.transform, new Vector3(0f, 1.00f, 0.38f), Quaternion.identity, new Vector3(0.64f, 0.09f, 0.14f), paintMat, false);
+            CreateBox("Floorboard", bike.transform, new Vector3(0f, 0.30f, 0.12f), Quaternion.identity, new Vector3(0.38f, 0.08f, 0.50f), pal.DarkSteel, false);
+        }
+
+        private static void BuildMiniMarketStall(Transform parent, string name, Vector3 pos, float yawDeg, Material awningA, Material awningB, WorldPalette pal)
+        {
+            GameObject stall = new GameObject(name);
+            stall.transform.SetParent(parent, false);
+            stall.transform.position = pos;
+            stall.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Zero colliders: colorful Chợ Phú Đô stall awning + wooden display bench + produce baskets + warm lantern
+            CreateBox("PostL", stall.transform, new Vector3(-2.1f, 1.35f, -0.3f), Quaternion.identity, new Vector3(0.08f, 2.70f, 0.08f), pal.DarkSteel, false);
+            CreateBox("PostR", stall.transform, new Vector3( 2.1f, 1.35f, -0.3f), Quaternion.identity, new Vector3(0.08f, 2.70f, 0.08f), pal.DarkSteel, false);
+            CreateBox("AwningA", stall.transform, new Vector3(-1.1f, 2.68f, 0.35f), Quaternion.Euler(14f, 0f, 0f), new Vector3(2.2f, 0.08f, 1.9f), awningA, false);
+            CreateBox("AwningB", stall.transform, new Vector3( 1.1f, 2.68f, 0.35f), Quaternion.Euler(14f, 0f, 0f), new Vector3(2.2f, 0.08f, 1.9f), awningB, false);
+            CreateBox("DisplayBench", stall.transform, new Vector3(0f, 0.42f, 0.0f), Quaternion.identity, new Vector3(3.8f, 0.84f, 0.95f), pal.WoodOak, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Basket_1", stall.transform, new Vector3(-1.15f, 0.92f, 0.05f), Quaternion.identity, new Vector3(0.68f, 0.14f, 0.68f), pal.FoliageA);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Basket_2", stall.transform, new Vector3( 0.00f, 0.92f, 0.05f), Quaternion.identity, new Vector3(0.68f, 0.14f, 0.68f), pal.ShopAmber);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Basket_3", stall.transform, new Vector3( 1.15f, 0.92f, 0.05f), Quaternion.identity, new Vector3(0.68f, 0.14f, 0.68f), pal.FabricCoral);
+            CreateDecorativePrimitive(PrimitiveType.Sphere, "MarketLantern", stall.transform, new Vector3(0f, 2.34f, 0.62f), Quaternion.identity, new Vector3(0.24f, 0.28f, 0.24f), pal.PhoLanternGlow);
         }
 
         // ------------------------------------------------------------------
@@ -2437,11 +2808,11 @@ namespace PRJ3.Editor
                 BuildStreetShadeTree(decoRoot.transform, $"LQD_TreeE_{i}", new Vector3(-136.5f, 0f, z), 1.08f, pal);
             }
 
-            // 2. Warm Forecourt Streetlamps framing Nhà trọ Phú Đô 4F & the 3 Scooters
-            BuildRoadsideStreetlamp(decoRoot.transform, "PhuDo_ForecourtLamp_W", new Vector3(-159.2f, 0f, -123.5f), 90f, pal);
-            BuildRoadsideStreetlamp(decoRoot.transform, "PhuDo_ForecourtLamp_E", new Vector3(-140.8f, 0f, -123.5f), -90f, pal);
-            BuildPlanterBox("PhuDo_ForecourtPlanter_W", decoRoot.transform, new Vector3(-158.6f, 0.03f, -127.2f), Quaternion.identity, 2.2f, pal);
-            BuildPlanterBox("PhuDo_ForecourtPlanter_E", decoRoot.transform, new Vector3(-141.4f, 0.03f, -127.2f), Quaternion.identity, 2.2f, pal);
+            // 2. Warm Forecourt Streetlamps & Planters framing Nhà trọ Phú Đô 4F deep inside Ngõ 147 (-242, 0, -182)
+            BuildRoadsideStreetlamp(decoRoot.transform, "PhuDo_ForecourtLamp_W", new Vector3(-249.4f, 0f, -172.6f), 90f, pal);
+            BuildRoadsideStreetlamp(decoRoot.transform, "PhuDo_ForecourtLamp_E", new Vector3(-234.6f, 0f, -172.6f), -90f, pal);
+            BuildPlanterBox("PhuDo_ForecourtPlanter_W", decoRoot.transform, new Vector3(-248.4f, 0.03f, -174.1f), Quaternion.identity, 2.0f, pal);
+            BuildPlanterBox("PhuDo_ForecourtPlanter_E", decoRoot.transform, new Vector3(-235.6f, 0.03f, -174.1f), Quaternion.identity, 2.0f, pal);
 
             // 3. Tower 789 Forecourt, Phở 789 & Tạp Hóa 789 Architectural Streetlamps + Planters
             float[] hqvLampXs = { 91.5f, 107.2f, 125.0f, 146.0f, 161.5f, 178.0f };
@@ -2520,13 +2891,13 @@ namespace PRJ3.Editor
             nmGo.AddComponent<CoopSessionManager>();
             CoopSpawnPoints spawnPointsComp = nmGo.AddComponent<CoopSpawnPoints>();
 
-            // Slot 0 inside Phú Đô Floor 4 room (-150, 10.95, -135) facing Linh/Kitchen (-45 deg NW toward stove & panoramic window!)
-            // Slots 1 & 2 outside Floor 1 at (-156, 0.1, -125) and (-144, 0.1, -125) beside the 3 parked scooters
+            // Slot 0 inside Ngõ 147 Phú Đô Floor 4 room (-242, 10.95, -182) facing Linh/Kitchen (-48 deg NW toward stove & panoramic window!)
+            // Slots 1 & 2 outside Floor 1 at (-248, 0.1, -173) and (-236, 0.1, -173) beside the 3 parked Honda bikes
             Vector3[] positions =
             {
-                new Vector3(-150f, 10.95f, -135f),
-                new Vector3(-156f, 0.10f, -125f),
-                new Vector3(-144f, 0.10f, -125f)
+                new Vector3(-242f, 10.95f, -182f),
+                new Vector3(-248f, 0.10f, -173f),
+                new Vector3(-236f, 0.10f, -173f)
             };
             Quaternion[] rotations =
             {
@@ -2664,18 +3035,18 @@ namespace PRJ3.Editor
         }
 
         // ------------------------------------------------------------------
-        // 12. 3 Tinted Minimalist Scooters Outside Phú Đô Home Facing +Z
+        // 12. 3 Iconic Vietnamese Honda Bikes Parked Outside Ngõ 147 Floor 1 Facing +Z
         // ------------------------------------------------------------------
 
         private static void BuildSceneScooters(GameObject scooterPrefab)
         {
             GameObject scootersRoot = new GameObject("Scooters");
 
-            (string name, Vector3 pos, Color color, string matAssetName)[] specs =
+            (string name, Vector3 pos, BikeModelType modelType, Color color, string ownerLabel, string plate)[] specs =
             {
-                ("Scooter_PearlWhite", new Vector3(-153.5f, 0f, -121f), new Color(0.95f, 0.95f, 0.93f, 1f), "ScooterPaint_PearlWhite.mat"),
-                ("Scooter_SageMint", new Vector3(-150.0f, 0f, -121f), new Color(0.62f, 0.80f, 0.72f, 1f), "ScooterPaint_SageMint.mat"),
-                ("Scooter_TerracottaCoral", new Vector3(-146.5f, 0f, -121f), new Color(0.88f, 0.46f, 0.36f, 1f), "ScooterPaint_TerracottaCoral.mat")
+                ("Bike_Manh_Vision",   new Vector3(-244.5f, 0f, -170.5f), BikeModelType.HondaVision,   new Color(0.95f, 0.95f, 0.93f, 1f), "Honda Vision (Mạnh)",    "29-E2 789.01"),
+                ("Bike_Long_AirBlade", new Vector3(-242.0f, 0f, -170.5f), BikeModelType.HondaAirBlade, new Color(0.14f, 0.15f, 0.17f, 1f), "Honda Air Blade (Long)", "29-E2 789.02"),
+                ("Bike_Huy_Wave",      new Vector3(-239.5f, 0f, -170.5f), BikeModelType.HondaWave,     new Color(0.76f, 0.14f, 0.14f, 1f), "Honda Wave (Huy)",       "29-E2 789.03")
             };
 
             for (int i = 0; i < specs.Length; i++)
@@ -2689,34 +3060,10 @@ namespace PRJ3.Editor
                 NetworkScooter scooter = instance.GetComponent<NetworkScooter>();
                 if (scooter != null)
                 {
-                    SerializedObject so = new SerializedObject(scooter);
-                    SerializedProperty colorProp = so.FindProperty("bodyColor");
-                    if (colorProp != null)
-                    {
-                        colorProp.colorValue = spec.color;
-                    }
-                    so.ApplyModifiedPropertiesWithoutUndo();
+                    scooter.ConfigureBikeModel(spec.modelType, spec.color, spec.ownerLabel, spec.plate);
                 }
 
-                Material paintMat = CreateOrUpdateLitMaterial(ScooterMaterialsDir + "/" + spec.matAssetName, spec.color, 0.08f, 0.66f);
-                ScooterRigRefs rig = instance.GetComponent<ScooterRigRefs>();
-                if (rig != null)
-                {
-                    if (rig.BodyPaintRenderer != null)
-                    {
-                        rig.BodyPaintRenderer.sharedMaterial = paintMat;
-                    }
-                    if (rig.AdditionalPaintRenderers != null)
-                    {
-                        for (int r = 0; r < rig.AdditionalPaintRenderers.Length; r++)
-                        {
-                            if (rig.AdditionalPaintRenderers[r] != null)
-                            {
-                                rig.AdditionalPaintRenderers[r].sharedMaterial = paintMat;
-                            }
-                        }
-                    }
-                }
+                PersistMaterialsOnHierarchy(instance, ScooterMaterialsDir);
             }
         }
 
@@ -2737,10 +3084,10 @@ namespace PRJ3.Editor
             urpData.renderPostProcessing = true;
 
             // Atmospheric West Hanoi sunrise establishing vista behind the Opening Title Screen:
-            // frames Phú Đô 4F apartment & scooters in foreground-right, Sân Mỹ Đình on left,
-            // Petrolimex Lê Quang Đạo in center-midground, and Landmark 72 / Tower 789 skyline on the horizon!
-            camGo.transform.position = new Vector3(-184.0f, 26.5f, -168.0f);
-            camGo.transform.LookAt(new Vector3(-108.0f, 13.5f, -35.0f));
+            // frames deep Ngõ 147 Phú Đô 4F apartment & winding tube-house alley in foreground,
+            // Cổng Làng Phú Đô & Petrolimex in midground, Sân Mỹ Đình on left, and Landmark 72 / Tower 789 skyline on the horizon!
+            camGo.transform.position = new Vector3(-262.0f, 32.0f, -206.0f);
+            camGo.transform.LookAt(new Vector3(-145.0f, 12.0f, -55.0f));
         }
 
         // ------------------------------------------------------------------

@@ -29,6 +29,7 @@ namespace PRJ3.UI
 
         public bool IsOpen { get; private set; }
         public int ActiveTabIndex => (int)_activeTab;
+        public bool IsCompanyGroupTabActive => _activeMessageSubTab == MessageSubTab.CompanyGroup;
 
         private enum PhoneTab
         {
@@ -36,6 +37,12 @@ namespace PRJ3.UI
             Contacts = 1,
             Wallet = 2,
             Utilities = 3
+        }
+
+        private enum MessageSubTab
+        {
+            LinhAndCoop = 0,
+            CompanyGroup = 1
         }
 
         // Modern dark-glass smartphone palette
@@ -76,12 +83,29 @@ namespace PRJ3.UI
         private readonly Text[] _tabLabels = new Text[4];
         private readonly GameObject[] _tabPanels = new GameObject[4];
 
-        // Tab 1: Messages
+        // Tab 1: Messages (Linh & Co-op | Nhóm Goldmoon)
+        private MessageSubTab _activeMessageSubTab = MessageSubTab.LinhAndCoop;
+        private Image _subTabLinhBg;
+        private Text _subTabLinhLabel;
+        private Image _subTabCompanyBg;
+        private Text _subTabCompanyLabel;
+        private GameObject _companyLeaveBadgeDot;
+        private Text _chatHeaderTitleText;
+        private Text _chatHeaderCountText;
         private ScrollRect _chatScrollRect;
+        private RectTransform _chatScrollRectTransform;
         private RectTransform _chatContentRect;
         private InputField _chatInputField;
-        private Text _chatHeaderCountText;
+        private Text _chatInputPlaceholder;
+        private GameObject _morningLeaveCardObj;
+        private Text _leaveQuotaText;
+        private Text _leavePreviewText;
+        private InputField _leaveReasonInputField;
         private int _renderedMessageCount = -1;
+        private MessageSubTab _renderedSubTab = MessageSubTab.LinhAndCoop;
+        private bool _renderedCanRequestLeave;
+        private bool _renderedOnApprovedLeave;
+        private int _renderedLeaveDaysUsed = -1;
         private float _lastLinhAutoReplyTime = -999f;
 
         // Tab 2: Contacts & Calls
@@ -311,7 +335,58 @@ namespace PRJ3.UI
         }
 
         /// <summary>
-        /// Sends a chat message from the local player to the phone thread and broadcasts over NGO Co-op if active.
+        /// Opens the smartphone directly onto Tab 0 (Tin nhắn) with the "Nhóm Goldmoon" sub-tab active.
+        /// </summary>
+        public void OpenCompanyGroupTab()
+        {
+            _activeMessageSubTab = MessageSubTab.CompanyGroup;
+            _messagesDirty = true;
+
+            if (!IsOpen)
+            {
+                OpenTab((int)PhoneTab.Messages);
+            }
+            else
+            {
+                SelectTab(PhoneTab.Messages);
+            }
+
+            SelectMessageSubTab(MessageSubTab.CompanyGroup);
+        }
+
+        /// <summary>
+        /// Submits a morning company leave request through GoldmoonGameState and immediately refreshes
+        /// &amp; scrolls the Nhóm Goldmoon chat thread to show both the formatted request and Manager reply.
+        /// </summary>
+        public bool SendLeaveRequestFromPhone(string reason)
+        {
+            GoldmoonGameState state = GoldmoonGameState.Instance;
+            if (state == null)
+            {
+                return false;
+            }
+
+            bool ok = state.RequestMorningLeave(reason, out _, out _);
+            _activeMessageSubTab = MessageSubTab.CompanyGroup;
+
+            if (ok && _leaveReasonInputField != null)
+            {
+                _leaveReasonInputField.text = string.Empty;
+                UpdateLeavePreviewText(string.Empty);
+            }
+            else if (!ok && !state.CanRequestMorningLeave(out string cantReason) && !string.IsNullOrWhiteSpace(cantReason))
+            {
+                SimulatorHudOverlay.Instance?.ShowToast(cantReason);
+            }
+
+            _messagesDirty = true;
+            UpdateMessageSubTabVisuals();
+            RefreshMessagesTab();
+            return ok;
+        }
+
+        /// <summary>
+        /// Sends a chat message from the local player to the active phone thread (Linh &amp; Co-op or Nhóm Goldmoon).
         /// </summary>
         public void SendPhoneMessage(string rawText)
         {
@@ -327,20 +402,30 @@ namespace PRJ3.UI
             }
 
             GoldmoonGameState state = GoldmoonGameState.Instance;
-            if (state != null)
+            if (_activeMessageSubTab == MessageSubTab.CompanyGroup)
             {
-                state.AddPhoneMessage("Bạn", trimmed, isCoopPeer: false);
+                if (state != null)
+                {
+                    state.AddPhoneMessage("Mạnh (Sales)", trimmed, isCoopPeer: false, isCompanyGroup: true);
+                }
             }
-
-            // Broadcast over NGO CustomMessagingManager when in an active Co-op session
-            bool sentOverNetwork = BroadcastCoopPhoneChat(trimmed);
-
-            // Friendly local reply from Linh when playing solo or addressing Linh
-            if (!sentOverNetwork && state != null && Time.unscaledTime - _lastLinhAutoReplyTime > 8f)
+            else
             {
-                _lastLinhAutoReplyTime = Time.unscaledTime;
-                string reply = BuildContextualLinhReply(trimmed, state);
-                state.AddPhoneMessage("Linh", reply, isCoopPeer: false);
+                if (state != null)
+                {
+                    state.AddPhoneMessage("Bạn", trimmed, isCoopPeer: false);
+                }
+
+                // Broadcast over NGO CustomMessagingManager when in an active Co-op session
+                bool sentOverNetwork = BroadcastCoopPhoneChat(trimmed);
+
+                // Friendly local reply from Linh when playing solo or addressing Linh
+                if (!sentOverNetwork && state != null && Time.unscaledTime - _lastLinhAutoReplyTime > 8f)
+                {
+                    _lastLinhAutoReplyTime = Time.unscaledTime;
+                    string reply = BuildContextualLinhReply(trimmed, state);
+                    state.AddPhoneMessage("Linh", reply, isCoopPeer: false);
+                }
             }
 
             if (_chatInputField != null)
@@ -404,11 +489,19 @@ namespace PRJ3.UI
             }
 
             if (IsOpen && _activeTab == PhoneTab.Messages &&
-                (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) &&
-                _chatInputField != null && _chatInputField.isFocused)
+                (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
             {
-                SendPhoneMessage(_chatInputField.text);
-                return;
+                if (_leaveReasonInputField != null && _leaveReasonInputField.isFocused)
+                {
+                    SendLeaveRequestFromPhone(_leaveReasonInputField.text);
+                    return;
+                }
+
+                if (_chatInputField != null && _chatInputField.isFocused)
+                {
+                    SendPhoneMessage(_chatInputField.text);
+                    return;
+                }
             }
 
             if (!typing && kb.pKey.wasPressedThisFrame)
@@ -911,7 +1004,7 @@ namespace PRJ3.UI
         }
 
         // ------------------------------------------------------------------
-        // Tab 1: Tin nhắn (Co-op & Linh)
+        // Tab 1: Tin nhắn (Linh & Co-op | Nhóm Goldmoon)
         // ------------------------------------------------------------------
 
         private GameObject BuildMessagesTab(Transform parent)
@@ -919,24 +1012,69 @@ namespace PRJ3.UI
             GameObject root = CreateUiObject("Tab_Messages", parent);
             StretchFull(root.GetComponent<RectTransform>(), 8f, 4f);
 
-            // Sub-header
+            // Clean 2-pill sub-tab bar at the top: Linh & Co-op | Nhóm Goldmoon
+            GameObject subTabBar = CreateUiObject("MsgSubTabBar", root.transform);
+            SetTopStretch(subTabBar.GetComponent<RectTransform>(), 0f, 0f, 32f);
+
+            HorizontalLayoutGroup subHlg = subTabBar.AddComponent<HorizontalLayoutGroup>();
+            subHlg.spacing = 6f;
+            subHlg.padding = new RectOffset(0, 0, 0, 0);
+            subHlg.childControlWidth = true;
+            subHlg.childControlHeight = true;
+            subHlg.childForceExpandWidth = true;
+            subHlg.childForceExpandHeight = true;
+
+            Button linhSubBtn = CreateButton("SubTab_LinhCoop", subTabBar.transform, "Linh & Co-op", 12, CyanAccent, out _subTabLinhLabel);
+            _subTabLinhBg = linhSubBtn.GetComponent<Image>();
+            _subTabLinhLabel.resizeTextForBestFit = true;
+            _subTabLinhLabel.resizeTextMinSize = 10;
+            _subTabLinhLabel.resizeTextMaxSize = 12;
+            linhSubBtn.onClick.AddListener(() => SelectMessageSubTab(MessageSubTab.LinhAndCoop));
+
+            Button companySubBtn = CreateButton("SubTab_CompanyGroup", subTabBar.transform, "Nhóm Goldmoon", 12, NeutralBtn, out _subTabCompanyLabel);
+            _subTabCompanyBg = companySubBtn.GetComponent<Image>();
+            _subTabCompanyLabel.resizeTextForBestFit = true;
+            _subTabCompanyLabel.resizeTextMinSize = 10;
+            _subTabCompanyLabel.resizeTextMaxSize = 12;
+            companySubBtn.onClick.AddListener(() => SelectMessageSubTab(MessageSubTab.CompanyGroup));
+
+            // Tiny green badge dot on Nhóm Goldmoon pill when morning leave hasn't been used yet
+            _companyLeaveBadgeDot = CreateRoundedPanel("LeaveAvailBadge", companySubBtn.transform, SuccessGreen);
+            RectTransform badgeRt = _companyLeaveBadgeDot.GetComponent<RectTransform>();
+            badgeRt.anchorMin = new Vector2(1f, 1f);
+            badgeRt.anchorMax = new Vector2(1f, 1f);
+            badgeRt.pivot = new Vector2(1f, 1f);
+            badgeRt.anchoredPosition = new Vector2(-5f, -5f);
+            badgeRt.sizeDelta = new Vector2(9f, 9f);
+            _companyLeaveBadgeDot.GetComponent<Image>().raycastTarget = false;
+            Outline badgeOutline = _companyLeaveBadgeDot.AddComponent<Outline>();
+            badgeOutline.effectColor = new Color(0.03f, 0.05f, 0.08f, 0.95f);
+            badgeOutline.effectDistance = new Vector2(1f, -1f);
+
+            // Compact thread status header
             GameObject header = CreateRoundedPanel("MsgHeader", root.transform, CardBgColor);
-            SetTopStretch(header.GetComponent<RectTransform>(), 0f, 0f, 34f);
+            SetTopStretch(header.GetComponent<RectTransform>(), 0f, -36f, 24f);
+            header.GetComponent<Image>().raycastTarget = false;
 
-            Text title = CreateLabel("Title", header.transform, "Tin nhắn • Linh & Co-op", 14, TextAnchor.MiddleLeft, GoldAccent);
-            title.fontStyle = FontStyle.Bold;
-            StretchFull(title.rectTransform, 10f, 2f);
+            _chatHeaderTitleText = CreateLabel("Title", header.transform, "Linh & Co-op", 12, TextAnchor.MiddleLeft, GoldAccent);
+            _chatHeaderTitleText.fontStyle = FontStyle.Bold;
+            _chatHeaderTitleText.resizeTextForBestFit = true;
+            _chatHeaderTitleText.resizeTextMinSize = 10;
+            _chatHeaderTitleText.resizeTextMaxSize = 12;
+            StretchFull(_chatHeaderTitleText.rectTransform, 10f, 1f);
+            _chatHeaderTitleText.raycastTarget = false;
 
-            _chatHeaderCountText = CreateLabel("Count", header.transform, "0 tin", 12, TextAnchor.MiddleRight, TextMuted);
-            StretchFull(_chatHeaderCountText.rectTransform, 10f, 2f);
+            _chatHeaderCountText = CreateLabel("Count", header.transform, "0 tin", 11, TextAnchor.MiddleRight, TextMuted);
+            StretchFull(_chatHeaderCountText.rectTransform, 10f, 1f);
+            _chatHeaderCountText.raycastTarget = false;
 
             // Scrollable chat thread
             GameObject scrollObj = CreateRoundedPanel("ChatScroll", root.transform, CardInnerColor);
-            RectTransform scrollRt = scrollObj.GetComponent<RectTransform>();
-            scrollRt.anchorMin = Vector2.zero;
-            scrollRt.anchorMax = Vector2.one;
-            scrollRt.offsetMin = new Vector2(0f, 48f);
-            scrollRt.offsetMax = new Vector2(0f, -40f);
+            _chatScrollRectTransform = scrollObj.GetComponent<RectTransform>();
+            _chatScrollRectTransform.anchorMin = Vector2.zero;
+            _chatScrollRectTransform.anchorMax = Vector2.one;
+            _chatScrollRectTransform.offsetMin = new Vector2(0f, 44f);
+            _chatScrollRectTransform.offsetMax = new Vector2(0f, -64f);
 
             _chatScrollRect = scrollObj.AddComponent<ScrollRect>();
             _chatScrollRect.horizontal = false;
@@ -971,6 +1109,9 @@ namespace PRJ3.UI
 
             _chatScrollRect.content = _chatContentRect;
 
+            // Sleek compact "Xin nghỉ sáng" card right above composer (visible in Nhóm Goldmoon when CanRequestMorningLeave)
+            BuildMorningLeaveCard(root.transform);
+
             // Bottom composer bar
             GameObject composer = CreateUiObject("Composer", root.transform);
             RectTransform compRt = composer.GetComponent<RectTransform>();
@@ -978,25 +1119,185 @@ namespace PRJ3.UI
             compRt.anchorMax = new Vector2(1f, 0f);
             compRt.pivot = new Vector2(0.5f, 0f);
             compRt.anchoredPosition = Vector2.zero;
-            compRt.sizeDelta = new Vector2(0f, 40f);
+            compRt.sizeDelta = new Vector2(0f, 38f);
 
             _chatInputField = CreateInputField("ChatInput", composer.transform, "Nhắn Linh / Co-op...");
+            _chatInputPlaceholder = _chatInputField.placeholder as Text;
             RectTransform inRt = _chatInputField.GetComponent<RectTransform>();
             inRt.anchorMin = new Vector2(0f, 0f);
             inRt.anchorMax = new Vector2(1f, 1f);
             inRt.offsetMin = Vector2.zero;
-            inRt.offsetMax = new Vector2(-74f, 0f);
+            inRt.offsetMax = new Vector2(-72f, 0f);
 
-            Button sendBtn = CreateButton("SendMsgBtn", composer.transform, "Gửi", 14, CyanAccent, out _);
+            Button sendBtn = CreateButton("SendMsgBtn", composer.transform, "Gửi", 13, CyanAccent, out _);
             RectTransform sbRt = sendBtn.GetComponent<RectTransform>();
             sbRt.anchorMin = new Vector2(1f, 0f);
             sbRt.anchorMax = new Vector2(1f, 1f);
             sbRt.pivot = new Vector2(1f, 0.5f);
             sbRt.anchoredPosition = Vector2.zero;
-            sbRt.sizeDelta = new Vector2(68f, 0f);
+            sbRt.sizeDelta = new Vector2(66f, 0f);
             sendBtn.onClick.AddListener(() => SendPhoneMessage(_chatInputField.text));
 
+            UpdateMessageSubTabVisuals();
             return root;
+        }
+
+        private void BuildMorningLeaveCard(Transform parent)
+        {
+            _morningLeaveCardObj = CreateRoundedPanel("MorningLeaveCard", parent, new Color(0.08f, 0.14f, 0.19f, 0.98f));
+            RectTransform cardRt = _morningLeaveCardObj.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0f, 0f);
+            cardRt.anchorMax = new Vector2(1f, 0f);
+            cardRt.pivot = new Vector2(0.5f, 0f);
+            cardRt.anchoredPosition = new Vector2(0f, 44f);
+            cardRt.sizeDelta = new Vector2(0f, 128f);
+
+            Outline cardOutline = _morningLeaveCardObj.AddComponent<Outline>();
+            cardOutline.effectColor = new Color(0.18f, 0.72f, 0.44f, 0.58f);
+            cardOutline.effectDistance = new Vector2(1.2f, -1.2f);
+
+            // Header strip inside card
+            Text titleTxt = CreateLabel("LeaveCardTitle", _morningLeaveCardObj.transform, "XIN NGHỈ SÁNG", 11, TextAnchor.MiddleLeft, SuccessGreen);
+            titleTxt.fontStyle = FontStyle.Bold;
+            SetTopStretch(titleTxt.rectTransform, 8f, -5f, 16f);
+            titleTxt.raycastTarget = false;
+
+            _leaveQuotaText = CreateLabel("LeaveQuota", _morningLeaveCardObj.transform, "Miễn phí: 3/3 ngày", 10, TextAnchor.MiddleRight, TextMuted);
+            _leaveQuotaText.fontStyle = FontStyle.Bold;
+            SetTopStretch(_leaveQuotaText.rectTransform, 8f, -5f, 16f);
+            _leaveQuotaText.raycastTarget = false;
+
+            // Live template preview
+            _leavePreviewText = CreateLabel(
+                "LeavePreview",
+                _morningLeaveCardObj.transform,
+                "Mẫu: Dear công ty, em xin nghỉ vì [...], em cảm ơn ạ.",
+                11,
+                TextAnchor.MiddleLeft,
+                new Color(0.95f, 0.90f, 0.74f, 1f));
+            _leavePreviewText.resizeTextForBestFit = true;
+            _leavePreviewText.resizeTextMinSize = 9;
+            _leavePreviewText.resizeTextMaxSize = 11;
+            SetTopStretch(_leavePreviewText.rectTransform, 8f, -22f, 30f);
+            _leavePreviewText.raycastTarget = false;
+
+            // 3 one-tap quick reason chips
+            GameObject chipsRow = CreateUiObject("LeaveQuickChips", _morningLeaveCardObj.transform);
+            SetTopStretch(chipsRow.GetComponent<RectTransform>(), 8f, -54f, 26f);
+
+            HorizontalLayoutGroup chipHlg = chipsRow.AddComponent<HorizontalLayoutGroup>();
+            chipHlg.spacing = 4f;
+            chipHlg.childControlWidth = true;
+            chipHlg.childControlHeight = true;
+            chipHlg.childForceExpandWidth = true;
+            chipHlg.childForceExpandHeight = true;
+
+            string[] quickReasons = { "bị ốm/mệt", "việc gia đình", "xe hỏng/mưa" };
+            Color chipBg = new Color(0.14f, 0.25f, 0.34f, 0.98f);
+            for (int i = 0; i < quickReasons.Length; i++)
+            {
+                string reasonText = quickReasons[i];
+                Button chipBtn = CreateButton($"LeaveChip_{i}", chipsRow.transform, reasonText, 11, chipBg, out Text chipLbl);
+                chipLbl.resizeTextForBestFit = true;
+                chipLbl.resizeTextMinSize = 9;
+                chipLbl.resizeTextMaxSize = 11;
+                StretchFull(chipLbl.rectTransform, 3f, 1f);
+                chipBtn.onClick.AddListener(() => OnLeaveQuickChipClicked(reasonText));
+            }
+
+            // Bottom reason input + primary Gửi xin nghỉ button
+            GameObject actionRow = CreateUiObject("LeaveActionRow", _morningLeaveCardObj.transform);
+            RectTransform arRt = actionRow.GetComponent<RectTransform>();
+            arRt.anchorMin = new Vector2(0f, 0f);
+            arRt.anchorMax = new Vector2(1f, 0f);
+            arRt.pivot = new Vector2(0.5f, 0f);
+            arRt.anchoredPosition = new Vector2(0f, 7f);
+            arRt.sizeDelta = new Vector2(-16f, 32f);
+
+            _leaveReasonInputField = CreateInputField("LeaveReasonInput", actionRow.transform, "Lý do xin nghỉ...");
+            _leaveReasonInputField.characterLimit = 90;
+            _leaveReasonInputField.onValueChanged.AddListener(UpdateLeavePreviewText);
+            RectTransform lrRt = _leaveReasonInputField.GetComponent<RectTransform>();
+            lrRt.anchorMin = new Vector2(0f, 0f);
+            lrRt.anchorMax = new Vector2(1f, 1f);
+            lrRt.offsetMin = Vector2.zero;
+            lrRt.offsetMax = new Vector2(-102f, 0f);
+
+            Button submitLeaveBtn = CreateButton("SendLeaveBtn", actionRow.transform, "Gửi xin nghỉ", 12, SuccessGreen, out Text submitLbl);
+            submitLbl.resizeTextForBestFit = true;
+            submitLbl.resizeTextMinSize = 10;
+            submitLbl.resizeTextMaxSize = 12;
+            RectTransform slRt = submitLeaveBtn.GetComponent<RectTransform>();
+            slRt.anchorMin = new Vector2(1f, 0f);
+            slRt.anchorMax = new Vector2(1f, 1f);
+            slRt.pivot = new Vector2(1f, 0.5f);
+            slRt.anchoredPosition = Vector2.zero;
+            slRt.sizeDelta = new Vector2(96f, 0f);
+            submitLeaveBtn.onClick.AddListener(() =>
+                SendLeaveRequestFromPhone(_leaveReasonInputField != null ? _leaveReasonInputField.text : string.Empty));
+
+            _morningLeaveCardObj.SetActive(false);
+        }
+
+        private void SelectMessageSubTab(MessageSubTab subTab)
+        {
+            _activeMessageSubTab = subTab;
+            _messagesDirty = true;
+            UpdateMessageSubTabVisuals();
+            RefreshMessagesTab();
+        }
+
+        private void UpdateMessageSubTabVisuals()
+        {
+            bool isCompany = _activeMessageSubTab == MessageSubTab.CompanyGroup;
+
+            if (_subTabLinhBg != null)
+            {
+                _subTabLinhBg.color = isCompany ? NeutralBtn : CyanAccent;
+            }
+
+            if (_subTabLinhLabel != null)
+            {
+                _subTabLinhLabel.color = isCompany ? TextMuted : Color.white;
+            }
+
+            if (_subTabCompanyBg != null)
+            {
+                _subTabCompanyBg.color = isCompany ? SuccessGreen : NeutralBtn;
+            }
+
+            if (_subTabCompanyLabel != null)
+            {
+                _subTabCompanyLabel.color = isCompany ? Color.white : TextMuted;
+            }
+
+            if (_chatInputPlaceholder != null)
+            {
+                _chatInputPlaceholder.text = isCompany ? "Nhắn vào Nhóm Goldmoon..." : "Nhắn Linh / Co-op...";
+            }
+        }
+
+        private void OnLeaveQuickChipClicked(string chipReason)
+        {
+            if (_leaveReasonInputField != null)
+            {
+                _leaveReasonInputField.text = chipReason;
+            }
+
+            UpdateLeavePreviewText(chipReason);
+        }
+
+        private void UpdateLeavePreviewText(string rawReason)
+        {
+            if (_leavePreviewText == null)
+            {
+                return;
+            }
+
+            string trimmed = string.IsNullOrWhiteSpace(rawReason) ? string.Empty : rawReason.Trim();
+            _leavePreviewText.text = string.IsNullOrEmpty(trimmed)
+                ? "Mẫu: Dear công ty, em xin nghỉ vì [...], em cảm ơn ạ."
+                : $"Mẫu: Dear công ty, em xin nghỉ vì {trimmed}, em cảm ơn ạ.";
         }
 
         // ------------------------------------------------------------------
@@ -1219,7 +1520,7 @@ namespace PRJ3.UI
                 "• Ký HĐ LED: +6% hoa hồng\n" +
                 "• Phở 789: 45k  •  Tạp hóa: 10k–25k\n" +
                 "• Xăng: 30k (+50%) / Đầy <= 65k\n" +
-                "• CSGT ngược chiều: 500k (nhanh 250k)",
+                "• CSGT: 300k–750k (làm luật nhanh -50%)",
                 12,
                 TextAnchor.UpperLeft,
                 TextMuted);
@@ -1365,20 +1666,103 @@ namespace PRJ3.UI
         {
             GoldmoonGameState state = GoldmoonGameState.Instance;
             List<PhoneMessageEntry> list = state != null ? state.PhoneMessages : null;
-            int count = list != null ? list.Count : 0;
+            int totalCount = list != null ? list.Count : 0;
 
-            if (_chatHeaderCountText != null)
+            bool isCompanyGroup = _activeMessageSubTab == MessageSubTab.CompanyGroup;
+            bool canRequestLeave = state != null && state.CanRequestMorningLeave(out _);
+            bool onApprovedLeave = state != null && state.IsOnApprovedLeaveToday;
+            int leaveDaysUsed = state != null ? state.LeaveDaysUsedThisMonth : 0;
+            int maxFreeLeave = GoldmoonGameState.MaxFreeLeaveDaysPerMonth;
+
+            // Tiny green badge on Nhóm Goldmoon pill whenever morning leave is unused & available
+            if (_companyLeaveBadgeDot != null)
             {
-                _chatHeaderCountText.text = $"{count} tin";
+                bool showLeaveBadge = state != null && !onApprovedLeave && canRequestLeave && leaveDaysUsed < maxFreeLeave;
+                if (_companyLeaveBadgeDot.activeSelf != showLeaveBadge)
+                {
+                    _companyLeaveBadgeDot.SetActive(showLeaveBadge);
+                }
             }
 
-            if (!_messagesDirty && count == _renderedMessageCount)
+            // Show compact Xin nghỉ sáng card only inside Nhóm Goldmoon when morning leave is allowed
+            bool showLeaveCard = isCompanyGroup && canRequestLeave;
+            if (_morningLeaveCardObj != null && _morningLeaveCardObj.activeSelf != showLeaveCard)
+            {
+                _morningLeaveCardObj.SetActive(showLeaveCard);
+            }
+
+            if (_chatScrollRectTransform != null)
+            {
+                float targetBottom = showLeaveCard ? 178f : 44f;
+                if (Mathf.Abs(_chatScrollRectTransform.offsetMin.y - targetBottom) > 0.5f)
+                {
+                    _chatScrollRectTransform.offsetMin = new Vector2(0f, targetBottom);
+                }
+            }
+
+            if (_leaveQuotaText != null)
+            {
+                int remaining = Math.Max(0, maxFreeLeave - leaveDaysUsed);
+                _leaveQuotaText.text = remaining > 0
+                    ? $"Miễn phí: {remaining}/{maxFreeLeave} ngày"
+                    : $"Đã dùng {leaveDaysUsed}/{maxFreeLeave} (-100k)";
+                _leaveQuotaText.color = remaining > 0 ? TextMuted : WarningAmber;
+            }
+
+            if (_chatHeaderTitleText != null)
+            {
+                if (isCompanyGroup)
+                {
+                    _chatHeaderTitleText.text = onApprovedLeave
+                        ? "Nhóm Goldmoon • Đã xin nghỉ ✓"
+                        : $"Nhóm Goldmoon • Phép {leaveDaysUsed}/{maxFreeLeave}";
+                    _chatHeaderTitleText.color = onApprovedLeave ? SuccessGreen : GoldAccent;
+                }
+                else
+                {
+                    _chatHeaderTitleText.text = "Tin nhắn • Linh & Co-op";
+                    _chatHeaderTitleText.color = GoldAccent;
+                }
+            }
+
+            bool stateFlagsChanged =
+                _renderedSubTab != _activeMessageSubTab ||
+                _renderedCanRequestLeave != canRequestLeave ||
+                _renderedOnApprovedLeave != onApprovedLeave ||
+                _renderedLeaveDaysUsed != leaveDaysUsed;
+
+            if (!_messagesDirty && !stateFlagsChanged && totalCount == _renderedMessageCount)
             {
                 return;
             }
 
             _messagesDirty = false;
-            _renderedMessageCount = count;
+            _renderedMessageCount = totalCount;
+            _renderedSubTab = _activeMessageSubTab;
+            _renderedCanRequestLeave = canRequestLeave;
+            _renderedOnApprovedLeave = onApprovedLeave;
+            _renderedLeaveDaysUsed = leaveDaysUsed;
+
+            UpdateMessageSubTabVisuals();
+
+            List<PhoneMessageEntry> filtered = new List<PhoneMessageEntry>();
+            if (list != null)
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    PhoneMessageEntry msg = list[i];
+                    if (msg == null) continue;
+                    if (msg.IsCompanyGroup == isCompanyGroup)
+                    {
+                        filtered.Add(msg);
+                    }
+                }
+            }
+
+            if (_chatHeaderCountText != null)
+            {
+                _chatHeaderCountText.text = $"{filtered.Count} tin";
+            }
 
             if (_chatContentRect == null) return;
 
@@ -1387,17 +1771,31 @@ namespace PRJ3.UI
                 Destroy(_chatContentRect.GetChild(i).gameObject);
             }
 
-            if (list == null || list.Count == 0)
+            if (filtered.Count == 0)
             {
-                AddChatBubble("Linh", "Chào buổi sáng anh ơi! Nhớ ăn xúc xích, đổ xăng đầy rồi hãy đi làm ở 789 nhé!", "07:00", false);
+                if (isCompanyGroup)
+                {
+                    AddChatBubble(
+                        "Quản lý Goldmoon",
+                        "Chào cả team Goldmoon Tầng 18! Chấm công trước 09:00 nhé. Ai xin nghỉ sáng nhắn vào nhóm theo mẫu nha.",
+                        "07:05",
+                        false);
+                }
+                else
+                {
+                    AddChatBubble(
+                        "Linh",
+                        "Chào buổi sáng anh ơi! Nhớ ăn xúc xích, đổ xăng đầy rồi hãy đi làm ở 789 nhé!",
+                        "07:00",
+                        false);
+                }
             }
             else
             {
-                int start = Math.Max(0, list.Count - 40);
-                for (int i = start; i < list.Count; i++)
+                int start = Math.Max(0, filtered.Count - 40);
+                for (int i = start; i < filtered.Count; i++)
                 {
-                    PhoneMessageEntry msg = list[i];
-                    if (msg == null) continue;
+                    PhoneMessageEntry msg = filtered[i];
                     AddChatBubble(msg.Sender, msg.Body, msg.TimeText, msg.IsFromCoopPeer);
                 }
             }
@@ -1411,13 +1809,19 @@ namespace PRJ3.UI
 
         private void AddChatBubble(string sender, string body, string timeText, bool isCoopPeer)
         {
-            bool isSelf = string.Equals(sender, "Bạn", StringComparison.OrdinalIgnoreCase);
+            bool isSelf =
+                string.Equals(sender, "Bạn", StringComparison.OrdinalIgnoreCase) ||
+                (sender != null && sender.StartsWith("Mạnh", StringComparison.OrdinalIgnoreCase));
             bool isLinh = !isSelf && sender != null && sender.IndexOf("Linh", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isCompanyMgr = !isSelf && sender != null &&
+                                (sender.IndexOf("Goldmoon", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 sender.IndexOf("Quản lý", StringComparison.OrdinalIgnoreCase) >= 0);
 
             Color bubbleBg;
             if (isSelf) bubbleBg = SelfBubbleBlue;
             else if (isCoopPeer) bubbleBg = new Color(0.11f, 0.34f, 0.38f, 0.96f);
             else if (isLinh) bubbleBg = new Color(0.36f, 0.16f, 0.26f, 0.96f);
+            else if (isCompanyMgr) bubbleBg = new Color(0.24f, 0.19f, 0.10f, 0.96f);
             else bubbleBg = CardBgColor;
 
             GameObject row = CreateUiObject("MsgRow", _chatContentRect);

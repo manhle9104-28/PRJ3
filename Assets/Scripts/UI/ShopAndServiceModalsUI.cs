@@ -29,6 +29,8 @@ namespace PRJ3.UI
         public bool IsConvenienceStoreModalOpen => _shopModalOpen;
         public bool IsPhoShopModalOpen => _phoModalOpen;
         public bool IsPoliceModalOpen => _policeModalOpen;
+        public long CurrentPoliceModalBaseFineVnd => _policeBaseFineVnd;
+        public string CurrentPoliceModalReason => _policeViolationReason;
         public bool IsBlockingModalOpen =>
             _openingModalOpen ||
             _gasModalOpen ||
@@ -115,12 +117,15 @@ namespace PRJ3.UI
         private string _policeViolationReason = "Đi ngược chiều trên tuyến đường tới Hoàng Quốc Việt";
         private Image _policeHeaderLeftLamp;
         private Image _policeHeaderRightLamp;
+        private Text _policeHeaderTitleText;
         private Text _policeWalletText;
         private Text _policeOfficerQuoteText;
         private GameObject _policeChoicesGroup;
         private GameObject _policeResultGroup;
         private Text _policeChoiceALabel;
         private Text _policeChoiceBLabel;
+        private Text _policeChoiceCQuoteLabel;
+        private Text _policeChoiceCLabel;
         private Text _policeResultTitle;
         private Text _policeResultBody;
 
@@ -357,10 +362,18 @@ namespace PRJ3.UI
             PhoneOverlayUI.Instance?.Close();
             GoldmoonLaptopUI.Instance?.Close();
 
-            _policeBaseFineVnd = baseFineVnd > 0 ? baseFineVnd : HanoiPoliceController.BaseWrongWayFineVnd;
+            HanoiPoliceController police = HanoiPoliceController.Instance;
+            long fallbackFine = police != null && police.CurrentBaseFineVnd > 0L
+                ? police.CurrentBaseFineVnd
+                : HanoiPoliceController.BaseWrongWayFineVnd;
+            string fallbackReason = police != null && !string.IsNullOrWhiteSpace(police.ViolationReason)
+                ? police.ViolationReason
+                : "Đi ngược chiều trên tuyến đường tới Hoàng Quốc Việt";
+
+            _policeBaseFineVnd = baseFineVnd > 0L ? baseFineVnd : fallbackFine;
             _policeViolationReason = string.IsNullOrWhiteSpace(violationReason)
-                ? "đi ngược chiều trên tuyến đường tới Hoàng Quốc Việt"
-                : violationReason;
+                ? fallbackReason
+                : violationReason.Trim();
             _policeResolved = false;
             _policeModalOpen = true;
 
@@ -1235,9 +1248,12 @@ namespace PRJ3.UI
             _policeHeaderRightLamp = rightLamp.GetComponent<Image>();
             _policeHeaderRightLamp.raycastTarget = false;
 
-            Text title = CreateLabel("Title", header.transform, "CSGT TUÝT CÒI — LỖI ĐI NGƯỢC CHIỀU", 23, TextAnchor.MiddleCenter, TextPrimary);
-            title.fontStyle = FontStyle.Bold;
-            StretchFull(title.rectTransform, 110f, 4f);
+            _policeHeaderTitleText = CreateLabel("Title", header.transform, "CSGT TUÝT CÒI — LỖI ĐI NGƯỢC CHIỀU", 23, TextAnchor.MiddleCenter, TextPrimary);
+            _policeHeaderTitleText.fontStyle = FontStyle.Bold;
+            _policeHeaderTitleText.resizeTextForBestFit = true;
+            _policeHeaderTitleText.resizeTextMinSize = 15;
+            _policeHeaderTitleText.resizeTextMaxSize = 23;
+            StretchFull(_policeHeaderTitleText.rectTransform, 110f, 4f);
 
             // Live Wallet / Debt info
             _policeWalletText = CreateLabel("PoliceWallet", card.transform, "Tiền mặt: 1,000,000 đ   |   Nợ hiện tại: 0 đ", 16, TextAnchor.MiddleCenter, GoldAccent);
@@ -1280,7 +1296,8 @@ namespace PRJ3.UI
                 0f,
                 WarningAmber,
                 "A. \"Anh làm luật nhanh giúp em để em đi làm, em đang vội gặp khách ạ...\"",
-                "Xử lý nhanh — Giảm 50% tiền phạt (còn 250,000 đ, thiếu sẽ ghi nợ)",
+                "Giảm 50% • Còn 250,000 đ (thiếu ghi nợ)",
+                out _,
                 out _policeChoiceALabel);
             optA.onClick.AddListener(() => OnPoliceOptionSelected(negotiatedQuickRule: true, argued: false));
 
@@ -1291,7 +1308,8 @@ namespace PRJ3.UI
                 -112f,
                 PoliceBlue,
                 "B. \"Em xin nhận lỗi và nộp phạt đủ theo quy định ạ.\"",
-                "Chấp hành biên bản — Nộp đủ 100% tiền phạt (500,000 đ, thiếu sẽ ghi nợ)",
+                "Đủ 100% • 500,000 đ (thiếu ghi nợ)",
+                out _,
                 out _policeChoiceBLabel);
             optB.onClick.AddListener(() => OnPoliceOptionSelected(negotiatedQuickRule: false, argued: false));
 
@@ -1302,8 +1320,9 @@ namespace PRJ3.UI
                 -224f,
                 DangerRed,
                 "C. \"Em có đi ngược chiều đâu anh, đường đông quá mà!\"",
-                "Tranh cãi tại chốt — Phạt đủ 100% + mất thêm 20 phút trễ giờ làm!",
-                out _);
+                "Tranh cãi tại chốt — Phạt đủ 100% (500,000 đ) + mất 20 phút!",
+                out _policeChoiceCQuoteLabel,
+                out _policeChoiceCLabel);
             optC.onClick.AddListener(() => OnPoliceOptionSelected(negotiatedQuickRule: false, argued: true));
 
             // Result Group (hidden until option selected)
@@ -1352,6 +1371,7 @@ namespace PRJ3.UI
             Color accentColor,
             string quoteLine,
             string subDesc,
+            out Text quoteLabel,
             out Text subDescLabel)
         {
             GameObject btnObj = CreateRoundedPanel(name, parent, InnerCardBg);
@@ -1374,12 +1394,18 @@ namespace PRJ3.UI
             sRt.sizeDelta = new Vector2(10f, 0f);
             strip.GetComponent<Image>().raycastTarget = false;
 
-            Text qTxt = CreateLabel("Quote", btnObj.transform, quoteLine, 18, TextAnchor.MiddleLeft, TextPrimary);
-            qTxt.fontStyle = FontStyle.Bold;
-            SetTopStretch(qTxt.rectTransform, 22f, -12f, 40f);
-            qTxt.raycastTarget = false;
+            quoteLabel = CreateLabel("Quote", btnObj.transform, quoteLine, 18, TextAnchor.MiddleLeft, TextPrimary);
+            quoteLabel.fontStyle = FontStyle.Bold;
+            quoteLabel.resizeTextForBestFit = true;
+            quoteLabel.resizeTextMinSize = 13;
+            quoteLabel.resizeTextMaxSize = 18;
+            SetTopStretch(quoteLabel.rectTransform, 22f, -12f, 40f);
+            quoteLabel.raycastTarget = false;
 
             subDescLabel = CreateLabel("SubDesc", btnObj.transform, subDesc, 14, TextAnchor.MiddleLeft, accentColor == WarningAmber ? GoldAccent : TextMuted);
+            subDescLabel.resizeTextForBestFit = true;
+            subDescLabel.resizeTextMinSize = 11;
+            subDescLabel.resizeTextMaxSize = 14;
             SetTopStretch(subDescLabel.rectTransform, 22f, -56f, 28f);
             subDescLabel.raycastTarget = false;
 
@@ -1751,11 +1777,57 @@ namespace PRJ3.UI
             }
         }
 
+        private PoliceViolationType ResolvePoliceViolationType()
+        {
+            HanoiPoliceController police = HanoiPoliceController.Instance;
+            if (police != null &&
+                police.CurrentBaseFineVnd == _policeBaseFineVnd &&
+                !string.IsNullOrWhiteSpace(police.ViolationReason) &&
+                string.Equals(police.ViolationReason.Trim(), _policeViolationReason, StringComparison.OrdinalIgnoreCase))
+            {
+                return police.CurrentViolationType;
+            }
+
+            bool mentionsHelmet = !string.IsNullOrEmpty(_policeViolationReason) &&
+                                  _policeViolationReason.IndexOf("mũ", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool mentionsWrongWay = !string.IsNullOrEmpty(_policeViolationReason) &&
+                                    _policeViolationReason.IndexOf("ngược chiều", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if ((mentionsHelmet && mentionsWrongWay) || _policeBaseFineVnd >= 700_000L)
+            {
+                return PoliceViolationType.Both;
+            }
+
+            if (mentionsHelmet || _policeBaseFineVnd == 300_000L)
+            {
+                return PoliceViolationType.NoHelmet;
+            }
+
+            return PoliceViolationType.WrongWay;
+        }
+
         private void RefreshPoliceUi()
         {
             GoldmoonGameState state = GoldmoonGameState.Instance;
             long cash = state != null ? state.CashVnd : 0L;
             long debt = state != null ? state.DebtVnd : 0L;
+            PoliceViolationType violationType = ResolvePoliceViolationType();
+
+            if (_policeHeaderTitleText != null)
+            {
+                switch (violationType)
+                {
+                    case PoliceViolationType.NoHelmet:
+                        _policeHeaderTitleText.text = "CSGT TUÝT CÒI — KHÔNG ĐỘI MŨ BẢO HIỂM";
+                        break;
+                    case PoliceViolationType.Both:
+                        _policeHeaderTitleText.text = "CSGT TUÝT CÒI — VI PHẠM KÉP GIAO THÔNG";
+                        break;
+                    default:
+                        _policeHeaderTitleText.text = "CSGT TUÝT CÒI — LỖI ĐI NGƯỢC CHIỀU";
+                        break;
+                }
+            }
 
             if (_policeWalletText != null)
             {
@@ -1765,21 +1837,45 @@ namespace PRJ3.UI
                 _policeWalletText.text = $"Ví: {SalesPipelineEngine.FormatVnd(cash)}  |  {debtPart}";
             }
 
+            string formattedBaseFine = SalesPipelineEngine.FormatVnd(_policeBaseFineVnd);
+            long halfFine = _policeBaseFineVnd / 2L;
+            string formattedHalfFine = SalesPipelineEngine.FormatVnd(halfFine);
+
             if (_policeOfficerQuoteText != null)
             {
                 _policeOfficerQuoteText.text =
-                    $"\"Chào em, em vừa {_policeViolationReason}. Mức phạt lỗi này là {SalesPipelineEngine.FormatVnd(_policeBaseFineVnd)}.\"";
+                    $"\"Chào em, em vừa vi phạm lỗi: {_policeViolationReason}. Mức phạt lỗi này là {formattedBaseFine}.\"";
             }
 
-            long halfFine = _policeBaseFineVnd / 2L;
             if (_policeChoiceALabel != null)
             {
-                _policeChoiceALabel.text = $"Giảm 50% • Còn {SalesPipelineEngine.FormatVnd(halfFine)} (thiếu ghi nợ)";
+                _policeChoiceALabel.text = $"Giảm 50% • Còn {formattedHalfFine} (thiếu ghi nợ)";
             }
 
             if (_policeChoiceBLabel != null)
             {
-                _policeChoiceBLabel.text = $"Đủ 100% • {SalesPipelineEngine.FormatVnd( _policeBaseFineVnd)} (thiếu ghi nợ)";
+                _policeChoiceBLabel.text = $"Đủ 100% • {formattedBaseFine} (thiếu ghi nợ)";
+            }
+
+            if (_policeChoiceCQuoteLabel != null)
+            {
+                switch (violationType)
+                {
+                    case PoliceViolationType.NoHelmet:
+                        _policeChoiceCQuoteLabel.text = "C. \"Em chạy ngay gần đây thôi mà anh, bỏ qua giúp em đi!\"";
+                        break;
+                    case PoliceViolationType.Both:
+                        _policeChoiceCQuoteLabel.text = "C. \"Đường đông quá em vội đi làm quên đội mũ thôi mà anh!\"";
+                        break;
+                    default:
+                        _policeChoiceCQuoteLabel.text = "C. \"Em có đi ngược chiều đâu anh, đường đông quá mà!\"";
+                        break;
+                }
+            }
+
+            if (_policeChoiceCLabel != null)
+            {
+                _policeChoiceCLabel.text = $"Tranh cãi tại chốt — Phạt đủ 100% ({formattedBaseFine}) + mất 20 phút!";
             }
         }
 

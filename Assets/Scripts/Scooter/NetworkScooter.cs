@@ -2,6 +2,9 @@ using System;
 using PRJ3.Simulator;
 using Unity.Netcode;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace PRJ3.Scooter
 {
@@ -16,6 +19,9 @@ namespace PRJ3.Scooter
         public const ulong NoDriverId = ulong.MaxValue;
 
         [Header("Appearance")]
+        [SerializeField] private BikeModelType bikeModelType = BikeModelType.HondaVision;
+        [SerializeField] private string ownerDisplayLabel = "Honda Vision (Mạnh)";
+        [SerializeField] private string licensePlate = "29-E2 789.01";
         [SerializeField] private Color bodyColor = new Color(0.94f, 0.94f, 0.92f, 1f);
 
         [Header("Scooter Handling")]
@@ -63,6 +69,9 @@ namespace PRJ3.Scooter
         public NetworkVariable<float> CrashRollSide = new NetworkVariable<float>(1f);
 
         public ScooterRigRefs Rig { get; private set; }
+        public BikeModelType ModelType => bikeModelType;
+        public string OwnerDisplayLabel => ownerDisplayLabel;
+        public string LicensePlate => licensePlate;
         public bool IsOccupied => DriverClientId.Value != NoDriverId;
         public bool IsDrivenBy(ulong clientId) => DriverClientId.Value == clientId;
         public bool IsOutOfFuel => FuelPercent.Value <= 0.05f;
@@ -123,6 +132,7 @@ namespace PRJ3.Scooter
         private Material _taillightMat;
         private bool _taillightBraking;
         private Material _headlightMat;
+        private Material[] _additionalHeadlightMats;
         private bool _headlightBright;
         private bool _headlightRegistered;
 
@@ -185,6 +195,129 @@ namespace PRJ3.Scooter
             if (Rig != null)
             {
                 ScooterVisualBuilder.ApplyBodyColor(Rig, bodyColor);
+            }
+        }
+
+        /// <summary>
+        /// Configures this motorbike's Honda model silhouette, paint color, owner display label,
+        /// license plate, and authentic model-specific handling &amp; fuel economy.
+        /// Cleanly rebuilds visuals in both Edit Mode and Play Mode.
+        /// </summary>
+        public void ConfigureBikeModel(BikeModelType modelType, Color color, string ownerLabel, string plate)
+        {
+            bikeModelType = modelType;
+            bodyColor = color;
+            ownerDisplayLabel = string.IsNullOrWhiteSpace(ownerLabel) ? GetDefaultOwnerLabel(modelType) : ownerLabel;
+            licensePlate = string.IsNullOrWhiteSpace(plate) ? GetDefaultPlate(modelType) : plate;
+
+            ApplyHandlingProfile(modelType);
+
+            UnregisterHeadlightFromLightingSystem();
+            _baseRotationsCached = false;
+            _taillightMat = null;
+            _headlightMat = null;
+            _additionalHeadlightMats = null;
+            _headlightBright = false;
+
+            Rig = ScooterVisualBuilder.BuildBike(transform, bikeModelType, bodyColor, licensePlate);
+            if (Rig != null)
+            {
+                Rig.ModelType = bikeModelType;
+                Rig.OwnerDisplayLabel = ownerDisplayLabel;
+                Rig.LicensePlateText = licensePlate;
+                ScooterVisualBuilder.ApplyBodyColor(Rig, bodyColor);
+                if (Application.isPlaying)
+                {
+                    Rig.RefreshLicensePlateLabel(licensePlate);
+                }
+            }
+
+            CacheRigBaseRotations();
+
+            if (Application.isPlaying && IsSpawned)
+            {
+                RegisterHeadlightWithLightingSystem();
+            }
+
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                EditorUtility.SetDirty(this);
+                if (Rig != null)
+                {
+                    EditorUtility.SetDirty(Rig);
+                }
+            }
+#endif
+        }
+
+        private void ApplyHandlingProfile(BikeModelType modelType)
+        {
+            wheelRadius = ScooterVisualBuilder.GetWheelRadius(modelType);
+
+            switch (modelType)
+            {
+                case BikeModelType.HondaAirBlade:
+                    maxForwardSpeedMs = 19.8f;      // ~71.3 km/h, punchy sporty 160/125 feel
+                    acceleration = 11.4f;
+                    brakeDeceleration = 20.0f;
+                    coastDrag = 2.8f;
+                    lowSpeedYawRate = 104f;
+                    highSpeedYawRate = 50f;
+                    steerResponseSpeed = 9.8f;
+                    fuelDrainPer100Meters = 2.6f;
+                    fuelThrottleBurnPerSec = 0.048f;
+                    break;
+
+                case BikeModelType.HondaWave:
+                    maxForwardSpeedMs = 17.8f;      // ~64.1 km/h, light agile underbone & extra fuel-efficient
+                    acceleration = 10.0f;
+                    brakeDeceleration = 18.5f;
+                    coastDrag = 2.6f;
+                    lowSpeedYawRate = 116f;
+                    highSpeedYawRate = 51f;
+                    steerResponseSpeed = 10.4f;
+                    fuelDrainPer100Meters = 1.65f;
+                    fuelThrottleBurnPerSec = 0.030f;
+                    break;
+
+                default: // HondaVision
+                    maxForwardSpeedMs = 18.3f;      // ~65.9 km/h, nimble & smooth urban commuter
+                    acceleration = 10.4f;
+                    brakeDeceleration = 19.0f;
+                    coastDrag = 2.9f;
+                    lowSpeedYawRate = 110f;
+                    highSpeedYawRate = 48f;
+                    steerResponseSpeed = 9.6f;
+                    fuelDrainPer100Meters = 2.3f;
+                    fuelThrottleBurnPerSec = 0.042f;
+                    break;
+            }
+        }
+
+        private static string GetDefaultOwnerLabel(BikeModelType modelType)
+        {
+            switch (modelType)
+            {
+                case BikeModelType.HondaAirBlade:
+                    return "Honda Air Blade (Long)";
+                case BikeModelType.HondaWave:
+                    return "Honda Wave (Huy)";
+                default:
+                    return "Honda Vision (Mạnh)";
+            }
+        }
+
+        private static string GetDefaultPlate(BikeModelType modelType)
+        {
+            switch (modelType)
+            {
+                case BikeModelType.HondaAirBlade:
+                    return "29-E2 789.02";
+                case BikeModelType.HondaWave:
+                    return "29-E2 789.03";
+                default:
+                    return "29-E2 789.01";
             }
         }
 
@@ -726,9 +859,37 @@ namespace PRJ3.Scooter
                     _headlightBright = !duskOrNight;
                 }
 
-                if (_headlightMat != null && duskOrNight != _headlightBright && _headlightMat.HasProperty(EmissionColorProp))
+                if (_additionalHeadlightMats == null && Rig.AdditionalHeadlightLensRenderers != null && Rig.AdditionalHeadlightLensRenderers.Length > 0)
                 {
-                    _headlightMat.SetColor(EmissionColorProp, duskOrNight ? HeadlightNightEmission : HeadlightDayEmission);
+                    _additionalHeadlightMats = new Material[Rig.AdditionalHeadlightLensRenderers.Length];
+                    for (int i = 0; i < Rig.AdditionalHeadlightLensRenderers.Length; i++)
+                    {
+                        if (Rig.AdditionalHeadlightLensRenderers[i] != null)
+                        {
+                            _additionalHeadlightMats[i] = Rig.AdditionalHeadlightLensRenderers[i].material;
+                        }
+                    }
+                }
+
+                if (duskOrNight != _headlightBright)
+                {
+                    Color targetEmission = duskOrNight ? HeadlightNightEmission : HeadlightDayEmission;
+                    if (_headlightMat != null && _headlightMat.HasProperty(EmissionColorProp))
+                    {
+                        _headlightMat.SetColor(EmissionColorProp, targetEmission);
+                    }
+
+                    if (_additionalHeadlightMats != null)
+                    {
+                        for (int i = 0; i < _additionalHeadlightMats.Length; i++)
+                        {
+                            if (_additionalHeadlightMats[i] != null && _additionalHeadlightMats[i].HasProperty(EmissionColorProp))
+                            {
+                                _additionalHeadlightMats[i].SetColor(EmissionColorProp, targetEmission);
+                            }
+                        }
+                    }
+
                     _headlightBright = duskOrNight;
                 }
             }
@@ -1287,11 +1448,31 @@ namespace PRJ3.Scooter
 
         private void EnsureVisualBuilt()
         {
-            if (Rig == null)
+            if (Rig == null || Rig.ModelType != bikeModelType)
             {
-                Rig = ScooterVisualBuilder.BuildMinimalistScooter(transform, bodyColor);
+                Rig = ScooterVisualBuilder.BuildBike(transform, bikeModelType, bodyColor, licensePlate);
+                _baseRotationsCached = false;
             }
 
+            if (Rig != null)
+            {
+                Rig.ModelType = bikeModelType;
+                if (!string.IsNullOrWhiteSpace(ownerDisplayLabel))
+                {
+                    Rig.OwnerDisplayLabel = ownerDisplayLabel;
+                }
+                if (!string.IsNullOrWhiteSpace(licensePlate))
+                {
+                    Rig.LicensePlateText = licensePlate;
+                }
+            }
+
+            wheelRadius = ScooterVisualBuilder.GetWheelRadius(bikeModelType);
+            CacheRigBaseRotations();
+        }
+
+        private void CacheRigBaseRotations()
+        {
             if (Rig != null && !_baseRotationsCached)
             {
                 _handlebarBaseRot = Rig.HandlebarPivot != null ? Rig.HandlebarPivot.localRotation : Quaternion.identity;

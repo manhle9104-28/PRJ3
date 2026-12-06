@@ -16,7 +16,12 @@ namespace PRJ3.Simulator
     public class HanoiPoliceController : MonoBehaviour
     {
         public const long BaseWrongWayFineVnd = 500_000L;
+        public const long BaseNoHelmetFineVnd = 300_000L;
+        public const long BaseBothFineVnd = 750_000L;
+
         private const string DefaultViolationReason = "Đi ngược chiều trên tuyến Phạm Hùng / Hoàng Quốc Việt";
+        private const string NoHelmetViolationReason = "Không đội mũ bảo hiểm khi lái xe máy";
+        private const string BothViolationReason = "Đi ngược chiều & Không đội mũ bảo hiểm";
 
         private static readonly Vector3[] DefaultCheckpointPositions =
         {
@@ -28,8 +33,11 @@ namespace PRJ3.Simulator
         private static readonly Vector3 Tower789SafeZoneCenter = new Vector3(135f, 0f, 345f);
         private const float Tower789SafeZoneRadius = 28f;
 
-        private static readonly Vector3 PhuDoSafeZoneCenter = new Vector3(-150f, 0f, -135f);
-        private const float PhuDoSafeZoneRadius = 24f;
+        // Deep Ngõ 147 Phú Đô 4-floor home (-242, 0, -182) & bike parking courtyard (-242, 0, -169)
+        private static readonly Vector3 PhuDoSafeZoneCenter = new Vector3(-242f, 0f, -182f);
+        private const float PhuDoSafeZoneRadius = 28f;
+        private static readonly Vector3 Ngo147CourtyardCenter = new Vector3(-242f, 0f, -169f);
+        private const float Ngo147CourtyardRadius = 18f;
 
         private const float CheckpointDetectionRadius = 45f;
         private const float MinDetectionSpeedKmh = 10f;
@@ -66,6 +74,8 @@ namespace PRJ3.Simulator
         public bool IsStopDialogueActive { get; private set; }
         public float ChaseEscapeProgress { get; private set; }
         public float DistanceToNearestOfficer { get; private set; } = 999f;
+        public PoliceViolationType CurrentViolationType { get; private set; } = PoliceViolationType.WrongWay;
+        public long CurrentBaseFineVnd { get; private set; } = BaseWrongWayFineVnd;
         public string ViolationReason { get; private set; } = DefaultViolationReason;
         public IReadOnlyList<Vector3> CheckpointPositions => _checkpoints;
 
@@ -276,9 +286,57 @@ namespace PRJ3.Simulator
         }
 
         /// <summary>
-        /// Immediately starts a CSGT pursuit (usable for automated Play Mode verification or scripted events).
+        /// Resolves the base CSGT fine (VND) for a given violation category.
+        /// </summary>
+        public static long GetBaseFineForViolation(PoliceViolationType violationType)
+        {
+            switch (violationType)
+            {
+                case PoliceViolationType.NoHelmet:
+                    return BaseNoHelmetFineVnd;
+                case PoliceViolationType.Both:
+                    return BaseBothFineVnd;
+                default:
+                    return BaseWrongWayFineVnd;
+            }
+        }
+
+        /// <summary>
+        /// Resolves the human-readable Vietnamese CSGT citation reason for a given violation category.
+        /// </summary>
+        public static string GetReasonForViolation(PoliceViolationType violationType)
+        {
+            switch (violationType)
+            {
+                case PoliceViolationType.NoHelmet:
+                    return NoHelmetViolationReason;
+                case PoliceViolationType.Both:
+                    return BothViolationReason;
+                default:
+                    return DefaultViolationReason;
+            }
+        }
+
+        /// <summary>
+        /// Immediately starts a CSGT pursuit for wrong-way riding (usable for automated Play Mode verification).
         /// </summary>
         public void TriggerScriptedWrongWayViolation()
+        {
+            TriggerScriptedViolation(PoliceViolationType.WrongWay);
+        }
+
+        /// <summary>
+        /// Immediately starts a CSGT pursuit for riding without a helmet (usable for automated Play Mode verification).
+        /// </summary>
+        public void TriggerScriptedNoHelmetViolation()
+        {
+            TriggerScriptedViolation(PoliceViolationType.NoHelmet);
+        }
+
+        /// <summary>
+        /// Immediately starts a CSGT pursuit for the specified violation type.
+        /// </summary>
+        public void TriggerScriptedViolation(PoliceViolationType violationType)
         {
             if (IsStopDialogueActive)
             {
@@ -286,11 +344,12 @@ namespace PRJ3.Simulator
             }
 
             Vector3 targetPos = GetCurrentPlayerPosition(out Vector3 playerFwd);
-            StartChase(targetPos, playerFwd, DefaultViolationReason);
+            StartChase(targetPos, playerFwd, violationType);
         }
 
         /// <summary>
         /// Immediately triggers the CSGT stop dialogue encounter (usable for verification or scripted catch).
+        /// Preserves the active chase's violation type &amp; fine if already chasing; otherwise defaults to WrongWay.
         /// </summary>
         public void TriggerScriptedCatch()
         {
@@ -300,7 +359,13 @@ namespace PRJ3.Simulator
             }
 
             Vector3 targetPos = GetCurrentPlayerPosition(out Vector3 playerFwd);
-            ViolationReason = DefaultViolationReason;
+            if (!IsChasing)
+            {
+                CurrentViolationType = PoliceViolationType.WrongWay;
+                CurrentBaseFineVnd = BaseWrongWayFineVnd;
+                ViolationReason = DefaultViolationReason;
+            }
+
             HandleCaught(targetPos, playerFwd);
         }
 
@@ -423,13 +488,19 @@ namespace PRJ3.Simulator
                 return;
             }
 
-            if (IsWrongWayPosition(scooter.transform.position, scooter.transform.forward))
+            bool wrongWay = IsWrongWayPosition(scooter.transform.position, scooter.transform.forward);
+            bool noHelmet = state != null && !state.IsWearingHelmet;
+
+            if (wrongWay || noHelmet)
             {
                 _wrongWaySustainTimer += dt;
                 if (_wrongWaySustainTimer >= WrongWaySustainSeconds)
                 {
                     _wrongWaySustainTimer = 0f;
-                    StartChase(scooter.transform.position, scooter.transform.forward, DefaultViolationReason);
+                    PoliceViolationType violationType = wrongWay && noHelmet
+                        ? PoliceViolationType.Both
+                        : (wrongWay ? PoliceViolationType.WrongWay : PoliceViolationType.NoHelmet);
+                    StartChase(scooter.transform.position, scooter.transform.forward, violationType);
                 }
             }
             else
@@ -438,11 +509,13 @@ namespace PRJ3.Simulator
             }
         }
 
-        private void StartChase(Vector3 playerPos, Vector3 playerFwd, string reason)
+        private void StartChase(Vector3 playerPos, Vector3 playerFwd, PoliceViolationType violationType)
         {
             IsChasing = true;
             IsStopDialogueActive = false;
-            ViolationReason = string.IsNullOrEmpty(reason) ? DefaultViolationReason : reason;
+            CurrentViolationType = violationType;
+            CurrentBaseFineVnd = GetBaseFineForViolation(violationType);
+            ViolationReason = GetReasonForViolation(violationType);
             _slowSpeedTimer = 0f;
             _patrolCurrentSpeedMs = PatrolChaseSpeedMs * 0.72f;
 
@@ -450,9 +523,7 @@ namespace PRJ3.Simulator
             _startedAtTower789Safe =
                 HorizontalDistance(playerPos, Tower789SafeZoneCenter) <= Tower789SafeZoneRadius ||
                 (state != null && (state.IsOnFloor18 || state.IsInTower789Basement));
-            _startedAtPhuDoSafe =
-                HorizontalDistance(playerPos, PhuDoSafeZoneCenter) <= PhuDoSafeZoneRadius ||
-                (state != null && state.IsOnHomeFloor4);
+            _startedAtPhuDoSafe = IsInPhuDoSafeZone(playerPos, state);
 
             float safeDist = ComputeNearestSafeZoneClearance(playerPos);
             _initialEscapeDistance = Mathf.Max(45f, safeDist);
@@ -480,8 +551,21 @@ namespace PRJ3.Simulator
 
             if (GoldmoonGameState.Instance != null)
             {
-                GoldmoonGameState.Instance.ShowToast(
-                    "CSGT phát hiện đi ngược chiều! Chạy hết ga về Cao ốc 789 hoặc Nhà Phú Đô để cắt đuôi!");
+                string chaseToast;
+                switch (violationType)
+                {
+                    case PoliceViolationType.NoHelmet:
+                        chaseToast = "CSGT phát hiện không đội mũ bảo hiểm! Chạy về Cao ốc 789 hoặc Nhà Ngõ 147 Phú Đô để cắt đuôi (nhớ bấm [H] đội mũ)!";
+                        break;
+                    case PoliceViolationType.Both:
+                        chaseToast = "CSGT phát hiện đi ngược chiều & không đội mũ bảo hiểm! Chạy hết ga về Cao ốc 789 hoặc Nhà Ngõ 147 Phú Đô!";
+                        break;
+                    default:
+                        chaseToast = "CSGT phát hiện đi ngược chiều! Chạy hết ga về Cao ốc 789 hoặc Nhà Ngõ 147 Phú Đô để cắt đuôi!";
+                        break;
+                }
+
+                GoldmoonGameState.Instance.ShowToast(chaseToast);
             }
 
             NotifyStateChanged();
@@ -500,13 +584,11 @@ namespace PRJ3.Simulator
 
             Vector3 playerPos = GetCurrentPlayerPosition(out Vector3 playerFwd);
 
-            // 1. Check Escape Safe Zones (Tower 789 / Phú Đô Home / Indoors on Floor 18, B1, or Home Floor 4)
+            // 1. Check Escape Safe Zones (Tower 789 / Deep Ngõ 147 Phú Đô Home & Courtyard / Indoors)
             float dist789 = HorizontalDistance(playerPos, Tower789SafeZoneCenter);
-            float distPhuDo = HorizontalDistance(playerPos, PhuDoSafeZoneCenter);
             bool inTower789Safe = dist789 <= Tower789SafeZoneRadius ||
                                   (state != null && (state.IsOnFloor18 || state.IsInTower789Basement));
-            bool inPhuDoSafe = distPhuDo <= PhuDoSafeZoneRadius ||
-                               (state != null && state.IsOnHomeFloor4);
+            bool inPhuDoSafe = IsInPhuDoSafeZone(playerPos, state);
 
             if (!inTower789Safe) _startedAtTower789Safe = false;
             if (!inPhuDoSafe) _startedAtPhuDoSafe = false;
@@ -517,9 +599,7 @@ namespace PRJ3.Simulator
                 return;
             }
 
-            float clearance = Mathf.Min(
-                Mathf.Max(0f, dist789 - Tower789SafeZoneRadius),
-                Mathf.Max(0f, distPhuDo - PhuDoSafeZoneRadius));
+            float clearance = ComputeNearestSafeZoneClearance(playerPos);
             ChaseEscapeProgress = Mathf.Clamp01(1f - (clearance / Mathf.Max(45f, _initialEscapeDistance)));
 
             // 2. Drive the CSGT Chasing Patrol Motorbike smoothly toward the player
@@ -649,8 +729,9 @@ namespace PRJ3.Simulator
                 _pausedGameStateForStop = true;
             }
 
+            long fineToCharge = CurrentBaseFineVnd > 0L ? CurrentBaseFineVnd : BaseWrongWayFineVnd;
             NotifyStateChanged();
-            CaughtByPoliceRequested?.Invoke(BaseWrongWayFineVnd, ViolationReason);
+            CaughtByPoliceRequested?.Invoke(fineToCharge, ViolationReason);
         }
 
         private Vector3 GetCurrentPlayerPosition(out Vector3 forward)
@@ -714,11 +795,33 @@ namespace PRJ3.Simulator
             return best < float.MaxValue ? best : 999f;
         }
 
+        private static bool IsInPhuDoSafeZone(Vector3 pos, GoldmoonGameState state)
+        {
+            if (state != null && state.IsOnHomeFloor4)
+            {
+                return true;
+            }
+
+            if (HorizontalDistance(pos, PhuDoSafeZoneCenter) <= PhuDoSafeZoneRadius)
+            {
+                return true;
+            }
+
+            if (HorizontalDistance(pos, Ngo147CourtyardCenter) <= Ngo147CourtyardRadius)
+            {
+                return true;
+            }
+
+            // Reaching the Ngõ 147 Phú Đô home courtyard corridor safely shakes off CSGT patrol bikes.
+            return pos.x <= -220f && pos.x >= -268f && pos.z <= -156f && pos.z >= -205f;
+        }
+
         private static float ComputeNearestSafeZoneClearance(Vector3 pos)
         {
             float d789 = Mathf.Max(0f, HorizontalDistance(pos, Tower789SafeZoneCenter) - Tower789SafeZoneRadius);
             float dHome = Mathf.Max(0f, HorizontalDistance(pos, PhuDoSafeZoneCenter) - PhuDoSafeZoneRadius);
-            return Mathf.Min(d789, dHome);
+            float dCourtyard = Mathf.Max(0f, HorizontalDistance(pos, Ngo147CourtyardCenter) - Ngo147CourtyardRadius);
+            return Mathf.Min(d789, Mathf.Min(dHome, dCourtyard));
         }
 
         private static float HorizontalDistance(Vector3 a, Vector3 b)

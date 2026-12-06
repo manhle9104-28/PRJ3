@@ -588,6 +588,56 @@ namespace PRJ3.Editor
             return root;
         }
 
+        /// <summary>
+        /// Compact authentic Vietnamese blue alley sign (zero collider so bikes gliding around tight corners never snag).
+        /// Front face points along local +Z (yRotationDeg = -90f faces West toward Eastbound riders; 180f faces South).
+        /// </summary>
+        public static GameObject BuildHanoiAlleySign(
+            Transform parent,
+            Vector3 position,
+            float yRotationDeg,
+            string line1,
+            string line2)
+        {
+            LandmarkPalette pal = EnsurePalette();
+
+            string safeLine1 = string.IsNullOrWhiteSpace(line1) ? "NGÕ 147 PHÚ ĐÔ" : line1.Trim();
+            string safeLine2 = string.IsNullOrWhiteSpace(line2) ? string.Empty : line2.Trim();
+            string slug = BuildDeterministicSignId("ALLEY_" + safeLine1, safeLine2, false);
+
+            Material signMat = GetOrCreateSignMaterial(
+                slug,
+                safeLine1,
+                safeLine2,
+                512,
+                224,
+                new Color32(15, 82, 186, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                0.32f);
+
+            GameObject root = new GameObject($"AlleySign_{slug}");
+            if (parent != null)
+            {
+                root.transform.SetParent(parent, false);
+            }
+            root.transform.position = position;
+            root.transform.rotation = Quaternion.Euler(0f, yRotationDeg, 0f);
+            MarkStatic(root);
+
+            const float boardWidth = 2.15f;
+            const float boardHeight = 0.96f;
+            const float boardCenterY = 2.82f;
+
+            CreateBox("Pole_Footing", root.transform, new Vector3(0f, 0.14f, 0f), Quaternion.identity, new Vector3(0.32f, 0.28f, 0.32f), pal.ConcreteMedium, false);
+            CreatePrimitive(PrimitiveType.Cylinder, "Sign_Mast", root.transform, new Vector3(0f, 1.65f, 0f), Quaternion.identity, new Vector3(0.09f, 1.65f, 0.09f), pal.SteelSilver, false);
+            CreateBox("Sign_BackPlate", root.transform, new Vector3(0f, boardCenterY, 0.07f), Quaternion.identity, new Vector3(boardWidth + 0.08f, boardHeight + 0.08f, 0.06f), pal.SteelSilver, false);
+            CreateSignFaceQuad("Sign_FrontFace", root.transform, new Vector3(0f, boardCenterY, 0.11f), boardWidth, boardHeight, signMat);
+
+            AssetDatabase.SaveAssets();
+            return root;
+        }
+
         // =========================================================================
         // 5. West Hanoi Urban Streetscape Backdrop
         // =========================================================================
@@ -631,13 +681,16 @@ namespace PRJ3.Editor
             village.transform.SetParent(parent, false);
             MarkStatic(village);
 
-            // 1. Traditional Village Gate Arch "LÀNG PHÚ ĐÔ" spanning the lane North of Home
-            Vector3 gatePos = new Vector3(phuDoCenter.x, 0f, phuDoCenter.z + 28f);
+            // 1. Traditional Village Gate Arch "CỔNG LÀNG PHÚ ĐÔ" strictly at (-150, 0, -96)
+            // spanning Phố Phú Đô Leg 4 as riders exit out toward Đường Lê Quang Đạo!
+            const float gateX = -150f;
+            const float gateZ = -96f;
+            Vector3 gatePos = new Vector3(gateX, 0f, gateZ);
             BuildPhuDoVillageGate(village.transform, gatePos, pal);
 
-            // 2. Cozy Vietnamese Tube Houses ("Nhà ống" 3-4 stories, pastel colors, balconies & sun-roofs)
-            // Lining West (X = phuDoCenter.x - 19m) and East (X = phuDoCenter.x + 19m) sides of the lane
-            // heading North toward Lê Quang Đạo, plus cozy village backdrop behind Home!
+            // 2. Authentic Vietnamese Tube Houses framing Phố Phú Đô Leg 4 (X = -150, Z = -135 .. -72)
+            // Strictly clear of Leg 3 entry on West (Z in [-140, -128]), Cổng Làng pillars (Z = -96),
+            // and Cây xăng Petrolimex Lê Quang Đạo on East (Z in [-68, -44])!
             Material[] tubeMats =
             {
                 pal.ShophouseCream,
@@ -647,67 +700,43 @@ namespace PRJ3.Editor
                 pal.ShophouseSky
             };
 
-            // West & East rows lining Phú Đô lane (Z from phuDoCenter.z + 38 to phuDoCenter.z + 96)
-            for (int i = 0; i < 6; i++)
+            float[] westLeg4Zs = { -113.5f, -104.2f, -83.5f, -73.8f };
+            for (int i = 0; i < westLeg4Zs.Length; i++)
             {
-                float z = phuDoCenter.z + 39f + i * 10.5f;
-                float hW = 11.2f + ((i * 7) % 4) * 1.4f;
-                float hE = 11.8f + ((i * 5 + 2) % 4) * 1.3f;
-
+                float z = westLeg4Zs[i];
+                float hW = 11.4f + ((i * 7) % 4) * 1.3f;
                 BuildVietnameseTubeHouse(
                     village.transform,
-                    $"PhuDo_TubeHouse_W{i + 1}",
-                    new Vector3(phuDoCenter.x - 18.5f, 0f, z),
-                    90f, // face East toward lane
-                    new Vector3(7.6f, hW, 10.5f),
+                    $"PhuDo_Leg4_TubeHouse_W{i + 1}",
+                    new Vector3(gateX - 15.8f, 0f, z),
+                    90f, // face East toward Phố Phú Đô Leg 4
+                    new Vector3(7.6f, hW, 9.0f),
                     tubeMats[i % tubeMats.Length],
                     i % 2 == 0 ? pal.RoofTerracotta : pal.RoofCorrugatedBlue,
                     pal);
+            }
 
+            float[] eastLeg4Zs = { -135.0f, -124.5f, -114.0f, -104.2f, -83.5f };
+            for (int i = 0; i < eastLeg4Zs.Length; i++)
+            {
+                float z = eastLeg4Zs[i];
+                float hE = 11.8f + ((i * 5 + 2) % 4) * 1.3f;
                 BuildVietnameseTubeHouse(
                     village.transform,
-                    $"PhuDo_TubeHouse_E{i + 1}",
-                    new Vector3(phuDoCenter.x + 18.5f, 0f, z),
-                    -90f, // face West toward lane
-                    new Vector3(7.6f, hE, 10.5f),
+                    $"PhuDo_Leg4_TubeHouse_E{i + 1}",
+                    new Vector3(gateX + 15.8f, 0f, z),
+                    -90f, // face West toward Phố Phú Đô Leg 4
+                    new Vector3(7.8f, hE, 9.0f),
                     tubeMats[(i + 2) % tubeMats.Length],
                     i % 2 == 1 ? pal.RoofTerracotta : pal.RoofCorrugatedBlue,
                     pal);
             }
 
-            // Cozy neighborhood tube houses flanking & behind Home (clear of Home footprint X in [-16, +16], Z in [-14, +24])
-            (string name, Vector3 offset, float yaw, Vector3 size, int matIdx)[] homeNeighbors =
-            {
-                ("PhuDo_HomeBack_W", new Vector3(-12f, 0f, -24f), 0f, new Vector3(8.5f, 12.2f, 10f), 0),
-                ("PhuDo_HomeBack_C", new Vector3(  0f, 0f, -25f), 0f, new Vector3(9.5f, 14.0f, 10f), 1),
-                ("PhuDo_HomeBack_E", new Vector3( 12f, 0f, -24f), 0f, new Vector3(8.5f, 11.5f, 10f), 2),
-                ("PhuDo_HomeFlank_W", new Vector3(-22f, 0f, -4f), 90f, new Vector3(9.0f, 13.0f, 11f), 3),
-                ("PhuDo_HomeFlank_E", new Vector3( 22f, 0f, -4f), -90f, new Vector3(9.0f, 12.4f, 11f), 4),
-                ("PhuDo_HomeFront_W", new Vector3(-22f, 0f, 12f), 90f, new Vector3(8.5f, 11.2f, 10f), 1),
-                ("PhuDo_HomeFront_E", new Vector3( 22f, 0f, 12f), -90f, new Vector3(8.5f, 13.4f, 10f), 0)
-            };
-
-            for (int i = 0; i < homeNeighbors.Length; i++)
-            {
-                var n = homeNeighbors[i];
-                BuildVietnameseTubeHouse(
-                    village.transform,
-                    n.name,
-                    phuDoCenter + n.offset,
-                    n.yaw,
-                    n.size,
-                    tubeMats[n.matIdx],
-                    i % 2 == 0 ? pal.RoofTerracotta : pal.RoofCorrugatedBlue,
-                    pal);
-            }
-
-            // Village lane trees along Phú Đô
-            for (int t = 0; t < 4; t++)
-            {
-                float tz = phuDoCenter.z + 36f + t * 18f;
-                BuildLowPolyTree(village.transform, $"PhuDo_TreeW_{t + 1}", new Vector3(phuDoCenter.x - 11.8f, 0f, tz), 0.95f, pal, false);
-                BuildLowPolyTree(village.transform, $"PhuDo_TreeE_{t + 1}", new Vector3(phuDoCenter.x + 11.8f, 0f, tz + 6f), 1.02f, pal, false);
-            }
+            // Village shade trees flanking Phố Phú Đô Leg 4 outside the gate & clear of Petrolimex apron
+            BuildLowPolyTree(village.transform, "PhuDo_GateTree_SW", new Vector3(gateX - 10.6f, 0f, gateZ - 8.5f), 0.96f, pal, false);
+            BuildLowPolyTree(village.transform, "PhuDo_GateTree_SE", new Vector3(gateX + 10.6f, 0f, gateZ - 8.5f), 1.00f, pal, false);
+            BuildLowPolyTree(village.transform, "PhuDo_GateTree_NW", new Vector3(gateX - 10.6f, 0f, gateZ + 11.5f), 1.02f, pal, false);
+            BuildLowPolyTree(village.transform, "PhuDo_GateTree_NE", new Vector3(gateX + 10.6f, 0f, gateZ + 11.5f), 0.96f, pal, false);
         }
 
         private static void BuildPhuDoVillageGate(Transform parent, Vector3 position, LandmarkPalette pal)
@@ -741,27 +770,27 @@ namespace PRJ3.Editor
             CreateBox("EaveTip_L", gate.transform, new Vector3(-6.6f, 8.85f, 0f), Quaternion.Euler(0f, 0f, 24f), new Vector3(0.95f, 0.26f, 0.45f), pal.GoldAccent, false);
             CreateBox("EaveTip_R", gate.transform, new Vector3( 6.6f, 8.85f, 0f), Quaternion.Euler(0f, 0f, -24f), new Vector3(0.95f, 0.26f, 0.45f), pal.GoldAccent, false);
 
-            // Crisp crimson-and-gold village plaque "LÀNG PHÚ ĐÔ" facing BOTH South (exit Home) AND North (return Home)
+            // Crisp crimson-and-gold village plaque "CỔNG LÀNG PHÚ ĐÔ" facing BOTH South (exit Home) AND North (return Home)
             Material gateSignMat = GetOrCreateSignMaterial(
-                "Sign_LangPhuDoGate",
-                "LÀNG PHÚ ĐÔ",
+                "Sign_CongLangPhuDoGate",
+                "CỔNG LÀNG PHÚ ĐÔ",
                 string.Empty,
-                512,
+                768,
                 160,
                 new Color32(148, 24, 28, 255),
                 new Color32(246, 206, 76, 255),
                 new Color32(255, 232, 134, 255),
-                0.36f);
+                0.38f);
 
             // North-facing plaque (+Z)
-            CreateSignFaceQuad("Plaque_North", gate.transform, new Vector3(0f, 6.45f, 0.72f), 6.2f, 1.45f, gateSignMat);
+            CreateSignFaceQuad("Plaque_North", gate.transform, new Vector3(0f, 6.45f, 0.72f), 7.8f, 1.45f, gateSignMat);
             // South-facing plaque (-Z)
             GameObject southPlaque = new GameObject("Plaque_SouthPivot");
             southPlaque.transform.SetParent(gate.transform, false);
             southPlaque.transform.localPosition = new Vector3(0f, 6.45f, -0.72f);
             southPlaque.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             MarkStatic(southPlaque);
-            CreateSignFaceQuad("Plaque_South", southPlaque.transform, Vector3.zero, 6.2f, 1.45f, gateSignMat);
+            CreateSignFaceQuad("Plaque_South", southPlaque.transform, Vector3.zero, 7.8f, 1.45f, gateSignMat);
         }
 
         private static void BuildDinhThonStreetscape(Transform parent, Vector3 dinhThonCenter, float phamHungX, LandmarkPalette pal)

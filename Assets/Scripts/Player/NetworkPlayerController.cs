@@ -30,8 +30,10 @@ namespace PRJ3.Player
 
         public NetworkVariable<int> SlotIndex = new NetworkVariable<int>(0);
         public NetworkVariable<ulong> MountedScooterNetId = new NetworkVariable<ulong>(0);
+        public NetworkVariable<bool> IsWearingHelmetNet = new NetworkVariable<bool>(false);
 
         public bool IsRiding => MountedScooterNetId.Value != 0;
+        public bool IsWearingHelmet => GetEffectiveWearingHelmet();
         public bool CanMountNearbyScooter { get; private set; }
         public bool IsPushingScooter { get; private set; }
         public bool CanPushNearbyScooter { get; private set; }
@@ -182,6 +184,7 @@ namespace PRJ3.Player
 
             SlotIndex.OnValueChanged += OnSlotIndexChanged;
             MountedScooterNetId.OnValueChanged += OnMountedScooterNetIdChanged;
+            IsWearingHelmetNet.OnValueChanged += OnWearingHelmetNetChanged;
 
             ApplySlotColor(SlotIndex.Value);
 
@@ -189,6 +192,7 @@ namespace PRJ3.Player
             {
                 LocalInstance = this;
                 EnsureGameStateSubscribed();
+                SyncOwnerHelmetStateToNetwork();
                 Floor18TeleportRegistry.EnsureSubscribed();
                 _yaw = transform.eulerAngles.y;
                 _pitch = 0f;
@@ -252,6 +256,7 @@ namespace PRJ3.Player
 
             ResolveActiveScooter(MountedScooterNetId.Value);
             SyncLocalRidingTransition(IsRiding, animateTransition: false);
+            ApplyCharacterHelmetVisual();
         }
 
         public override void OnNetworkDespawn()
@@ -263,6 +268,7 @@ namespace PRJ3.Player
 
             SlotIndex.OnValueChanged -= OnSlotIndexChanged;
             MountedScooterNetId.OnValueChanged -= OnMountedScooterNetIdChanged;
+            IsWearingHelmetNet.OnValueChanged -= OnWearingHelmetNetChanged;
             UnsubscribeGameState();
             UnsubscribeScooterCrash();
 
@@ -323,6 +329,7 @@ namespace PRJ3.Player
             }
 
             EnsureGameStateSubscribed();
+            SyncOwnerHelmetStateToNetwork();
 
             // Complete pending mount once server confirms DriverClientId on the scooter
             if (_pendingMountScooter != null)
@@ -367,13 +374,21 @@ namespace PRJ3.Player
 
             RefreshNearestStation();
 
-            // [F] key toggles "Dắt xe" scooter push mode (New Input System ONLY, ignored when typing in UI)
+            // [F] key toggles "Dắt xe" push mode; [H] key toggles motorbike helmet (New Input System ONLY)
             if (!input.IsUiOverlayBlockingGameplay && !IsTypingInInputField())
             {
                 Keyboard kb = Keyboard.current;
-                if (kb != null && kb.fKey.wasPressedThisFrame)
+                if (kb != null)
                 {
-                    TryTogglePushScooter();
+                    if (kb.fKey.wasPressedThisFrame)
+                    {
+                        TryTogglePushScooter();
+                    }
+
+                    if (kb.hKey.wasPressedThisFrame)
+                    {
+                        TryToggleHelmet();
+                    }
                 }
             }
 
@@ -453,10 +468,7 @@ namespace PRJ3.Player
 
                 if (_characterRig != null)
                 {
-                    if (_characterRig.HelmetObject != null && _characterRig.HelmetObject.activeSelf)
-                    {
-                        _characterRig.HelmetObject.SetActive(false);
-                    }
+                    ApplyCharacterHelmetVisual();
 
                     if (_characterRig.IsSeated != IsSittingAtCafe)
                     {
@@ -499,10 +511,7 @@ namespace PRJ3.Player
 
                 if (_characterRig != null)
                 {
-                    if (_characterRig.HelmetObject != null && !_characterRig.HelmetObject.activeSelf)
-                    {
-                        _characterRig.HelmetObject.SetActive(true);
-                    }
+                    ApplyCharacterHelmetVisual();
 
                     _characterRig.SetScooterRiderPose(isPassenger: false, steerNormalized: IsOwner ? _lastSteer : 0f, time: Time.time);
                 }
@@ -527,7 +536,7 @@ namespace PRJ3.Player
                     {
                         Transform eyeAnchor = ActiveScooter.Rig.FirstPersonEyeAnchor;
                         Vector3 targetEyePos = eyeAnchor.position;
-                        Quaternion targetEyeRot = eyeAnchor.rotation * Quaternion.Euler(_riderLookPitch, _riderLookYaw, 0f);
+                        Quaternion targetEyeRot = eyeAnchor.rotation * Quaternion.Euler(_riderLookPitch, _riderLookYaw, 0f) * ComputeActionCameraHeadOffset();
 
                         if (mountBlend < 0.999f)
                         {
@@ -559,10 +568,7 @@ namespace PRJ3.Player
 
                 if (_characterRig != null)
                 {
-                    if (_characterRig.HelmetObject != null && _characterRig.HelmetObject.activeSelf)
-                    {
-                        _characterRig.HelmetObject.SetActive(false);
-                    }
+                    ApplyCharacterHelmetVisual();
 
                     if (!IsOwner)
                     {
@@ -694,6 +700,21 @@ namespace PRJ3.Player
                     float splashPitch = Mathf.Sin(washT * Mathf.PI * 4f) * 4.2f * envelope;
                     return Quaternion.Euler(splashPitch, 0f, 0f);
                 }
+            }
+
+            if (_handsRig.ActiveActionAnim == FirstPersonActionAnimType.PutOnHelmet)
+            {
+                // Subtle upward brow-clear lift followed by a crisp settling nod as visor taps down
+                float lift = Mathf.Sin(Mathf.Clamp01(p / 0.65f) * Mathf.PI) * -2.2f;
+                float tapNod = p > 0.65f ? Mathf.Sin(Mathf.Clamp01((p - 0.65f) / 0.35f) * Mathf.PI) * 2.6f : 0f;
+                return Quaternion.Euler((lift + tapNod) * envelope, 0f, 0f);
+            }
+
+            if (_handsRig.ActiveActionAnim == FirstPersonActionAnimType.TakeOffHelmet)
+            {
+                // Gentle upward release lift as helmet slides off the head
+                float pullLift = Mathf.Sin(Mathf.Clamp01(p / 0.70f) * Mathf.PI) * -2.5f;
+                return Quaternion.Euler(pullLift * envelope, 0f, 0f);
             }
 
             return Quaternion.identity;
@@ -921,10 +942,9 @@ namespace PRJ3.Player
 
             if (showInMirrorOnly && _characterRig != null)
             {
-                if (_characterRig.HelmetObject != null && _characterRig.HelmetObject.activeSelf && !IsRiding)
-                {
-                    _characterRig.HelmetObject.SetActive(false);
-                }
+                // Sync helmet directly to GoldmoonGameState.IsWearingHelmet so putting on your helmet
+                // in front of the bathroom mirror reflects accurately!
+                ApplyCharacterHelmetVisual();
 
                 if (!IsRiding && !IsSittingAtCafe)
                 {
@@ -951,6 +971,30 @@ namespace PRJ3.Player
             {
                 _handsRig.gameObject.SetActive(!showInMirrorOnly);
             }
+        }
+
+        /// <summary>
+        /// Toggles the player's Hanoi motorbike helmet via <see cref="GoldmoonGameState.ToggleHelmet"/>.
+        /// Works both on foot and while sitting on a parked or moving motorbike, triggering the 1st-person
+        /// PutOnHelmet / TakeOffHelmet hand animation and syncing mirror &amp; remote Co-op teammate visuals.
+        /// </summary>
+        public bool TryToggleHelmet()
+        {
+            if ((IsSpawned && !IsOwner) || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive)
+            {
+                return false;
+            }
+
+            GoldmoonGameState state = GoldmoonGameState.Instance;
+            if (state == null)
+            {
+                return false;
+            }
+
+            state.ToggleHelmet();
+            SyncOwnerHelmetStateToNetwork();
+            ApplyCharacterHelmetVisual();
+            return true;
         }
 
         /// <summary>
@@ -1768,7 +1812,15 @@ namespace PRJ3.Player
                 return;
             }
 
-            if (IsRiding || IsPushingScooter || IsSittingAtCafe || _isCrashTumbling)
+            bool isHelmetAnim = animType == FirstPersonActionAnimType.PutOnHelmet ||
+                                animType == FirstPersonActionAnimType.TakeOffHelmet;
+
+            if (_isCrashTumbling || IsSittingAtCafe)
+            {
+                return;
+            }
+
+            if (!isHelmetAnim && (IsRiding || IsPushingScooter))
             {
                 return;
             }
@@ -1818,13 +1870,16 @@ namespace PRJ3.Player
             {
                 CanMountNearbyScooter = true;
                 CanPushNearbyScooter = _nearbyScooter.IsOutOfFuel && (!_nearbyScooter.IsBeingPushed || _nearbyScooter.IsPushedBy(OwnerClientId));
+                string bikeLabel = ResolveBikeDisplayLabel(_nearbyScooter);
                 if (_nearbyScooter.IsOutOfFuel)
                 {
-                    InteractPromptText = "Hết xăng! Dắt xe [F] • Lên xe [E]";
+                    InteractPromptText = $"Hết xăng ({bikeLabel})! Dắt xe [F] • Lên xe [E]";
                 }
                 else
                 {
-                    InteractPromptText = _nearbyScooter.IsCrashed ? "Dựng & lên xe máy [E]" : "Lên xe máy [E]";
+                    InteractPromptText = _nearbyScooter.IsCrashed
+                        ? $"Dựng & lên xe {bikeLabel} [E]"
+                        : $"Lên xe {bikeLabel} [E]";
                 }
             }
             else
@@ -1875,7 +1930,104 @@ namespace PRJ3.Player
             CurrentScooterSpeedKmh = ActiveScooter.CurrentSpeedKmh.Value;
             CanMountNearbyScooter = false;
             CanPushNearbyScooter = ActiveScooter.IsOutOfFuel;
-            InteractPromptText = ActiveScooter.IsOutOfFuel ? "Hết xăng! Bấm [F] để dắt xe" : "Xuống xe máy [E]";
+            string activeBikeLabel = ResolveBikeDisplayLabel(ActiveScooter);
+            InteractPromptText = ActiveScooter.IsOutOfFuel
+                ? "Hết xăng! Bấm [F] để dắt xe"
+                : $"Xuống xe {activeBikeLabel} [E]";
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SetWearingHelmetServerRpc(bool wearing)
+        {
+            IsWearingHelmetNet.Value = wearing;
+        }
+
+        private void OnWearingHelmetNetChanged(bool previous, bool current)
+        {
+            ApplyCharacterHelmetVisual();
+        }
+
+        private bool GetEffectiveWearingHelmet()
+        {
+            if (!IsSpawned || IsOwner)
+            {
+                GoldmoonGameState state = GoldmoonGameState.Instance;
+                if (state != null)
+                {
+                    return state.IsWearingHelmet;
+                }
+            }
+
+            return IsWearingHelmetNet.Value;
+        }
+
+        private void SyncOwnerHelmetStateToNetwork()
+        {
+            if (!IsSpawned || !IsOwner)
+            {
+                return;
+            }
+
+            GoldmoonGameState state = GoldmoonGameState.Instance;
+            if (state == null)
+            {
+                return;
+            }
+
+            bool wearing = state.IsWearingHelmet;
+            if (IsWearingHelmetNet.Value != wearing)
+            {
+                if (IsServer)
+                {
+                    IsWearingHelmetNet.Value = wearing;
+                }
+                else
+                {
+                    SetWearingHelmetServerRpc(wearing);
+                }
+            }
+        }
+
+        private void ApplyCharacterHelmetVisual()
+        {
+            if (_characterRig == null || _characterRig.HelmetObject == null)
+            {
+                return;
+            }
+
+            bool wearing = GetEffectiveWearingHelmet();
+            if (_characterRig.HelmetObject.activeSelf != wearing)
+            {
+                _characterRig.HelmetObject.SetActive(wearing);
+            }
+        }
+
+        private static string ResolveBikeDisplayLabel(NetworkScooter scooter)
+        {
+            if (scooter == null)
+            {
+                return "xe máy";
+            }
+
+            if (!string.IsNullOrWhiteSpace(scooter.OwnerDisplayLabel))
+            {
+                return scooter.OwnerDisplayLabel;
+            }
+
+            if (scooter.Rig != null && !string.IsNullOrWhiteSpace(scooter.Rig.OwnerDisplayLabel))
+            {
+                return scooter.Rig.OwnerDisplayLabel;
+            }
+
+            switch (scooter.ModelType)
+            {
+                case BikeModelType.HondaAirBlade:
+                    return "Honda Air Blade";
+                case BikeModelType.HondaWave:
+                    return "Honda Wave";
+                default:
+                    return "Honda Vision";
+            }
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -1963,7 +2115,12 @@ namespace PRJ3.Player
                 _sentBrake = -1f;
                 _sentSteer = 99f;
 
-                _handsRig?.StopActionAnimation();
+                if (_handsRig != null &&
+                    _handsRig.ActiveActionAnim != FirstPersonActionAnimType.PutOnHelmet &&
+                    _handsRig.ActiveActionAnim != FirstPersonActionAnimType.TakeOffHelmet)
+                {
+                    _handsRig.StopActionAnimation();
+                }
 
                 if (_characterController != null)
                 {
@@ -2045,6 +2202,7 @@ namespace PRJ3.Player
             UnsubscribeGameState();
             _subscribedGameState = current;
             _subscribedGameState.FirstPersonActionAnimRequested += HandleFirstPersonActionAnimRequested;
+            _subscribedGameState.StateChanged += HandleGameStateChanged;
         }
 
         private void UnsubscribeGameState()
@@ -2052,8 +2210,20 @@ namespace PRJ3.Player
             if (_subscribedGameState != null)
             {
                 _subscribedGameState.FirstPersonActionAnimRequested -= HandleFirstPersonActionAnimRequested;
+                _subscribedGameState.StateChanged -= HandleGameStateChanged;
                 _subscribedGameState = null;
             }
+        }
+
+        private void HandleGameStateChanged()
+        {
+            if (!IsOwner)
+            {
+                return;
+            }
+
+            SyncOwnerHelmetStateToNetwork();
+            ApplyCharacterHelmetVisual();
         }
 
         private NetworkScooter FindNearestMountableScooter()

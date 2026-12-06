@@ -5,11 +5,27 @@ using UnityEngine.UI;
 namespace PRJ3.Scooter
 {
     /// <summary>
-    /// Holds transform and renderer references for a procedurally constructed minimalist motor scooter.
+    /// Authentic Vietnamese Honda motorbike silhouettes available in the Hanoi co-op world.
+    /// </summary>
+    public enum BikeModelType
+    {
+        HondaVision = 0,
+        HondaAirBlade = 1,
+        HondaWave = 2
+    }
+
+    /// <summary>
+    /// Holds transform and renderer references for a procedurally constructed motorbike.
     /// Kept in its own file so Unity serializes the script reference cleanly on prefabs and scene instances.
     /// </summary>
     public class ScooterRigRefs : MonoBehaviour
     {
+        [Header("Bike Identity")]
+        public BikeModelType ModelType = BikeModelType.HondaVision;
+        public string OwnerDisplayLabel = "Honda Vision (Mạnh)";
+        public string LicensePlateText = "29-E2 789.01";
+
+        [Header("Core Rig Anchors")]
         public Transform BodyVisualRoot;
         public Transform HandlebarPivot;
         public Transform LeftHandGrip;
@@ -33,6 +49,7 @@ namespace PRJ3.Scooter
         [Header("Lighting & Live Dashboard")]
         public Light HeadlightSpot;
         public Renderer HeadlightLensRenderer;
+        public Renderer[] AdditionalHeadlightLensRenderers;
         public Renderer DaytimeRunningLightRenderer;
         public Transform DashboardLcdAnchor;
         public Transform LicensePlateTextAnchor;
@@ -41,6 +58,7 @@ namespace PRJ3.Scooter
         [NonSerialized] public ScooterDigitalDashboard Dashboard;
 
         [NonSerialized] private bool _plateLabelBuilt;
+        [NonSerialized] private string _renderedPlateText;
 
         /// <summary>
         /// Builds (once) and returns the runtime World-Space uGUI LCD dashboard mounted on the handlebar cowl.
@@ -58,13 +76,34 @@ namespace PRJ3.Scooter
                 Dashboard = ScooterDigitalDashboard.Build(DashboardLcdAnchor);
             }
 
-            if (!_plateLabelBuilt && LicensePlateTextAnchor != null)
+            string desiredPlate = string.IsNullOrWhiteSpace(LicensePlateText) ? "29-E2 789.01" : LicensePlateText;
+            if ((!_plateLabelBuilt || !string.Equals(_renderedPlateText, desiredPlate, StringComparison.Ordinal)) && LicensePlateTextAnchor != null)
             {
                 _plateLabelBuilt = true;
-                ScooterDigitalDashboard.BuildLicensePlateLabel(LicensePlateTextAnchor, "29-E2 789");
+                _renderedPlateText = desiredPlate;
+                ScooterDigitalDashboard.BuildLicensePlateLabel(LicensePlateTextAnchor, desiredPlate);
             }
 
             return Dashboard;
+        }
+
+        /// <summary>
+        /// Updates <see cref="LicensePlateText"/> and immediately refreshes the runtime World-Space plate label if playing.
+        /// </summary>
+        public void RefreshLicensePlateLabel(string plateText)
+        {
+            LicensePlateText = string.IsNullOrWhiteSpace(plateText) ? "29-E2 789.01" : plateText;
+            if (Application.isPlaying && LicensePlateTextAnchor != null)
+            {
+                _plateLabelBuilt = true;
+                _renderedPlateText = LicensePlateText;
+                ScooterDigitalDashboard.BuildLicensePlateLabel(LicensePlateTextAnchor, LicensePlateText);
+            }
+            else
+            {
+                _plateLabelBuilt = false;
+                _renderedPlateText = null;
+            }
         }
     }
 
@@ -470,7 +509,7 @@ namespace PRJ3.Scooter
             CanvasScaler scaler = go.AddComponent<CanvasScaler>();
             scaler.dynamicPixelsPerUnit = 2f;
 
-            string text = string.IsNullOrEmpty(plateText) ? "29-E2 789" : plateText;
+            string text = string.IsNullOrEmpty(plateText) ? "29-E2 789.01" : plateText;
             string top = text;
             string bottom = string.Empty;
             int split = text.IndexOf(' ');
@@ -481,8 +520,8 @@ namespace PRJ3.Scooter
             }
 
             Color ink = new Color(0.06f, 0.07f, 0.09f, 1f);
-            CreateText("PlateTop", rt, font, top, 38, new Vector2(0f, 22f), new Vector2(166f, 46f), TextAnchor.MiddleCenter, ink, FontStyle.Bold);
-            CreateText("PlateBottom", rt, font, bottom, 40, new Vector2(0f, -24f), new Vector2(166f, 48f), TextAnchor.MiddleCenter, ink, FontStyle.Bold);
+            CreateText("PlateTop", rt, font, top, 34, new Vector2(0f, 22f), new Vector2(166f, 44f), TextAnchor.MiddleCenter, ink, FontStyle.Bold);
+            CreateText("PlateBottom", rt, font, bottom, 34, new Vector2(0f, -23f), new Vector2(166f, 44f), TextAnchor.MiddleCenter, ink, FontStyle.Bold);
         }
 
         private static Image CreateImage(string name, RectTransform parent, Vector2 pos, Vector2 size, Color color)

@@ -23,7 +23,8 @@ namespace PRJ3.Simulator
         PvdHoangQuocVietJunction,
         HoangQuocVietTower789,
         ClientCafe,
-        WestHanoiOuter
+        WestHanoiOuter,
+        Ngo147PhuDo
     }
 
     /// <summary>
@@ -60,8 +61,8 @@ namespace PRJ3.Simulator
             private set => _instance = value;
         }
 
-        public HanoiZoneId CurrentZoneId { get; private set; } = HanoiZoneId.PhuDo;
-        public string CurrentZoneName { get; private set; } = "Làng Phú Đô (Nhà của bạn & Linh)";
+        public HanoiZoneId CurrentZoneId { get; private set; } = HanoiZoneId.Ngo147PhuDo;
+        public string CurrentZoneName { get; private set; } = "Nhà trọ T4 • Ngõ 147";
         public string NextTurnHint { get; private set; } = string.Empty;
         public string CurrentCompassText { get; private set; } = string.Empty;
 
@@ -223,16 +224,22 @@ namespace PRJ3.Simulator
                 return HanoiZoneId.DinhThon;
             }
 
-            // 11. Đường Lê Quang Đạo & Sân Mỹ Đình: (-155..-215, 0, -110..+60)
-            if (x >= -280f && x < -115f && z >= -112f && z <= 85f)
+            // 11. Ngõ 147 Phú Đô (deep winding alley & 4-floor home at (-242, 0, -182))
+            if (x <= -178f && z <= -115f)
             {
-                return HanoiZoneId.LeQuangDaoMyDinh;
+                return HanoiZoneId.Ngo147PhuDo;
             }
 
-            // 12. Làng Phú Đô (Home near (-150, 0, -135))
-            if (x >= -240f && x <= -85f && z >= -210f && z < -112f)
+            // 12. Làng Phú Đô — Cổng Làng & Phố Phú Đô (exiting at (-150, 0, -96) onto Lê Quang Đạo)
+            if ((x <= -122f && z <= -85f) || (x > -122f && x <= -85f && z >= -210f && z < -112f))
             {
                 return HanoiZoneId.PhuDo;
+            }
+
+            // 13. Đường Lê Quang Đạo & Sân Mỹ Đình: (-155..-280, 0, -85..+85)
+            if (x >= -280f && x < -115f && z > -85f && z <= 85f)
+            {
+                return HanoiZoneId.LeQuangDaoMyDinh;
             }
 
             return HanoiZoneId.WestHanoiOuter;
@@ -305,8 +312,10 @@ namespace PRJ3.Simulator
             {
                 case HanoiZoneId.Floor18Goldmoon:
                     return "Tầng 18 • Goldmoon Media";
+                case HanoiZoneId.Ngo147PhuDo:
+                    return pos.y >= 8.5f ? "Nhà trọ T4 • Ngõ 147" : "Ngõ 147 Phú Đô";
                 case HanoiZoneId.PhuDo:
-                    return "Làng Phú Đô (Nhà của bạn & Linh)";
+                    return "Làng Phú Đô — Cổng Làng";
                 case HanoiZoneId.LeQuangDaoMyDinh:
                     return "Đường Lê Quang Đạo • Sân Mỹ Đình";
                 case HanoiZoneId.DinhThon:
@@ -334,9 +343,19 @@ namespace PRJ3.Simulator
 
         private static string ResolveOuterDistrictFallback(Vector3 pos)
         {
+            if (pos.x <= -178f && pos.z <= -115f)
+            {
+                return pos.y >= 8.5f ? "Nhà trọ T4 • Ngõ 147" : "Ngõ 147 Phú Đô";
+            }
+
+            if (pos.x <= -122f && pos.z <= -85f)
+            {
+                return "Làng Phú Đô — Cổng Làng";
+            }
+
             if (pos.x < -90f && pos.z < -85f)
             {
-                return "Làng Phú Đô (Nhà của bạn & Linh)";
+                return "Làng Phú Đô — Cổng Làng";
             }
 
             if (pos.x < -110f)
@@ -405,6 +424,13 @@ namespace PRJ3.Simulator
                 case StationType.ElevatorGroundTo18:
                     return BuildHintToTower789(currentZone, state.HasFloor18Card);
 
+                case StationType.Tower789BasementElevatorUp:
+                    return "Đi thang máy từ Hầm B1 lên Sảnh Tầng 1 Cao ốc 789";
+
+                case StationType.HomeElevator4To1:
+                    return "Đi thang máy từ Tầng 4 xuống sân Tầng 1 (Ngõ 147 Phú Đô) lấy xe máy";
+
+                case StationType.HomeElevator1To4:
                 case StationType.Bed:
                 case StationType.KitchenStove:
                 case StationType.BathroomSink:
@@ -427,8 +453,11 @@ namespace PRJ3.Simulator
         {
             switch (fromZone)
             {
+                case HanoiZoneId.Ngo147PhuDo:
+                    return "Đi ra Ngõ 147 → Phố Phú Đô → Cổng Làng → Lê Quang Đạo rồi rẽ phải vào Đình Thôn";
+
                 case HanoiZoneId.PhuDo:
-                    return "Đi Bắc qua Lê Quang Đạo (ngang Sân Mỹ Đình) rồi rẽ phải vào Đình Thôn";
+                    return "Đi qua Cổng Làng Phú Đô → Lê Quang Đạo (ngang Sân Mỹ Đình) rồi rẽ phải vào Đình Thôn";
 
                 case HanoiZoneId.LeQuangDaoMyDinh:
                     return "Đi thẳng Lê Quang Đạo (ngang Sân Mỹ Đình) -> rẽ phải vào Phố Đình Thôn";
@@ -477,8 +506,11 @@ namespace PRJ3.Simulator
         {
             switch (fromZone)
             {
+                case HanoiZoneId.Ngo147PhuDo:
+                    return "Đi ra Ngõ 147 → Phố Phú Đô → Cổng Làng → Lê Quang Đạo → Đình Thôn → Phạm Hùng → Hoàng Quốc Việt";
+
                 case HanoiZoneId.PhuDo:
-                    return "Đi Bắc qua Lê Quang Đạo -> Đình Thôn -> Phạm Hùng -> Mai Dịch -> Phạm Văn Đồng -> Hoàng Quốc Việt";
+                    return "Qua Cổng Làng Phú Đô → Lê Quang Đạo → Đình Thôn → Phạm Hùng → Mai Dịch → Hoàng Quốc Việt";
 
                 case HanoiZoneId.LeQuangDaoMyDinh:
                     return "Rẽ phải vào Đình Thôn -> ra Phạm Hùng (Landmark 72) -> rẽ trái lên Mai Dịch -> Hoàng Quốc Việt";
@@ -519,33 +551,36 @@ namespace PRJ3.Simulator
         {
             switch (fromZone)
             {
+                case HanoiZoneId.Ngo147PhuDo:
+                    return "Đã vào Ngõ 147 Phú Đô — về Nhà trọ T4 nghỉ ngơi cùng Linh";
+
                 case HanoiZoneId.PhuDo:
-                    return "Đã về Làng Phú Đô - vào căn hộ nghỉ ngơi cùng Linh";
+                    return "Qua Cổng Làng Phú Đô → đi theo Phố Phú Đô → rẽ sâu vào Ngõ 147 về Nhà trọ T4";
 
                 case HanoiZoneId.LeQuangDaoMyDinh:
-                    return "Đi Nam dọc Lê Quang Đạo (ngang Sân Mỹ Đình) về thẳng Làng Phú Đô";
+                    return "Đi Nam dọc Lê Quang Đạo → rẽ vào Cổng Làng Phú Đô → Phố Phú Đô → Ngõ 147 về nhà";
 
                 case HanoiZoneId.DinhThon:
-                    return "Đi Tây hết Phố Đình Thôn -> rẽ trái xuống Lê Quang Đạo về Làng Phú Đô";
+                    return "Đi Tây hết Phố Đình Thôn → rẽ trái Lê Quang Đạo → Cổng Làng Phú Đô → Ngõ 147 về nhà";
 
                 case HanoiZoneId.PhamHungLandmark72:
-                    return "Đi Tây qua Phố Đình Thôn -> rẽ trái xuống Lê Quang Đạo về nhà Phú Đô";
+                    return "Đi Tây qua Phố Đình Thôn → rẽ trái Lê Quang Đạo → Cổng Làng Phú Đô → Ngõ 147 về nhà";
 
                 case HanoiZoneId.PhamHung:
                 case HanoiZoneId.MyDinhBusStation:
-                    return "Đi Nam trên Phạm Hùng -> tới Landmark 72 rẽ phải Đình Thôn -> rẽ trái Lê Quang Đạo về Phú Đô";
+                    return "Đi Nam trên Phạm Hùng → Landmark 72 rẽ phải Đình Thôn → Lê Quang Đạo → Ngõ 147 Phú Đô";
 
                 case HanoiZoneId.MaiDichOverpass:
                 case HanoiZoneId.PhamVanDong:
                 case HanoiZoneId.PvdHoangQuocVietJunction:
                 case HanoiZoneId.HoangQuocVietTower789:
-                    return "Đi Nam qua Phạm Văn Đồng -> Mai Dịch -> Phạm Hùng -> rẽ phải Đình Thôn -> Lê Quang Đạo về Phú Đô";
+                    return "Đi Nam qua Phạm Văn Đồng → Mai Dịch → Phạm Hùng → Đình Thôn → Lê Quang Đạo → Ngõ 147 Phú Đô";
 
                 case HanoiZoneId.ClientCafe:
-                    return "Ra Phạm Hùng đi Nam -> tới Landmark 72 rẽ phải Đình Thôn -> rẽ trái Lê Quang Đạo về Phú Đô";
+                    return "Ra Phạm Hùng đi Nam → Landmark 72 rẽ phải Đình Thôn → Lê Quang Đạo → Ngõ 147 Phú Đô";
 
                 default:
-                    return "Về hướng Tây Nam qua Đình Thôn -> Lê Quang Đạo về Làng Phú Đô";
+                    return "Về hướng Tây Nam qua Đình Thôn → Lê Quang Đạo → Cổng Làng Phú Đô → Ngõ 147";
             }
         }
 
@@ -570,9 +605,12 @@ namespace PRJ3.Simulator
                 case HanoiZoneId.DinhThon:
                     return "Ra Ngã tư Phạm Hùng (Landmark 72) -> đi Bắc một đoạn rồi rẽ phải vào Quán Café Dương Đình Nghệ";
 
+                case HanoiZoneId.Ngo147PhuDo:
+                    return "Đi ra Ngõ 147 → Phố Phú Đô → Cổng Làng → Lê Quang Đạo → Đình Thôn → Phạm Hùng rẽ phải Quán Café";
+
                 case HanoiZoneId.PhuDo:
                 case HanoiZoneId.LeQuangDaoMyDinh:
-                    return "Đi qua Đình Thôn -> ra Phạm Hùng đi Bắc -> rẽ phải vào Quán Café Dương Đình Nghệ";
+                    return "Qua Cổng Làng Phú Đô → Lê Quang Đạo → Đình Thôn → Phạm Hùng đi Bắc → rẽ phải Quán Café Dương Đình Nghệ";
 
                 default:
                     return "Hướng về khu vực Dương Đình Nghệ (phía Đông Đường Phạm Hùng) tới Quán Café";
@@ -598,6 +636,11 @@ namespace PRJ3.Simulator
                 if (ledZone == fromZone)
                 {
                     return "Màn LED ngay khu vực này - lại gần bấm [E] chụp ảnh nghiệm thu";
+                }
+
+                if (fromZone == HanoiZoneId.Ngo147PhuDo)
+                {
+                    return "Đi ra Ngõ 147 → Phố Phú Đô → Cổng Làng → Lê Quang Đạo tới màn LED chụp nghiệm thu";
                 }
 
                 string targetZoneLabel = GetZoneDisplayName(ledZone, ledPos);

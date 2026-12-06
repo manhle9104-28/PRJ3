@@ -25,6 +25,8 @@ namespace PRJ3.UI
     {
         public static SimulatorHudOverlay Instance { get; private set; }
         public bool IsFullHudModalOpen => _meetingModalOpen || _monthEndModalOpen;
+        public bool IsHelmetVisorVisible => _helmetVisorAlpha > 0.05f;
+        public float HelmetVisorAlpha => _helmetVisorAlpha;
         public bool IsBlockingModalOpen =>
             _meetingModalOpen ||
             _monthEndModalOpen ||
@@ -43,6 +45,10 @@ namespace PRJ3.UI
         private static readonly Color WarningAmber = new Color(0.90f, 0.56f, 0.14f, 1f);
         private static readonly Color DangerRed = new Color(0.82f, 0.24f, 0.24f, 1f);
         private static readonly Color PinkCoral = new Color(0.88f, 0.40f, 0.52f, 1f);
+        private static readonly Color LeaveTeal = new Color(0.14f, 0.58f, 0.56f, 0.96f);
+        private static readonly Color HelmetOnTeal = new Color(0.11f, 0.58f, 0.46f, 0.94f);
+        private static readonly Color HelmetOffAmber = new Color(0.84f, 0.54f, 0.16f, 0.92f);
+        private static readonly Color HelmetAlertGold = new Color(0.98f, 0.72f, 0.18f, 0.98f);
         private static readonly Color NeutralBtn = new Color(0.20f, 0.25f, 0.34f, 0.94f);
         private static readonly Color TextPrimary = new Color(0.96f, 0.97f, 1f, 1f);
         private static readonly Color TextMuted = new Color(0.72f, 0.78f, 0.86f, 1f);
@@ -68,6 +74,8 @@ namespace PRJ3.UI
         private Texture2D _roundedTexture;
         private Texture2D _crashVignetteTex;
         private Sprite _crashVignetteSprite;
+        private Texture2D _helmetVisorBrowTex;
+        private Sprite _helmetVisorBrowSprite;
 
         // Subscriptions
         private GoldmoonGameState _subscribedState;
@@ -85,11 +93,14 @@ namespace PRJ3.UI
         private Image _statusBadgeImg;
         private Text _statusBadgeText;
 
-        // Hosted 2D West Hanoi Mini-Map & Full-Screen Red Crash Impact Vignette
+        // Hosted 2D West Hanoi Mini-Map, Full-Screen Red Crash Impact Vignette & Subtle Helmet Visor Overlay
         private HanoiMiniMapUI _miniMap;
         private Image _crashVignetteImg;
         private float _crashVignetteAlpha;
         private float _crashVignetteHoldTimer;
+        private GameObject _helmetVisorRoot;
+        private CanvasGroup _helmetVisorCanvasGroup;
+        private float _helmetVisorAlpha;
 
         // Compact Top-Right Objective Card & Collapsible Daily Checklist
         private Text _objectiveDistanceText;
@@ -109,6 +120,11 @@ namespace PRJ3.UI
         private GameObject _pushScooterBtnObj;
         private Image _pushScooterBtnImg;
         private Text _pushScooterBtnText;
+
+        private GameObject _helmetBtnObj;
+        private Image _helmetBtnImg;
+        private Text _helmetBtnText;
+        private Outline _helmetBtnOutline;
 
         private Button _phoneQuickBtn;
         private Text _phoneQuickBtnLabel;
@@ -196,6 +212,7 @@ namespace PRJ3.UI
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _roundedSprite = CreateRoundedRectSprite(64, 12, out _roundedTexture);
             _crashVignetteSprite = CreateCrashVignetteSprite(128, out _crashVignetteTex);
+            _helmetVisorBrowSprite = CreateHelmetVisorBrowSprite(256, 64, out _helmetVisorBrowTex);
 
             BuildCanvasHierarchy();
             TrySubscribeSingletons();
@@ -256,6 +273,12 @@ namespace PRJ3.UI
                 Destroy(_crashVignetteTex);
                 _crashVignetteTex = null;
             }
+
+            if (_helmetVisorBrowTex != null)
+            {
+                Destroy(_helmetVisorBrowTex);
+                _helmetVisorBrowTex = null;
+            }
         }
 
         private void Update()
@@ -267,6 +290,7 @@ namespace PRJ3.UI
 
             UpdateDynamicHudFrame();
             UpdateCrashVignetteFrame();
+            UpdateHelmetVisorFrame();
             UpdatePhotoViewfinderFrame();
             UpdateDialogueAndToastTimers();
             HandleEscapeKey();
@@ -388,6 +412,9 @@ namespace PRJ3.UI
 
             canvasObj.AddComponent<GraphicRaycaster>();
 
+            // Ultra-subtle helmet brow/visor rim placed behind all HUD elements (zero raycast blocking)
+            BuildHelmetVisorOverlay(canvasObj.transform);
+
             GameObject safeRoot = CreateUiObject("SafeAreaRoot", canvasObj.transform);
             StretchFull(safeRoot.GetComponent<RectTransform>());
             safeRoot.AddComponent<SafeAreaFitter>();
@@ -398,12 +425,46 @@ namespace PRJ3.UI
             BuildTopRightObjectiveCard(safeRoot.transform);
             BuildStationInteractButton(safeRoot.transform);
             BuildPushScooterButton(safeRoot.transform);
+            BuildHelmetToggleButton(safeRoot.transform);
             BuildDialogueBanner(safeRoot.transform);
             BuildToastBanner(safeRoot.transform);
             BuildPhotoViewfinderOverlay(safeRoot.transform);
             BuildCrashImpactVignette(canvasObj.transform);
             BuildClientMeetingModal(canvasObj.transform);
             BuildMonthEndScreen(canvasObj.transform);
+        }
+
+        private void BuildHelmetVisorOverlay(Transform canvasParent)
+        {
+            _helmetVisorRoot = CreateUiObject("HelmetVisorOverlay", canvasParent);
+            StretchFull(_helmetVisorRoot.GetComponent<RectTransform>());
+            _helmetVisorCanvasGroup = _helmetVisorRoot.AddComponent<CanvasGroup>();
+            _helmetVisorCanvasGroup.alpha = 0f;
+            _helmetVisorCanvasGroup.interactable = false;
+            _helmetVisorCanvasGroup.blocksRaycasts = false;
+
+            // Ultra-subtle cool polycarbonate glass tint (~0.04 alpha)
+            GameObject tintObj = CreateUiObject("VisorGlassTint", _helmetVisorRoot.transform);
+            StretchFull(tintObj.GetComponent<RectTransform>());
+            Image tintImg = tintObj.AddComponent<Image>();
+            tintImg.color = new Color(0.70f, 0.86f, 0.96f, 0.04f);
+            tintImg.raycastTarget = false;
+
+            // Thin curved soft top-edge helmet brow shadow band (~28px nominal depth)
+            GameObject browObj = CreateUiObject("VisorTopBrow", _helmetVisorRoot.transform);
+            RectTransform browRt = browObj.GetComponent<RectTransform>();
+            browRt.anchorMin = new Vector2(0f, 1f);
+            browRt.anchorMax = new Vector2(1f, 1f);
+            browRt.pivot = new Vector2(0.5f, 1f);
+            browRt.anchoredPosition = Vector2.zero;
+            browRt.sizeDelta = new Vector2(0f, 36f);
+            Image browImg = browObj.AddComponent<Image>();
+            browImg.sprite = _helmetVisorBrowSprite;
+            browImg.type = Image.Type.Simple;
+            browImg.color = Color.white;
+            browImg.raycastTarget = false;
+
+            _helmetVisorRoot.SetActive(false);
         }
 
         private void BuildHanoiMiniMap(Transform safeParent)
@@ -789,6 +850,36 @@ namespace PRJ3.UI
             rt.sizeDelta = new Vector2(196f, 64f);
             btn.onClick.AddListener(OnPushScooterClicked);
             _pushScooterBtnObj.SetActive(false);
+        }
+
+        private void BuildHelmetToggleButton(Transform parent)
+        {
+            // Sleek compact helmet chip positioned cleanly above PHANH (Y:44..168), left of GA/CHẠY (X:-208/-184),
+            // and cleanly below LÊN XE / DẮT XE (Y:250..314) -> ZERO overlap in both walking & riding states!
+            Button btn = CreateButton(
+                "HelmetToggleBtn",
+                parent,
+                "ĐỘI MŨ [H]",
+                15,
+                HelmetOffAmber,
+                out _helmetBtnText);
+            _helmetBtnText.resizeTextForBestFit = true;
+            _helmetBtnText.resizeTextMinSize = 11;
+            _helmetBtnText.resizeTextMaxSize = 15;
+
+            _helmetBtnObj = btn.gameObject;
+            _helmetBtnImg = _helmetBtnObj.GetComponent<Image>();
+            _helmetBtnOutline = _helmetBtnObj.AddComponent<Outline>();
+            _helmetBtnOutline.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.55f);
+            _helmetBtnOutline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            RectTransform rt = _helmetBtnObj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-222f, 188f);
+            rt.sizeDelta = new Vector2(168f, 46f);
+            btn.onClick.AddListener(OnHelmetToggleClicked);
         }
 
         private void BuildDialogueBanner(Transform parent)
@@ -1278,6 +1369,7 @@ namespace PRJ3.UI
             UpdateWeatherAndPhoneStrip(state);
             UpdateStationInteractButton();
             UpdatePushScooterButton();
+            UpdateHelmetToggleButton(state);
         }
 
         private void UpdateSurvivalBars(GoldmoonGameState state)
@@ -1431,6 +1523,105 @@ namespace PRJ3.UI
             _crashVignetteImg.color = new Color(1f, 1f, 1f, _crashVignetteAlpha);
         }
 
+        private void UpdateHelmetVisorFrame()
+        {
+            if (_helmetVisorRoot == null || _helmetVisorCanvasGroup == null)
+            {
+                return;
+            }
+
+            GoldmoonGameState state = GoldmoonGameState.Instance;
+            LedPhotoCaptureController photo = LedPhotoCaptureController.Instance;
+            bool photoActive = photo != null && photo.IsCameraModeActive;
+            bool openingOpen = ShopAndServiceModalsUI.Instance != null && ShopAndServiceModalsUI.Instance.IsOpeningScreenOpen;
+            bool shouldShow = state != null && state.IsWearingHelmet && !photoActive && !IsFullHudModalOpen && !openingOpen;
+
+            float targetAlpha = shouldShow ? 1f : 0f;
+            _helmetVisorAlpha = Mathf.MoveTowards(_helmetVisorAlpha, targetAlpha, Time.unscaledDeltaTime / 0.35f);
+
+            bool visible = _helmetVisorAlpha > 0.001f;
+            if (_helmetVisorRoot.activeSelf != visible)
+            {
+                _helmetVisorRoot.SetActive(visible);
+            }
+
+            if (visible)
+            {
+                _helmetVisorCanvasGroup.alpha = _helmetVisorAlpha;
+            }
+        }
+
+        private void UpdateHelmetToggleButton(GoldmoonGameState state)
+        {
+            if (_helmetBtnObj == null)
+            {
+                return;
+            }
+
+            LedPhotoCaptureController photo = LedPhotoCaptureController.Instance;
+            bool laptopOpen = GoldmoonLaptopUI.Instance != null && GoldmoonLaptopUI.Instance.IsOpen;
+            bool photoActive = photo != null && photo.IsCameraModeActive;
+            bool monthEnded = state != null && state.IsMonthEnded;
+
+            bool show = !laptopOpen && !IsBlockingModalOpen && !photoActive && !monthEnded;
+            if (_helmetBtnObj.activeSelf != show)
+            {
+                _helmetBtnObj.SetActive(show);
+            }
+
+            if (!show)
+            {
+                return;
+            }
+
+            bool wearing = state != null && state.IsWearingHelmet;
+            NetworkPlayerController player = NetworkPlayerController.LocalInstance;
+            bool ridingWithoutHelmet = !wearing && player != null && player.IsRiding;
+
+            string desiredLabel = wearing ? "ĐÃ ĐỘI MŨ [H]" : "ĐỘI MŨ [H]";
+            if (_helmetBtnText != null && _helmetBtnText.text != desiredLabel)
+            {
+                _helmetBtnText.text = desiredLabel;
+            }
+
+            if (_helmetBtnImg != null)
+            {
+                if (wearing)
+                {
+                    _helmetBtnImg.color = HelmetOnTeal;
+                }
+                else if (ridingWithoutHelmet)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5.2f);
+                    _helmetBtnImg.color = Color.Lerp(HelmetOffAmber, HelmetAlertGold, pulse * 0.80f);
+                }
+                else
+                {
+                    _helmetBtnImg.color = HelmetOffAmber;
+                }
+            }
+
+            if (_helmetBtnOutline != null)
+            {
+                if (wearing)
+                {
+                    _helmetBtnOutline.effectColor = new Color(0.28f, 0.90f, 0.72f, 0.55f);
+                }
+                else if (ridingWithoutHelmet)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5.2f);
+                    _helmetBtnOutline.effectColor = Color.Lerp(
+                        new Color(0.95f, 0.66f, 0.16f, 0.45f),
+                        new Color(1.00f, 0.90f, 0.36f, 0.95f),
+                        pulse);
+                }
+                else
+                {
+                    _helmetBtnOutline.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.55f);
+                }
+            }
+        }
+
         private void UpdateHanoiNavigationStrip()
         {
             if (_hanoiStreetArrowText == null)
@@ -1496,6 +1687,14 @@ namespace PRJ3.UI
                     _statusBadgeImg.raycastTarget = false;
                     if (_statusBadgeBtn != null) _statusBadgeBtn.interactable = false;
                     _statusBadgeText.text = "TẮC ĐƯỜNG";
+                }
+                else if (state.IsOnApprovedLeaveToday)
+                {
+                    _statusBadgeObj.SetActive(true);
+                    _statusBadgeImg.color = LeaveTeal;
+                    _statusBadgeImg.raycastTarget = false;
+                    if (_statusBadgeBtn != null) _statusBadgeBtn.interactable = false;
+                    _statusBadgeText.text = "NGHỈ PHÉP";
                 }
                 else if (state.IsLunchBreak)
                 {
@@ -1942,6 +2141,26 @@ namespace PRJ3.UI
             {
                 player.TryTogglePushScooter();
             }
+        }
+
+        /// <summary>
+        /// Toggles the safety helmet from the HUD chip (invokes NetworkPlayerController.TryToggleHelmet with GoldmoonGameState fallback).
+        /// </summary>
+        public void TriggerHelmetToggleFromHud()
+        {
+            OnHelmetToggleClicked();
+        }
+
+        private void OnHelmetToggleClicked()
+        {
+            NetworkPlayerController player = NetworkPlayerController.LocalInstance;
+            if (player != null)
+            {
+                player.TryToggleHelmet();
+                return;
+            }
+
+            GoldmoonGameState.Instance?.ToggleHelmet();
         }
 
         private void OnPhoneButtonClicked()
@@ -2686,6 +2905,56 @@ namespace PRJ3.UI
 
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        private static Sprite CreateHelmetVisorBrowSprite(int width, int height, out Texture2D tex)
+        {
+            tex = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            for (int y = 0; y < height; y++)
+            {
+                // y = height - 1 is top edge of screen; distFromTop goes 0 (top) -> 1 (bottom of 36px strip)
+                float distFromTop = 1f - (y / (float)(height - 1));
+                for (int x = 0; x < width; x++)
+                {
+                    float nx = (x / (float)(width - 1)) * 2f - 1f; // -1 left .. +1 right
+                    // Gently arched brow curve: slim ~20px at center, curving to ~34px near upper corners
+                    float browDepth = 0.56f + 0.38f * (nx * nx);
+
+                    Color pixel = new Color(0.03f, 0.04f, 0.07f, 0f);
+                    if (distFromTop <= browDepth)
+                    {
+                        float t = distFromTop / Mathf.Max(0.01f, browDepth);
+                        float browAlpha = (1f - Mathf.SmoothStep(0.16f, 1.0f, t)) * 0.60f;
+                        pixel = new Color(0.03f, 0.04f, 0.07f, browAlpha);
+                    }
+
+                    // Whisper-thin visor lower-edge specular glint right along the brow arch
+                    float rimDist = Mathf.Abs(distFromTop - browDepth);
+                    if (rimDist < 0.07f)
+                    {
+                        float glint = (1f - rimDist / 0.07f) * 0.085f;
+                        float outA = Mathf.Clamp01(pixel.a + glint);
+                        if (outA > 0.0001f)
+                        {
+                            float w = glint / outA;
+                            pixel = new Color(
+                                Mathf.Lerp(pixel.r, 0.78f, w),
+                                Mathf.Lerp(pixel.g, 0.90f, w),
+                                Mathf.Lerp(pixel.b, 0.98f, w),
+                                outA);
+                        }
+                    }
+
+                    tex.SetPixel(x, y, pixel);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f);
         }
     }
 }

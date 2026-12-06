@@ -14,6 +14,8 @@ namespace PRJ3.Simulator
     {
         public const int TotalDaysInMonth = 30;
         public const long StartingCashVnd = 1_000_000L;
+        public const int MaxFreeLeaveDaysPerMonth = 3;
+        private const long ExtraLeavePenaltyVnd = 100_000L;
         private const string SavePrefsKey = "PRJ3_GoldmoonGameState_v1";
         private const int MaxStoredLeads = 80;
         private const int MaxStoredPhoneMessages = 60;
@@ -104,6 +106,10 @@ namespace PRJ3.Simulator
         public bool IsInTower789Basement { get; private set; } = false;
         public bool HasFloor18Card { get; private set; }
         public bool HasCccd { get; private set; } = true;
+        public bool IsWearingHelmet { get; private set; } = false;
+        public bool IsOnApprovedLeaveToday { get; private set; }
+        public string LeaveReasonToday { get; private set; } = string.Empty;
+        public int LeaveDaysUsedThisMonth { get; private set; }
 
         public long CashVnd { get; private set; } = StartingCashVnd;
         public long DebtVnd { get; private set; } = 0L;
@@ -384,6 +390,42 @@ namespace PRJ3.Simulator
             }
 
             // Workday phase before 17:30
+            if (IsOnApprovedLeaveToday && !Today.CheckedInFingerprint)
+            {
+                ActiveLedContract leavePendingPhoto = GetAnyPendingPhotoTask();
+                if (leavePendingPhoto != null)
+                {
+                    LedScreenInfo screen = SalesPipelineEngine.GetLedScreenInfo(leavePendingPhoto.ScreenId);
+                    return IsOnFloor18
+                        ? $"Nghỉ phép: Xuống tầng 1 đi chụp ảnh nghiệm thu LED {screen.DisplayName}"
+                        : $"Nghỉ phép: Ra màn LED {screen.DisplayName} chụp ảnh nghiệm thu gửi Zalo khách";
+                }
+
+                SalesLead leaveMeetingLead = GetBookableMeetingLeadNow();
+                if (leaveMeetingLead != null)
+                {
+                    return IsOnFloor18
+                        ? $"Nghỉ phép: Xuống tầng 1 ra Quán Cafe gặp {leaveMeetingLead.ContactName} chốt HĐ"
+                        : $"Nghỉ phép: Gặp {leaveMeetingLead.ContactName} ({leaveMeetingLead.CompanyName}) tại Quán Cafe ký HĐ LED";
+                }
+
+                if (IsOnFloor18)
+                {
+                    return "Ngày nghỉ phép: Xuống sảnh tầng 1 nghỉ ngơi hoặc tự do tới 17:30 đón Linh";
+                }
+
+                if (HasFloor18Card)
+                {
+                    return IsInTower789Basement
+                        ? "Ngày nghỉ phép: Đi thang máy Hầm B1 lên Sảnh Tầng 1 trả thẻ tầng 18"
+                        : "Ngày nghỉ phép: Trả thẻ tầng 18 lấy lại CCCD rồi tự do tới 17:30 đón Linh";
+                }
+
+                return IsOnHomeFloor4
+                    ? "Ngày nghỉ phép: Nghỉ ngơi tại phòng trọ T4 hoặc tự do tới 17:30 đón Linh tại Đình Thôn"
+                    : "Ngày nghỉ phép: Tự do dạo phố hoặc về nhà Ngõ 147 nghỉ ngơi tới 17:30 đón Linh";
+            }
+
             if (!Today.CheckedInFingerprint)
             {
                 if (IsInTower789Basement)
@@ -536,6 +578,33 @@ namespace PRJ3.Simulator
                 return StationType.Bed;
             }
 
+            if (IsOnApprovedLeaveToday && !Today.CheckedInFingerprint)
+            {
+                if (GetAnyPendingPhotoTask() != null)
+                {
+                    return IsOnFloor18 ? StationType.Elevator18ToGround : StationType.LedBillboard;
+                }
+
+                if (GetBookableMeetingLeadNow() != null)
+                {
+                    return IsOnFloor18 ? StationType.Elevator18ToGround : StationType.ClientMeetingCafe;
+                }
+
+                if (IsOnFloor18)
+                {
+                    return StationType.Elevator18ToGround;
+                }
+
+                if (HasFloor18Card)
+                {
+                    return IsInTower789Basement
+                        ? StationType.Tower789BasementElevatorUp
+                        : StationType.Tower789Reception;
+                }
+
+                return IsOnHomeFloor4 ? StationType.Bed : StationType.HomeElevator1To4;
+            }
+
             if (!Today.CheckedInFingerprint)
             {
                 if (IsInTower789Basement)
@@ -681,11 +750,166 @@ namespace PRJ3.Simulator
             }
         }
 
-        public void AddPhoneMessage(string sender, string body, bool isCoopPeer = false)
+        public void SetWearingHelmet(bool wearing, bool playAnimation = true)
+        {
+            if (IsWearingHelmet == wearing)
+            {
+                return;
+            }
+
+            IsWearingHelmet = wearing;
+            if (playAnimation)
+            {
+                FirstPersonActionAnimRequested?.Invoke(
+                    IsWearingHelmet ? FirstPersonActionAnimType.PutOnHelmet : FirstPersonActionAnimType.TakeOffHelmet);
+            }
+
+            RaiseToast(IsWearingHelmet ? "Đã đội mũ bảo hiểm" : "Đã tháo mũ bảo hiểm");
+            NotifyStateChanged();
+        }
+
+        public void ToggleHelmet()
+        {
+            SetWearingHelmet(!IsWearingHelmet, playAnimation: true);
+        }
+
+        public bool CanRequestMorningLeave(out string reason)
+        {
+            if (IsMonthEnded)
+            {
+                reason = "Tháng làm việc đã kết thúc.";
+                return false;
+            }
+
+            if (IsOnApprovedLeaveToday)
+            {
+                reason = "Hôm nay bạn đã được duyệt nghỉ phép rồi.";
+                return false;
+            }
+
+            if (Today != null && Today.CheckedInFingerprint)
+            {
+                reason = "Bạn đã chấm công vân tay vào làm hôm nay rồi.";
+                return false;
+            }
+
+            if (TimeOfDayHours >= 10.5f)
+            {
+                reason = "Đã quá giờ xin nghỉ buổi sáng (trước 10:30).";
+                return false;
+            }
+
+            reason = string.Empty;
+            return true;
+        }
+
+        public bool RequestMorningLeave(string rawReason, out string sentMessage, out string managerReply)
+        {
+            if (!CanRequestMorningLeave(out string denyReason))
+            {
+                sentMessage = string.Empty;
+                managerReply = denyReason;
+                RaiseToast(denyReason);
+                return false;
+            }
+
+            string cleanedReason = string.IsNullOrWhiteSpace(rawReason)
+                ? string.Empty
+                : rawReason.Trim().TrimEnd('.', ',');
+            if (cleanedReason.StartsWith("vì ", StringComparison.OrdinalIgnoreCase))
+            {
+                cleanedReason = cleanedReason.Substring(3).Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(cleanedReason))
+            {
+                cleanedReason = "em có việc cá nhân đột xuất";
+            }
+
+            sentMessage = $"Dear công ty, em xin nghỉ vì {cleanedReason}, em cảm ơn ạ.";
+            AppendPhoneMessageInternal("Mạnh (Sales)", sentMessage, isCoopPeer: false, isCompanyGroup: true);
+
+            IsOnApprovedLeaveToday = true;
+            LeaveReasonToday = cleanedReason;
+            LeaveDaysUsedThisMonth++;
+            AdvanceTimeMinutes(2);
+
+            bool exceededFreeQuota = LeaveDaysUsedThisMonth > MaxFreeLeaveDaysPerMonth;
+            if (exceededFreeQuota)
+            {
+                ApplyFineOrDebtInternal(ExtraLeavePenaltyVnd, out _, out long addedDebt);
+                string debtNote = addedDebt > 0L
+                    ? $" (ghi nợ {SalesPipelineEngine.FormatVnd(addedDebt)})"
+                    : string.Empty;
+                managerReply =
+                    $"Ok Mạnh nhé, em nghỉ ngơi đi. Nhớ vẫn giữ KPI >= 1 hợp đồng LED trong tháng nhé! " +
+                    $"Lưu ý HR: Em đã dùng {LeaveDaysUsedThisMonth}/{MaxFreeLeaveDaysPerMonth} ngày nghỉ trong tháng nên bị trừ 100,000 đ chuyên cần{debtNote}.";
+            }
+            else
+            {
+                managerReply =
+                    "Ok Mạnh nhé, em nghỉ ngơi đi. Nhớ vẫn giữ KPI >= 1 hợp đồng LED trong tháng nhé!";
+            }
+
+            AppendPhoneMessageInternal("Quản lý Goldmoon", managerReply, isCoopPeer: false, isCompanyGroup: true);
+
+            RaiseDialogue("Quản lý Goldmoon", managerReply);
+            RaiseToast(exceededFreeQuota
+                ? $"Đã duyệt nghỉ phép hôm nay ({LeaveDaysUsedThisMonth}/{MaxFreeLeaveDaysPerMonth} ngày — trừ 100,000 đ chuyên cần)."
+                : $"Quản lý Goldmoon đã duyệt nghỉ phép hôm nay ({LeaveDaysUsedThisMonth}/{MaxFreeLeaveDaysPerMonth} ngày miễn phạt)!");
+
+            SaveProgress();
+            RecomputeStage();
+            NotifyStateChanged();
+            return true;
+        }
+
+        public void PerformLeaveDayRest()
+        {
+            if (IsMonthEnded)
+            {
+                return;
+            }
+
+            if (!IsOnApprovedLeaveToday)
+            {
+                RaiseToast("Hôm nay không phải ngày nghỉ phép.");
+                return;
+            }
+
+            if (TimeOfDayHours < 17.25f)
+            {
+                int minutesToAdvance = Mathf.Min(90, Mathf.Max(15, Mathf.FloorToInt((17.25f - TimeOfDayHours) * 60f)));
+                AdvanceTimeMinutes(minutesToAdvance);
+            }
+            else
+            {
+                AdvanceTimeMinutes(20);
+            }
+
+            AdjustFatigue(-35f);
+            AdjustHealth(25f);
+            RaiseDialogue("Linh", "Nghỉ phép ở nhà chợp mắt chút cho lại sức anh nhé! Chiều 17h30 nhớ qua Đình Thôn đón em nha.");
+            RaiseToast("Đã nghỉ ngơi hồi sức tại nhà (-35% Mệt, +25% Máu).");
+            RecomputeStage();
+            NotifyStateChanged();
+        }
+
+        public void AddPhoneMessage(string sender, string body, bool isCoopPeer = false, bool isCompanyGroup = false)
+        {
+            if (!AppendPhoneMessageInternal(sender, body, isCoopPeer, isCompanyGroup))
+            {
+                return;
+            }
+
+            NotifyStateChanged();
+        }
+
+        private bool AppendPhoneMessageInternal(string sender, string body, bool isCoopPeer, bool isCompanyGroup)
         {
             if (string.IsNullOrWhiteSpace(body))
             {
-                return;
+                return false;
             }
 
             PhoneMessages.Add(new PhoneMessageEntry
@@ -693,7 +917,8 @@ namespace PRJ3.Simulator
                 Sender = string.IsNullOrWhiteSpace(sender) ? "Hệ thống" : sender,
                 Body = body.Trim(),
                 TimeText = GetFormattedTime(),
-                IsFromCoopPeer = isCoopPeer
+                IsFromCoopPeer = isCoopPeer,
+                IsCompanyGroup = isCompanyGroup
             });
 
             while (PhoneMessages.Count > MaxStoredPhoneMessages)
@@ -701,7 +926,7 @@ namespace PRJ3.Simulator
                 PhoneMessages.RemoveAt(0);
             }
 
-            NotifyStateChanged();
+            return true;
         }
 
         public bool TrySpendCash(long amountVnd, out string error)
@@ -727,6 +952,15 @@ namespace PRJ3.Simulator
 
         public void PayFineOrIncurDebt(long fineVnd, out long paidCash, out long addedDebt)
         {
+            ApplyFineOrDebtInternal(fineVnd, out paidCash, out addedDebt);
+            if (fineVnd > 0L)
+            {
+                NotifyStateChanged();
+            }
+        }
+
+        private void ApplyFineOrDebtInternal(long fineVnd, out long paidCash, out long addedDebt)
+        {
             paidCash = 0L;
             addedDebt = 0L;
 
@@ -742,8 +976,6 @@ namespace PRJ3.Simulator
             {
                 DebtVnd += addedDebt;
             }
-
-            NotifyStateChanged();
         }
 
         public bool TryRepayDebt(out string feedback)
@@ -980,9 +1212,16 @@ namespace PRJ3.Simulator
 
             if (negotiatedQuickRule)
             {
+                HanoiPoliceController police = HanoiPoliceController.Instance;
+                string reminder = police != null && police.CurrentViolationType == PoliceViolationType.NoHelmet
+                    ? "Nhớ đội mũ bảo hiểm [H] khi lái xe máy nhé!"
+                    : (police != null && police.CurrentViolationType == PoliceViolationType.Both
+                        ? "Nhớ đội mũ bảo hiểm [H] và đi đúng làn bên phải nhé!"
+                        : "Nhớ đi đúng làn bên phải nhé!");
+
                 outcome =
                     $"CSGT đồng ý giảm 50% theo phương án xử lý nhanh: mức nộp {SalesPipelineEngine.FormatVnd(effectiveFine)} " +
-                    $"(trả tiền mặt {SalesPipelineEngine.FormatVnd(paidCash)}).{debtSuffix} Nhớ đi đúng làn bên phải nhé!";
+                    $"(trả tiền mặt {SalesPipelineEngine.FormatVnd(paidCash)}).{debtSuffix} {reminder}";
             }
             else if (argued)
             {
@@ -1056,18 +1295,25 @@ namespace PRJ3.Simulator
             IsLinhRidingWithPlayer = false;
             AdvanceTimeMinutes(10);
 
-            if (TimeOfDayHours <= 8.5f)
+            if (IsOnApprovedLeaveToday)
+            {
+                AdjustLinhAffection(3);
+                RaiseDialogue("Linh", "Hôm nay anh xin nghỉ phép mà vẫn đưa em qua Đình Thôn, yêu anh nhất! Về nhà Ngõ 147 nghỉ ngơi hoặc ghé cafe gặp khách, chiều 17h30 đón em nhé!");
+                RaiseToast("Đã đưa Linh tới Đình Thôn. Hôm nay bạn đang nghỉ phép — tự do nghỉ ngơi / gặp khách tới 17:30 đón Linh!");
+            }
+            else if (TimeOfDayHours <= 8.5f)
             {
                 AdjustLinhAffection(3);
                 RaiseDialogue("Linh", "Cảm ơn anh chở em tới đúng giờ nhé! Chiều tan làm 17h30 nhớ qua Đình Thôn đón em nha, đường giờ đó tắc lắm!");
+                RaiseToast("Đã đưa Linh tới Đình Thôn. Tiếp theo: Chạy tới Cao ốc 789 (147 Hoàng Quốc Việt).");
             }
             else
             {
                 AdjustLinhAffection(1);
                 RaiseDialogue("Linh", "Em vào làm đây, anh chạy thẳng tới Cao ốc 789 Hoàng Quốc Việt kẻo muộn chấm công nhé!");
+                RaiseToast("Đã đưa Linh tới Đình Thôn. Tiếp theo: Chạy tới Cao ốc 789 (147 Hoàng Quốc Việt).");
             }
 
-            RaiseToast("Đã đưa Linh tới Đình Thôn. Tiếp theo: Chạy tới Cao ốc 789 (147 Hoàng Quốc Việt).");
             RecomputeStage();
             NotifyStateChanged();
         }
@@ -1478,6 +1724,9 @@ namespace PRJ3.Simulator
             IsInTower789Basement = false;
             HasFloor18Card = false;
             HasCccd = true;
+            IsOnApprovedLeaveToday = false;
+            LeaveReasonToday = string.Empty;
+            IsWearingHelmet = false;
             Fatigue = 10f;
             Health = Mathf.Min(100f, Health + 35f);
             Hunger = 70f;
@@ -2051,6 +2300,10 @@ namespace PRJ3.Simulator
             IsInTower789Basement = false;
             HasFloor18Card = false;
             HasCccd = true;
+            IsWearingHelmet = false;
+            IsOnApprovedLeaveToday = false;
+            LeaveReasonToday = string.Empty;
+            LeaveDaysUsedThisMonth = 0;
             CashVnd = StartingCashVnd;
             DebtVnd = 0L;
             SavedScooterFuelPercent = 100f;
@@ -2137,6 +2390,10 @@ namespace PRJ3.Simulator
                     PhotosAcceptedCount = PhotosAcceptedCount,
                     IsMonthEnded = IsMonthEnded,
                     IsFired = IsFired,
+                    IsOnApprovedLeaveToday = IsOnApprovedLeaveToday,
+                    LeaveReasonToday = LeaveReasonToday,
+                    LeaveDaysUsedThisMonth = LeaveDaysUsedThisMonth,
+                    IsWearingHelmet = IsWearingHelmet,
                     Today = Today ?? new DailyChecklist(),
                     Leads = new List<SalesLead>(Leads),
                     Contracts = new List<ActiveLedContract>(Contracts)
@@ -2221,6 +2478,10 @@ namespace PRJ3.Simulator
                 PhotosAcceptedCount = Math.Max(0, payload.PhotosAcceptedCount);
                 IsMonthEnded = payload.IsMonthEnded;
                 IsFired = payload.IsFired;
+                IsOnApprovedLeaveToday = payload.IsOnApprovedLeaveToday;
+                LeaveReasonToday = payload.LeaveReasonToday ?? string.Empty;
+                LeaveDaysUsedThisMonth = Math.Max(0, payload.LeaveDaysUsedThisMonth);
+                IsWearingHelmet = payload.IsWearingHelmet;
                 IsTimePaused = IsMonthEnded;
                 Today = payload.Today ?? new DailyChecklist();
 
@@ -2345,7 +2606,8 @@ namespace PRJ3.Simulator
                 Sender = "Linh",
                 Body = "Anh ơi sáng nay dậy ăn xúc xích em rán, đánh răng rửa mặt rồi đi thang máy Tầng 4 xuống sân lấy xe chở em qua Đình Thôn nhé!",
                 TimeText = "07:00",
-                IsFromCoopPeer = false
+                IsFromCoopPeer = false,
+                IsCompanyGroup = false
             });
 
             PhoneMessages.Add(new PhoneMessageEntry
@@ -2353,7 +2615,17 @@ namespace PRJ3.Simulator
                 Sender = "Quản lý Goldmoon",
                 Body = "Chào mừng tới Goldmoon Media (Tầng 18 Cao ốc 789, 147 Hoàng Quốc Việt)! KPI tháng này tối thiểu 1 HĐ LED (hoa hồng 6%). Nhớ để ý xăng xe và đi đúng làn tránh CSGT nhé!",
                 TimeText = "07:02",
-                IsFromCoopPeer = false
+                IsFromCoopPeer = false,
+                IsCompanyGroup = false
+            });
+
+            PhoneMessages.Add(new PhoneMessageEntry
+            {
+                Sender = "Quản lý Goldmoon",
+                Body = "Chào cả team Goldmoon Tầng 18! Chấm công trước 09:00 nhé. Ai xin nghỉ sáng nhắn vào nhóm theo mẫu nha.",
+                TimeText = "07:05",
+                IsFromCoopPeer = false,
+                IsCompanyGroup = true
             });
         }
 
@@ -2475,6 +2747,14 @@ namespace PRJ3.Simulator
 
             if (!Today.CheckedInFingerprint)
             {
+                if (IsOnApprovedLeaveToday)
+                {
+                    CurrentStage = IsLunchBreak
+                        ? DayStage.LunchBreak
+                        : (TimeOfDayHours < 12.0f ? DayStage.WorkMorning : DayStage.WorkAfternoon);
+                    return;
+                }
+
                 if (!Today.ExchangedCccdForCard18 && !HasFloor18Card)
                 {
                     CurrentStage = DayStage.CommuteToTower789;

@@ -53,7 +53,19 @@ namespace PRJ3.Simulator
         None = 0,
         EatSausage = 1,
         BrushAndWash = 2,
-        EatPho = 3
+        EatPho = 3,
+        PutOnHelmet = 4,
+        TakeOffHelmet = 5
+    }
+
+    /// <summary>
+    /// Traffic violation categories enforced by West Hanoi CSGT checkpoints.
+    /// </summary>
+    public enum PoliceViolationType
+    {
+        WrongWay = 0,
+        NoHelmet = 1,
+        Both = 2
     }
 
     /// <summary>
@@ -285,6 +297,7 @@ namespace PRJ3.Simulator
         public string Body;
         public string TimeText;
         public bool IsFromCoopPeer;
+        public bool IsCompanyGroup;
     }
 
     /// <summary>
@@ -342,6 +355,10 @@ namespace PRJ3.Simulator
         public int PhotosAcceptedCount;
         public bool IsMonthEnded;
         public bool IsFired;
+        public bool IsOnApprovedLeaveToday;
+        public string LeaveReasonToday;
+        public int LeaveDaysUsedThisMonth;
+        public bool IsWearingHelmet;
         public DailyChecklist Today = new DailyChecklist();
         public List<SalesLead> Leads = new List<SalesLead>();
         public List<ActiveLedContract> Contracts = new List<ActiveLedContract>();
