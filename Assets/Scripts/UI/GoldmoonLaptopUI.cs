@@ -506,10 +506,13 @@ namespace PRJ3.UI
             Text leftSub = CreateLabel(
                 "LeftSub",
                 leftCard.transform,
-                "Ngành phù hợp cao tăng tỷ lệ chốt hẹn.",
-                15,
+                "Ngành hợp DOOH dễ hẹn hơn • Sales B2B thực tế thường cần 2–3 buổi qua nhiều ngày mới chốt ký.",
+                14,
                 TextAnchor.MiddleLeft,
                 TextMuted);
+            leftSub.resizeTextForBestFit = true;
+            leftSub.resizeTextMinSize = 11;
+            leftSub.resizeTextMaxSize = 14;
             SetTopStretch(leftSub.rectTransform, 18f, -46f, 28f);
 
             GameObject gridObj = CreateUiObject("IndustryGrid", leftCard.transform);
@@ -988,9 +991,21 @@ namespace PRJ3.UI
                 TextAnchor.MiddleLeft,
                 CyanAccent);
             meetHeader.fontStyle = FontStyle.Bold;
-            SetTopStretch(meetHeader.rectTransform, 16f, -12f, 32f);
+            SetTopStretch(meetHeader.rectTransform, 16f, -12f, 30f);
 
-            _meetingsListContainer = CreateScrollList("MeetingsScroll", meetCard.transform, 12f, 12f, 12f, 52f);
+            Text meetB2bHint = CreateLabel(
+                "MeetingsB2bHint",
+                meetCard.transform,
+                "Lưu ý B2B thực tế: Hầu hết khách cần hẹn gặp 2–3 buổi qua nhiều ngày mới chốt ký hợp đồng!",
+                13,
+                TextAnchor.MiddleLeft,
+                GoldAccent);
+            meetB2bHint.resizeTextForBestFit = true;
+            meetB2bHint.resizeTextMinSize = 11;
+            meetB2bHint.resizeTextMaxSize = 13;
+            SetTopStretch(meetB2bHint.rectTransform, 16f, -44f, 22f);
+
+            _meetingsListContainer = CreateScrollList("MeetingsScroll", meetCard.transform, 12f, 12f, 12f, 72f);
 
             GameObject contractCard = CreateRoundedPanel("ContractsCard", panel.transform, CardBgColor);
             RectTransform cRt = contractCard.GetComponent<RectTransform>();
@@ -1097,7 +1112,7 @@ namespace PRJ3.UI
                     if (lead == null) continue;
                     if (lead.Status == LeadStatus.Discovered) uncalled++;
                     else if (lead.Status == LeadStatus.WantsZalo || lead.Status == LeadStatus.WantsEmail || lead.Status == LeadStatus.ProposalSent) warm++;
-                    else if (lead.Status == LeadStatus.MeetingBooked) meetings++;
+                    else if (lead.Status == LeadStatus.MeetingBooked || lead.Status == LeadStatus.FollowUpScheduled) meetings++;
                 }
             }
 
@@ -1227,7 +1242,7 @@ namespace PRJ3.UI
                     {
                         LeadStatus st = state.Leads[i].Status;
                         if (st == LeadStatus.WantsZalo || st == LeadStatus.WantsEmail || st == LeadStatus.ProposalSent ||
-                            st == LeadStatus.MeetingBooked || st == LeadStatus.ContractSigned)
+                            st == LeadStatus.MeetingBooked || st == LeadStatus.FollowUpScheduled || st == LeadStatus.ContractSigned)
                         {
                             warmCount++;
                         }
@@ -1287,7 +1302,8 @@ namespace PRJ3.UI
                 case CallListFilter.Uncalled:
                     return status == LeadStatus.Discovered;
                 case CallListFilter.Interested:
-                    return status == LeadStatus.WantsZalo || status == LeadStatus.WantsEmail || status == LeadStatus.ProposalSent || status == LeadStatus.MeetingBooked;
+                    return status == LeadStatus.WantsZalo || status == LeadStatus.WantsEmail || status == LeadStatus.ProposalSent ||
+                           status == LeadStatus.MeetingBooked || status == LeadStatus.FollowUpScheduled;
                 case CallListFilter.Rejected:
                     return status == LeadStatus.CalledRejected || status == LeadStatus.Lost;
                 default:
@@ -1336,8 +1352,11 @@ namespace PRJ3.UI
             bRt.pivot = new Vector2(0.5f, 0.5f);
             bRt.sizeDelta = new Vector2(0f, 34f);
 
-            Text badgeTxt = CreateLabel("BadgeTxt", badge.transform, GetLeadStatusVi(lead.Status), 15, TextAnchor.MiddleCenter, TextPrimary);
+            Text badgeTxt = CreateLabel("BadgeTxt", badge.transform, GetLeadStatusVi(lead), 15, TextAnchor.MiddleCenter, TextPrimary);
             badgeTxt.fontStyle = FontStyle.Bold;
+            badgeTxt.resizeTextForBestFit = true;
+            badgeTxt.resizeTextMinSize = 11;
+            badgeTxt.resizeTextMaxSize = 15;
             StretchFull(badgeTxt.rectTransform, 6f, 2f);
 
             // Action button
@@ -1366,6 +1385,22 @@ namespace PRJ3.UI
                     _selectedProposalLeadId = capturedId;
                     SelectTab(LaptopTab.Proposal);
                 });
+            }
+            else if (lead.Status == LeadStatus.MeetingBooked || lead.Status == LeadStatus.FollowUpScheduled)
+            {
+                Button viewMeetBtn = CreateButton(
+                    "ViewMeetBtn",
+                    row.transform,
+                    "Xem lịch →",
+                    16,
+                    lead.Status == LeadStatus.FollowUpScheduled ? WarningAmber : NeutralBtn,
+                    out _);
+                RectTransform cRt = viewMeetBtn.GetComponent<RectTransform>();
+                cRt.anchorMin = new Vector2(0.83f, 0.5f);
+                cRt.anchorMax = new Vector2(0.985f, 0.5f);
+                cRt.pivot = new Vector2(0.5f, 0.5f);
+                cRt.sizeDelta = new Vector2(0f, 44f);
+                viewMeetBtn.onClick.AddListener(() => SelectTab(LaptopTab.MeetingsContracts));
             }
         }
 
@@ -1555,46 +1590,168 @@ namespace PRJ3.UI
                 _kpiProgressFill.rectTransform.anchorMax = new Vector2(ratio, 1f);
             }
 
-            // Booked Meetings
+            // Booked Meetings (ready today) + Multi-Day Follow-Up Scheduled pipeline
             ClearChildren(_meetingsListContainer);
-            int bookedCount = 0;
+            List<SalesLead> readyMeetings = new List<SalesLead>();
+            List<SalesLead> followUpMeetings = new List<SalesLead>();
+
             if (state.Leads != null)
             {
                 for (int i = 0; i < state.Leads.Count; i++)
                 {
                     SalesLead lead = state.Leads[i];
-                    if (lead == null || lead.Status != LeadStatus.MeetingBooked) continue;
-                    bookedCount++;
-
-                    GameObject row = CreateRoundedPanel($"Meet_{lead.Id}", _meetingsListContainer, InnerPanelColor);
-                    AddLayoutHeight(row, 108f);
-
-                    Text t1 = CreateLabel("T1", row.transform, $"{lead.ContactName} — {lead.CompanyName}", 18, TextAnchor.MiddleLeft, TextPrimary);
-                    t1.fontStyle = FontStyle.Bold;
-                    SetTopStretch(t1.rectTransform, 14f, -8f, 26f);
-
-                    Text t2 = CreateLabel(
-                        "T2",
-                        row.transform,
-                        $"Gói: {GetScreenShortName(lead.ProposedScreen)} • {GetDurationShortLabel(lead.ProposedDuration)} • {SalesPipelineEngine.FormatVnd(lead.ProposedTotalVnd)}",
-                        15,
-                        TextAnchor.MiddleLeft,
-                        GoldAccent);
-                    SetTopStretch(t2.rectTransform, 14f, -38f, 24f);
-
-                    string timeStr = FormatHour(lead.MeetingHour);
-                    Text t3 = CreateLabel(
-                        "T3",
-                        row.transform,
-                        $"Lịch hẹn: Ngày {lead.MeetingDay} lúc {timeStr} (Gặp tại Quán Café đối diện 789 • Mọi giờ trừ giờ ngủ)",
-                        15,
-                        TextAnchor.MiddleLeft,
-                        CyanAccent);
-                    SetTopStretch(t3.rectTransform, 14f, -66f, 34f);
+                    if (lead == null) continue;
+                    if (lead.Status == LeadStatus.MeetingBooked)
+                    {
+                        readyMeetings.Add(lead);
+                    }
+                    else if (lead.Status == LeadStatus.FollowUpScheduled)
+                    {
+                        followUpMeetings.Add(lead);
+                    }
                 }
             }
 
-            if (bookedCount == 0)
+            followUpMeetings.Sort((a, b) => a.FollowUpDueDay.CompareTo(b.FollowUpDueDay));
+
+            for (int i = 0; i < readyMeetings.Count; i++)
+            {
+                SalesLead lead = readyMeetings[i];
+                int maxRounds = Mathf.Max(1, lead.MaxRoundsRequired);
+                int roundNum = Mathf.Clamp(lead.MeetingRound, 1, maxRounds);
+                string focus = string.IsNullOrWhiteSpace(lead.ClientObjectionFocus)
+                    ? "Hiệu quả & ngân sách"
+                    : lead.ClientObjectionFocus.Trim();
+
+                GameObject row = CreateRoundedPanel($"Meet_{lead.Id}", _meetingsListContainer, InnerPanelColor);
+                AddLayoutHeight(row, 122f);
+
+                Text t1 = CreateLabel("T1", row.transform, $"{lead.ContactName} — {lead.CompanyName}", 17, TextAnchor.MiddleLeft, TextPrimary);
+                t1.fontStyle = FontStyle.Bold;
+                t1.resizeTextForBestFit = true;
+                t1.resizeTextMinSize = 13;
+                t1.resizeTextMaxSize = 17;
+                RectTransform t1Rt = t1.rectTransform;
+                t1Rt.anchorMin = new Vector2(0f, 1f);
+                t1Rt.anchorMax = new Vector2(0.66f, 1f);
+                t1Rt.pivot = new Vector2(0f, 1f);
+                t1Rt.anchoredPosition = new Vector2(14f, -8f);
+                t1Rt.sizeDelta = new Vector2(-18f, 26f);
+
+                GameObject readyPill = CreateRoundedPanel("ReadyPill", row.transform, SuccessGreen);
+                RectTransform rpRt = readyPill.GetComponent<RectTransform>();
+                rpRt.anchorMin = new Vector2(0.67f, 1f);
+                rpRt.anchorMax = new Vector2(1f, 1f);
+                rpRt.pivot = new Vector2(1f, 1f);
+                rpRt.anchoredPosition = new Vector2(-12f, -8f);
+                rpRt.sizeDelta = new Vector2(-12f, 26f);
+
+                Text readyTxt = CreateLabel("ReadyTxt", readyPill.transform, $"GẶP NGAY • B{roundNum}/{maxRounds}", 13, TextAnchor.MiddleCenter, TextPrimary);
+                readyTxt.fontStyle = FontStyle.Bold;
+                readyTxt.resizeTextForBestFit = true;
+                readyTxt.resizeTextMinSize = 10;
+                readyTxt.resizeTextMaxSize = 13;
+                StretchFull(readyTxt.rectTransform, 6f, 2f);
+
+                Text t2 = CreateLabel(
+                    "T2",
+                    row.transform,
+                    $"Gói: {GetScreenShortName(lead.ProposedScreen)} • {GetDurationShortLabel(lead.ProposedDuration)} • {SalesPipelineEngine.FormatVnd(lead.ProposedTotalVnd)}",
+                    14,
+                    TextAnchor.MiddleLeft,
+                    GoldAccent);
+                SetTopStretch(t2.rectTransform, 14f, -38f, 22f);
+
+                Text t3 = CreateLabel(
+                    "T3",
+                    row.transform,
+                    $"Mối quan tâm: {focus} • Tin cậy tích lũy: {lead.AccumulatedTrustScore}",
+                    14,
+                    TextAnchor.MiddleLeft,
+                    TextMuted);
+                SetTopStretch(t3.rectTransform, 14f, -62f, 22f);
+
+                string timeStr = FormatHour(lead.MeetingHour);
+                Text t4 = CreateLabel(
+                    "T4",
+                    row.transform,
+                    $"Sẵn sàng hôm nay (N{lead.MeetingDay} • {timeStr}) — Ra Quán Café đối diện 789 gặp khách!",
+                    14,
+                    TextAnchor.MiddleLeft,
+                    CyanAccent);
+                SetTopStretch(t4.rectTransform, 14f, -86f, 28f);
+            }
+
+            for (int i = 0; i < followUpMeetings.Count; i++)
+            {
+                SalesLead lead = followUpMeetings[i];
+                int maxRounds = Mathf.Max(1, lead.MaxRoundsRequired);
+                int roundNum = Mathf.Clamp(lead.MeetingRound, 1, maxRounds);
+                int diff = Mathf.Max(0, lead.FollowUpDueDay - state.CurrentDay);
+                string remainStr = diff > 0 ? $"còn {diff} ngày" : "đến hạn hôm nay";
+                string focus = string.IsNullOrWhiteSpace(lead.ClientObjectionFocus)
+                    ? "Hiệu quả & ngân sách"
+                    : lead.ClientObjectionFocus.Trim();
+
+                GameObject row = CreateRoundedPanel($"FollowUp_{lead.Id}", _meetingsListContainer, new Color(0.14f, 0.12f, 0.08f, 0.96f));
+                AddLayoutHeight(row, 122f);
+
+                Text t1 = CreateLabel("T1", row.transform, $"{lead.ContactName} — {lead.CompanyName}", 17, TextAnchor.MiddleLeft, TextPrimary);
+                t1.fontStyle = FontStyle.Bold;
+                t1.resizeTextForBestFit = true;
+                t1.resizeTextMinSize = 13;
+                t1.resizeTextMaxSize = 17;
+                RectTransform t1Rt = t1.rectTransform;
+                t1Rt.anchorMin = new Vector2(0f, 1f);
+                t1Rt.anchorMax = new Vector2(0.64f, 1f);
+                t1Rt.pivot = new Vector2(0f, 1f);
+                t1Rt.anchoredPosition = new Vector2(14f, -8f);
+                t1Rt.sizeDelta = new Vector2(-18f, 26f);
+
+                GameObject fuPill = CreateRoundedPanel("FollowUpPill", row.transform, WarningAmber);
+                RectTransform fpRt = fuPill.GetComponent<RectTransform>();
+                fpRt.anchorMin = new Vector2(0.65f, 1f);
+                fpRt.anchorMax = new Vector2(1f, 1f);
+                fpRt.pivot = new Vector2(1f, 1f);
+                fpRt.anchoredPosition = new Vector2(-12f, -8f);
+                fpRt.sizeDelta = new Vector2(-12f, 26f);
+
+                Text fuTxt = CreateLabel("FollowUpTxt", fuPill.transform, $"Hẹn B{roundNum}/{maxRounds} • N{lead.FollowUpDueDay}", 13, TextAnchor.MiddleCenter, TextPrimary);
+                fuTxt.fontStyle = FontStyle.Bold;
+                fuTxt.resizeTextForBestFit = true;
+                fuTxt.resizeTextMinSize = 10;
+                fuTxt.resizeTextMaxSize = 13;
+                StretchFull(fuTxt.rectTransform, 6f, 2f);
+
+                Text t2 = CreateLabel(
+                    "T2",
+                    row.transform,
+                    $"Gói: {GetScreenShortName(lead.ProposedScreen)} • {GetDurationShortLabel(lead.ProposedDuration)} • {SalesPipelineEngine.FormatVnd(lead.ProposedTotalVnd)}",
+                    14,
+                    TextAnchor.MiddleLeft,
+                    GoldAccent);
+                SetTopStretch(t2.rectTransform, 14f, -38f, 22f);
+
+                Text t3 = CreateLabel(
+                    "T3",
+                    row.transform,
+                    $"Mối quan tâm: {focus} • Tin cậy tích lũy: {lead.AccumulatedTrustScore}",
+                    14,
+                    TextAnchor.MiddleLeft,
+                    TextMuted);
+                SetTopStretch(t3.rectTransform, 14f, -62f, 22f);
+
+                Text t4 = CreateLabel(
+                    "T4",
+                    row.transform,
+                    $"Chờ gặp tiếp vào Ngày {lead.FollowUpDueDay} ({remainStr}) — Quán Café đối diện 789",
+                    14,
+                    TextAnchor.MiddleLeft,
+                    GoldAccent);
+                SetTopStretch(t4.rectTransform, 14f, -86f, 28f);
+            }
+
+            if (readyMeetings.Count == 0 && followUpMeetings.Count == 0)
             {
                 AddEmptyHint(_meetingsListContainer, "Chưa có lịch hẹn nào. Gửi Proposal ở Tab 3 để khách đồng ý gặp trực tiếp!");
             }
@@ -1799,6 +1956,19 @@ namespace PRJ3.UI
             return screenId.ToString();
         }
 
+        private static string GetLeadStatusVi(SalesLead lead)
+        {
+            if (lead == null) return string.Empty;
+            if (lead.Status == LeadStatus.FollowUpScheduled)
+            {
+                int maxRounds = Mathf.Max(1, lead.MaxRoundsRequired);
+                int roundNum = Mathf.Clamp(lead.MeetingRound, 1, maxRounds);
+                return $"Hẹn B{roundNum}/{maxRounds} • N{lead.FollowUpDueDay}";
+            }
+
+            return GetLeadStatusVi(lead.Status);
+        }
+
         private static string GetLeadStatusVi(LeadStatus status)
         {
             switch (status)
@@ -1809,6 +1979,7 @@ namespace PRJ3.UI
                 case LeadStatus.WantsEmail: return "Xin Email";
                 case LeadStatus.ProposalSent: return "Đã gửi giá";
                 case LeadStatus.MeetingBooked: return "Đã hẹn gặp";
+                case LeadStatus.FollowUpScheduled: return "Hẹn gặp lại";
                 case LeadStatus.ContractSigned: return "Đã ký HĐ";
                 case LeadStatus.Lost: return "Mất khách";
                 default: return status.ToString();
@@ -1826,6 +1997,7 @@ namespace PRJ3.UI
                 case LeadStatus.WantsEmail: return CyanAccent;
                 case LeadStatus.ProposalSent: return WarningAmber;
                 case LeadStatus.MeetingBooked: return new Color(0.52f, 0.34f, 0.86f, 1f);
+                case LeadStatus.FollowUpScheduled: return WarningAmber;
                 case LeadStatus.ContractSigned: return SuccessGreen;
                 default: return NeutralBtn;
             }

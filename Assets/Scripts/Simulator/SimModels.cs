@@ -41,7 +41,11 @@ namespace PRJ3.Simulator
         Tower789GroundToBasement = 17,
         GasStation = 18,
         ConvenienceStore789 = 19,
-        PhoShop789 = 20
+        PhoShop789 = 20,
+        GymTreadmill = 21,
+        GymBenchPress = 22,
+        GymDumbbellCurl = 23,
+        GymPullUp = 24
     }
 
     /// <summary>
@@ -55,7 +59,11 @@ namespace PRJ3.Simulator
         BrushAndWash = 2,
         EatPho = 3,
         PutOnHelmet = 4,
-        TakeOffHelmet = 5
+        TakeOffHelmet = 5,
+        GymTreadmillRun = 6,
+        GymBenchPress = 7,
+        GymDumbbellCurl = 8,
+        GymPullUp = 9
     }
 
     /// <summary>
@@ -139,7 +147,18 @@ namespace PRJ3.Simulator
         ProposalSent,
         MeetingBooked,
         ContractSigned,
-        Lost
+        Lost,
+        FollowUpScheduled = 8
+    }
+
+    /// <summary>
+    /// Resolution outcome of a face-to-face Goldmoon DOOH client meeting round.
+    /// </summary>
+    public enum MeetingOutcomeKind
+    {
+        Signed = 0,
+        FollowUpScheduled = 1,
+        Rejected = 2
     }
 
     /// <summary>
@@ -225,6 +244,11 @@ namespace PRJ3.Simulator
         public int MeetingDay;
         public float MeetingHour;
         public bool MeetingPitchDone;
+        public int MeetingRound = 1;
+        public int MaxRoundsRequired = 2;
+        public int AccumulatedTrustScore = 0;
+        public int FollowUpDueDay = 0;
+        public string ClientObjectionFocus = string.Empty;
     }
 
     /// <summary>
@@ -265,6 +289,7 @@ namespace PRJ3.Simulator
         public bool Showered;
         public bool AteDinner;
         public bool WashedDishes;
+        public bool WorkedOutGym;
 
         public bool IsMorningRoutineComplete => AteMorningSausage && BrushedAndWashed;
         public bool IsEveningRoutineComplete => CookedDinner && Showered && AteDinner && WashedDishes;
@@ -284,6 +309,7 @@ namespace PRJ3.Simulator
             Showered = false;
             AteDinner = false;
             WashedDishes = false;
+            WorkedOutGym = false;
         }
     }
 
@@ -312,7 +338,7 @@ namespace PRJ3.Simulator
     }
 
     /// <summary>
-    /// One conversational turn in a 3-turn choice-based client meeting at the café.
+    /// One conversational turn in a multi-turn (5-turn) choice-based client meeting at the café.
     /// </summary>
     [Serializable]
     public class MeetingDialogueTurn
@@ -359,6 +385,10 @@ namespace PRJ3.Simulator
         public string LeaveReasonToday;
         public int LeaveDaysUsedThisMonth;
         public bool IsWearingHelmet;
+        public float Stamina = 100f;
+        public float FitnessExp = 0f;
+        public int FitnessLevel = 1;
+        public int GymWorkoutsThisMonth = 0;
         public DailyChecklist Today = new DailyChecklist();
         public List<SalesLead> Leads = new List<SalesLead>();
         public List<ActiveLedContract> Contracts = new List<ActiveLedContract>();

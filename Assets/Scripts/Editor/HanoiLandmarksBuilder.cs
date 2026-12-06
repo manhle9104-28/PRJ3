@@ -716,14 +716,16 @@ namespace PRJ3.Editor
                     pal);
             }
 
-            float[] eastLeg4Zs = { -135.0f, -124.5f, -114.0f, -104.2f, -83.5f };
+            // Keep East side of Phố Phú Đô Leg 4 clear across Z in [-131, -101] for spacious Phú Đô Fitness & Gym!
+            float[] eastLeg4Zs = { -139.0f, -83.5f };
             for (int i = 0; i < eastLeg4Zs.Length; i++)
             {
                 float z = eastLeg4Zs[i];
                 float hE = 11.8f + ((i * 5 + 2) % 4) * 1.3f;
+                string suffix = i == 0 ? "E1" : "E5";
                 BuildVietnameseTubeHouse(
                     village.transform,
-                    $"PhuDo_Leg4_TubeHouse_E{i + 1}",
+                    $"PhuDo_Leg4_TubeHouse_{suffix}",
                     new Vector3(gateX + 15.8f, 0f, z),
                     -90f, // face West toward Phố Phú Đô Leg 4
                     new Vector3(7.8f, hE, 9.0f),
@@ -732,9 +734,9 @@ namespace PRJ3.Editor
                     pal);
             }
 
-            // Village shade trees flanking Phố Phú Đô Leg 4 outside the gate & clear of Petrolimex apron
+            // Village shade trees flanking Phố Phú Đô Leg 4 outside the gate & clear of Phú Đô Gym & Petrolimex apron
             BuildLowPolyTree(village.transform, "PhuDo_GateTree_SW", new Vector3(gateX - 10.6f, 0f, gateZ - 8.5f), 0.96f, pal, false);
-            BuildLowPolyTree(village.transform, "PhuDo_GateTree_SE", new Vector3(gateX + 10.6f, 0f, gateZ - 8.5f), 1.00f, pal, false);
+            BuildLowPolyTree(village.transform, "PhuDo_GateTree_SE", new Vector3(gateX + 10.6f, 0f, gateZ - 4.5f), 1.00f, pal, false);
             BuildLowPolyTree(village.transform, "PhuDo_GateTree_NW", new Vector3(gateX - 10.6f, 0f, gateZ + 11.5f), 1.02f, pal, false);
             BuildLowPolyTree(village.transform, "PhuDo_GateTree_NE", new Vector3(gateX + 10.6f, 0f, gateZ + 11.5f), 0.96f, pal, false);
         }

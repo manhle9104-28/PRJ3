@@ -403,13 +403,26 @@ namespace PRJ3.Simulator
                     {
                         state.PerformLunchRest();
                     }
-                    else if (state.Thirst < 85f)
+                    else if (state.Thirst < 55f)
                     {
                         state.PerformDrinkWater();
                     }
                     else
                     {
-                        ClientMeetingOpenRequested?.Invoke();
+                        SalesLead waitingFollowUp = state.GetNextFollowUpLeadWaiting();
+                        if (waitingFollowUp != null)
+                        {
+                            int nextRound = waitingFollowUp.MeetingRound > 0 ? waitingFollowUp.MeetingRound : 2;
+                            state.ShowToast($"Hẹn gặp lại {waitingFollowUp.CompanyName} (Buổi {nextRound}) vào Ngày {waitingFollowUp.FollowUpDueDay}!");
+                        }
+                        else if (state.Thirst < 85f)
+                        {
+                            state.PerformDrinkWater();
+                        }
+                        else
+                        {
+                            ClientMeetingOpenRequested?.Invoke();
+                        }
                     }
                     break;
 
@@ -461,6 +474,13 @@ namespace PRJ3.Simulator
 
                 case StationType.PhoShop789:
                     PhoShopOpenRequested?.Invoke();
+                    break;
+
+                case StationType.GymTreadmill:
+                case StationType.GymBenchPress:
+                case StationType.GymDumbbellCurl:
+                case StationType.GymPullUp:
+                    state.PerformGymWorkout(stationType, out _);
                     break;
             }
         }
@@ -749,7 +769,8 @@ namespace PRJ3.Simulator
                     SalesLead meetingLead = state.GetBookableMeetingLeadNow();
                     if (meetingLead != null)
                     {
-                        prompt = $"Gặp khách hàng: {meetingLead.ContactName} [E]";
+                        int round = meetingLead.MeetingRound > 0 ? meetingLead.MeetingRound : 1;
+                        prompt = $"Gặp khách: {meetingLead.ContactName} (Buổi {round}) [E]";
                         priority = 11;
                         return true;
                     }
@@ -759,10 +780,24 @@ namespace PRJ3.Simulator
                         priority = 9;
                         return true;
                     }
+                    if (state.Thirst < 55f)
+                    {
+                        prompt = "Uống nước giải khát tại Quán Café (+45% Khát) [E]";
+                        priority = state.Thirst < 30f ? 10 : 7;
+                        return true;
+                    }
+                    SalesLead waitingFollowUp = state.GetNextFollowUpLeadWaiting();
+                    if (waitingFollowUp != null)
+                    {
+                        int nextRound = waitingFollowUp.MeetingRound > 0 ? waitingFollowUp.MeetingRound : 2;
+                        prompt = $"Hẹn gặp lại {waitingFollowUp.CompanyName} (Buổi {nextRound}) vào Ngày {waitingFollowUp.FollowUpDueDay} [E]";
+                        priority = 6;
+                        return true;
+                    }
                     if (state.Thirst < 85f)
                     {
                         prompt = "Uống nước giải khát tại Quán Café (+45% Khát) [E]";
-                        priority = state.Thirst < 30f ? 10 : 6;
+                        priority = 6;
                         return true;
                     }
                     return false;
@@ -841,6 +876,26 @@ namespace PRJ3.Simulator
                 case StationType.PhoShop789:
                     prompt = "Quán Phở Bò 789 — Ăn Phở nóng (45,000 đ) [E]";
                     priority = (state.Hunger < 40f || state.IsLunchBreak) ? 10 : 7;
+                    return true;
+
+                case StationType.GymTreadmill:
+                    prompt = "Chạy máy Cardio (+Sức bền) [E]";
+                    priority = 9;
+                    return true;
+
+                case StationType.GymBenchPress:
+                    prompt = "Đẩy tạ đòn nằm (+Thể hình) [E]";
+                    priority = 9;
+                    return true;
+
+                case StationType.GymDumbbellCurl:
+                    prompt = "Tập tạ đơn tay trước (+Thể lực) [E]";
+                    priority = 9;
+                    return true;
+
+                case StationType.GymPullUp:
+                    prompt = "Hít xà đơn (+Sức bền/Lưng) [E]";
+                    priority = 9;
                     return true;
             }
 
@@ -951,6 +1006,11 @@ namespace PRJ3.Simulator
                 case StationType.PhoShop789:
                 case StationType.WaterDispenser:
                     return 3.2f;
+                case StationType.GymTreadmill:
+                case StationType.GymBenchPress:
+                case StationType.GymDumbbellCurl:
+                case StationType.GymPullUp:
+                    return 2.4f;
                 default:
                     return 0.5f;
             }
@@ -1001,6 +1061,10 @@ namespace PRJ3.Simulator
                 case StationType.GasStation: return "Cây xăng Lê Quang Đạo";
                 case StationType.ConvenienceStore789: return "Cửa hàng Tạp hóa 789";
                 case StationType.PhoShop789: return "Quán Phở Bò 789";
+                case StationType.GymTreadmill: return "Máy chạy bộ Cardio";
+                case StationType.GymBenchPress: return "Giàn đẩy tạ đòn nằm";
+                case StationType.GymDumbbellCurl: return "Khu tạ đơn tay trước";
+                case StationType.GymPullUp: return "Khung hít xà đơn";
                 default: return type.ToString();
             }
         }

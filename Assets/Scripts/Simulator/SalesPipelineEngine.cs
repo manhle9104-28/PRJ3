@@ -183,7 +183,20 @@ namespace PRJ3.Simulator
             "Bên mình bán hàng theo tệp quen, không chạy biển LED ngoài trời đâu em.",
             "Anh đang bận lắm, lúc khác nhé em.",
             "Mấy hôm nay nhiều bạn sale gọi quá, bên chị tạm thời chưa cần đâu.",
-            "Để sang quý sau tính em nhé, giờ bên anh chưa triển khai OOH."
+            "Để sang quý sau tính em nhé, giờ bên anh chưa triển khai OOH.",
+            "Bên anh cần trình sếp duyệt từ đầu năm cơ.",
+            "Đang cắt giảm chi phí OOH quý này em ơi.",
+            "Bên chị đang có agency quen lo mảng biển bảng rồi em nhé.",
+            "Sếp đang siết chặt chi phí truyền thông lắm em, chưa chạy LED đâu."
+        };
+
+        private static readonly string[] ObjectionFocuses =
+        {
+            "Ngân sách & ROI",
+            "Trình Ban Giám Đốc duyệt",
+            "So sánh đối thủ giá rẻ hơn",
+            "Cam kết lưu lượng & nghiệm thu",
+            "Điều khoản công nợ & pháp lý"
         };
 
         private static readonly string[] PositiveZaloReplies =
@@ -393,6 +406,8 @@ namespace PRJ3.Simulator
 
                 long clientMaxBudget = GenerateRealisticBudgetVnd(industry, fitScore);
                 LedScreenId defaultScreen = SuggestStarterScreen(clientMaxBudget);
+                int maxRounds = DetermineMaxRoundsRequired(industry, title, fitScore);
+                string objectionFocus = PickClientObjectionFocus(industry);
 
                 result[i] = new SalesLead
                 {
@@ -412,7 +427,12 @@ namespace PRJ3.Simulator
                     ClientMaxBudgetVnd = clientMaxBudget,
                     MeetingDay = 0,
                     MeetingHour = 0f,
-                    MeetingPitchDone = false
+                    MeetingPitchDone = false,
+                    MeetingRound = 1,
+                    MaxRoundsRequired = maxRounds,
+                    AccumulatedTrustScore = 0,
+                    FollowUpDueDay = 0,
+                    ClientObjectionFocus = objectionFocus
                 };
             }
 
@@ -441,17 +461,17 @@ namespace PRJ3.Simulator
                 return true;
             }
 
-            // Realistic cold-call odds: ~17% base, ~10% low-fit to ~25% high-fit (~75%–90% rejections).
-            float fitAdjustment = (lead.DoohFitScore - 0.55f) * 0.22f;
-            float clampedMood = Mathf.Clamp(moodBonus, -0.05f, 0.06f);
-            float successChance = Mathf.Clamp(0.17f + fitAdjustment + clampedMood, 0.09f, 0.27f);
+            // Realistic cold-call odds: ~12% base, ~6% low-fit to ~19% high-fit (~81%–94% rejections).
+            float fitAdjustment = (lead.DoohFitScore - 0.58f) * 0.19f;
+            float clampedMood = Mathf.Clamp(moodBonus, -0.03f, 0.03f);
+            float successChance = Mathf.Clamp(0.12f + fitAdjustment + clampedMood, 0.06f, 0.19f);
 
-            // Soft streak protection only after many consecutive misses on strong DOOH industries
-            // so average acceptance stays authentic (~18-23%) without extreme bad-luck soft-locks.
-            if (_consecutiveColdCallRejections >= 8 && lead.DoohFitScore >= 0.70f)
+            // Gentle soft pity protection only after 11 consecutive misses on strong DOOH industries (>= 0.72f)
+            // so average acceptance stays realistically tough yet never soft-locks.
+            if (_consecutiveColdCallRejections >= 11 && lead.DoohFitScore >= 0.72f)
             {
-                float pityBoost = (_consecutiveColdCallRejections - 7) * 0.07f;
-                successChance = Mathf.Clamp(successChance + pityBoost, 0.09f, 0.50f);
+                float pityBoost = (_consecutiveColdCallRejections - 10) * 0.06f;
+                successChance = Mathf.Clamp(successChance + pityBoost, 0.06f, 0.42f);
             }
 
             bool interested = _rng.NextDouble() < successChance;
@@ -513,6 +533,16 @@ namespace PRJ3.Simulator
                 return false;
             }
 
+            bool alreadyRevisedOnce = lead.Status == LeadStatus.ProposalSent;
+            if (lead.MaxRoundsRequired < 1)
+            {
+                lead.MaxRoundsRequired = DetermineMaxRoundsRequired(lead.Industry, lead.RoleTitle, lead.DoohFitScore);
+            }
+            if (string.IsNullOrWhiteSpace(lead.ClientObjectionFocus))
+            {
+                lead.ClientObjectionFocus = PickClientObjectionFocus(lead.Industry);
+            }
+
             long safeProposed = Math.Max(10_000_000L, proposedTotalVnd);
             lead.ProposedScreen = screen;
             lead.ProposedDuration = duration;
@@ -526,63 +556,80 @@ namespace PRJ3.Simulator
             double ratioToBudget = (double)safeProposed / clientBudget;
             double ratioToRecommended = (double)safeProposed / Math.Max(1L, recommendedTotal);
 
-            // Case 1: Way above client budget — give clear Vietnamese negotiation cue.
-            if (ratioToBudget > 1.22d)
+            // Case 1: Way above client budget — firm pushback with Vietnamese budget cue.
+            if (ratioToBudget > 1.15d)
             {
                 lead.Status = LeadStatus.ProposalSent;
                 long hintBudget = RoundToNearestTenMillion(clientBudget);
                 clientReply =
-                    $"Giá {FormatVnd(safeProposed)} cho màn {screenInfo.DisplayName} ({durationLabel}) vượt ngân sách bên mình (tối đa tầm {FormatVndShort(hintBudget)}). Em đổi sang màn nhỏ hơn, gói ngắn hơn hoặc giảm giá rồi gửi lại nhé!";
+                    $"Giá {FormatVnd(safeProposed)} cho màn {screenInfo.DisplayName} ({durationLabel}) vượt quá hạn mức ngân sách bên mình (tối đa tầm {FormatVndShort(hintBudget)}). Em đổi sang màn nhỏ hơn, gói ngắn hơn hoặc giảm giá rồi gửi lại nhé!";
                 lead.LastReplyText = clientReply;
                 return false;
             }
 
-            // Case 2: Marked up above standard pricing — most clients push back unless wealthy + great fit.
-            if (ratioToRecommended > 1.06d)
+            // Case 2: Marked up above standard pricing (> 1.03x) — tight B2B procurement scrutiny.
+            if (ratioToRecommended > 1.03d)
             {
-                bool wealthyAccept = ratioToBudget <= 0.72d && lead.DoohFitScore >= 0.84f && _rng.NextDouble() < 0.55d;
+                bool wealthyAccept = ratioToBudget <= 0.65d && lead.DoohFitScore >= 0.88f && _rng.NextDouble() < 0.25d;
                 if (!wealthyAccept)
                 {
                     lead.Status = LeadStatus.ProposalSent;
                     clientReply =
-                        $"Bên mình thấy mức {FormatVnd(safeProposed)} hơi cao so với mặt bằng thị trường. Em điều chỉnh về Giá chuẩn hoặc xin chiết khấu -5% đến -15% rồi gửi lại để mình chốt lịch gặp nhé!";
+                        $"Phòng mua hàng bên mình kiểm tra thấy mức {FormatVnd(safeProposed)} đang cao hơn mặt bằng báo giá chuẩn. Em điều chỉnh sát Giá chuẩn hoặc xin chiết khấu -5% đến -15% rồi gửi lại để mình xem xét hẹn gặp buổi đầu nhé!";
                     lead.LastReplyText = clientReply;
                     return false;
                 }
             }
 
-            // Case 3: Slightly tight against budget (1.03..1.22) — chance to ask for small discount.
-            if (ratioToBudget > 1.03d)
+            // Case 3: Above client budget (> 1.00x) — push back tightly unless razor-close & high-fit.
+            if (ratioToBudget > 1.00d)
             {
-                double closeAnywayChance = lead.DoohFitScore >= 0.80f ? 0.45d : 0.20d;
-                if (_rng.NextDouble() >= closeAnywayChance)
+                bool tightAccept = ratioToBudget <= 1.03d && lead.DoohFitScore >= 0.85f && _rng.NextDouble() < 0.20d;
+                if (!tightAccept)
                 {
                     lead.Status = LeadStatus.ProposalSent;
                     clientReply =
-                        $"Vị trí {screenInfo.DisplayName} rất đẹp nhưng giá {FormatVnd(safeProposed)} hơi căng ngân sách. Em bớt thêm khoảng 5%–15% hoặc rút ngắn thời hạn chút là bên mình gặp ký ngay!";
+                        $"Vị trí {screenInfo.DisplayName} đẹp nhưng tổng {FormatVnd(safeProposed)} vượt trần ngân sách quý này của bên mình. Em giảm thêm 5%–15% hoặc rút ngắn gói rồi gửi lại để mình sắp lịch gặp buổi đầu trao đổi nhé!";
                     lead.LastReplyText = clientReply;
                     return false;
                 }
             }
 
-            // Accepted -> schedule client meeting at a non-sleep hour (08:30..21:30).
-            // Player can also meet at ClientMeetingCafe any time except sleep (23:30..06:30).
+            // Case 4: Even on a reasonable first offer, ~25% of real Vietnamese B2B buyers ask for a package/price tweak.
+            if (!alreadyRevisedOnce && _rng.NextDouble() < 0.25d)
+            {
+                lead.Status = LeadStatus.ProposalSent;
+                clientReply =
+                    $"Báo giá màn {screenInfo.DisplayName} ({FormatVnd(safeProposed)}) bên mình thấy tạm ổn, nhưng phòng mua hàng còn băn khoăn mục '{lead.ClientObjectionFocus}'. Em cân đối điều chỉnh nhẹ gói hoặc chiết khấu thêm khoảng 5% rồi gửi lại bản cập nhật trước khi hẹn gặp nhé!";
+                lead.LastReplyText = clientReply;
+                return false;
+            }
+
+            // Accepted -> schedule Round 1 discovery/consultation meeting (NOT an instant contract signing!).
             int safeDay = Mathf.Clamp(currentDay, 1, GoldmoonGameState.TotalDaysInMonth);
-            if (currentHour < 20.5f)
+            if (currentHour < 20.5f || safeDay >= GoldmoonGameState.TotalDaysInMonth)
             {
                 lead.MeetingDay = safeDay;
                 lead.MeetingHour = Mathf.Clamp(currentHour + 1.25f, 8.5f, 21.5f);
+                lead.Status = LeadStatus.MeetingBooked;
             }
             else
             {
                 lead.MeetingDay = Math.Min(safeDay + 1, GoldmoonGameState.TotalDaysInMonth);
                 lead.MeetingHour = 10.0f;
+                lead.Status = LeadStatus.FollowUpScheduled;
             }
 
-            lead.Status = LeadStatus.MeetingBooked;
+            lead.MeetingRound = 1;
+            lead.FollowUpDueDay = lead.MeetingDay;
+            lead.MeetingPitchDone = false;
+
             string meetingTimeStr = FormatHour(lead.MeetingHour);
+            string roundsNote = lead.MaxRoundsRequired >= 3
+                ? "Bên mình cần làm việc kỹ qua nhiều vòng trước khi trình Ban Giám Đốc duyệt."
+                : "Mình gặp trao đổi kỹ nhu cầu, đối chiếu hiệu quả rồi mới tính bước chốt tiếp theo nhé.";
             clientReply =
-                $"Báo giá màn {screenInfo.DisplayName} gói {durationLabel} ({FormatVnd(safeProposed)}) hợp lý đấy em! Hẹn em tại Quán Cafe (dự kiến ngày {lead.MeetingDay} lúc {meetingTimeStr}, hoặc ra gặp luôn lúc nào cũng được trừ giờ ngủ) để chốt ký hợp đồng nhé!";
+                $"Báo giá sơ bộ màn {screenInfo.DisplayName} gói {durationLabel} ({FormatVnd(safeProposed)}) tạm ổn đấy em. Hẹn em tại Quán Cafe (Ngày {lead.MeetingDay} lúc {meetingTimeStr}, hoặc ra gặp trong ngày ngoài giờ ngủ) để gặp buổi đầu trao đổi nhu cầu & vị trí! {roundsNote}";
             lead.LastReplyText = clientReply;
             return true;
         }
@@ -707,6 +754,57 @@ namespace PRJ3.Simulator
                 default:
                     return "phương án quảng cáo DOOH LED của Goldmoon Media";
             }
+        }
+
+        private int DetermineMaxRoundsRequired(IndustryType industry, string roleTitle, float fitScore)
+        {
+            bool isExecutiveOrOwner = IsExecutiveOrOwnerRole(roleTitle);
+            bool isCautiousCorporate =
+                industry == IndustryType.RealEstate ||
+                industry == IndustryType.BankingFinance ||
+                industry == IndustryType.Automotive;
+
+            double roll = _rng.NextDouble();
+
+            // Rare ~15% 1-round fast-track ONLY for strong-fit executives/owners (still requires >= 9/10 to close!).
+            if (fitScore >= 0.86f && isExecutiveOrOwner)
+            {
+                if (roll < 0.15d)
+                {
+                    return 1;
+                }
+
+                return roll < 0.75d ? 2 : 3;
+            }
+
+            // Large/cautious corporate/bank/real-estate buyers lean slightly more toward 3-round BGD approval.
+            double twoRoundCutoff = isCautiousCorporate ? 0.65d : 0.75d;
+            return roll < twoRoundCutoff ? 2 : 3;
+        }
+
+        private static bool IsExecutiveOrOwnerRole(string roleTitle)
+        {
+            if (string.IsNullOrWhiteSpace(roleTitle))
+            {
+                return false;
+            }
+
+            return roleTitle.IndexOf("CMO", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   roleTitle.IndexOf("Director", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   roleTitle.IndexOf("Head", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   roleTitle.IndexOf("Giám đốc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   roleTitle.IndexOf("Chủ thương hiệu", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private string PickClientObjectionFocus(IndustryType industry)
+        {
+            // Slight realistic weighting by industry while covering all 5 Vietnamese B2B focuses.
+            if ((industry == IndustryType.BankingFinance || industry == IndustryType.RealEstate) && _rng.NextDouble() < 0.45d)
+            {
+                return _rng.NextDouble() < 0.55d ? ObjectionFocuses[1] : ObjectionFocuses[4];
+            }
+
+            return ObjectionFocuses[_rng.Next(ObjectionFocuses.Length)];
         }
 
         private string PickUniqueCompany(string[] pool, HashSet<string> used)

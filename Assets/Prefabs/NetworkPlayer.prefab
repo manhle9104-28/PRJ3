@@ -47,7 +47,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 1874662349
+  GlobalObjectIdHash: 3109937981
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -80,13 +80,13 @@ CharacterController:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Height: 1.75
-  m_Radius: 0.34
+  m_Height: 1.72
+  m_Radius: 0.28
   m_SlopeLimit: 45
   m_StepOffset: 0.35
   m_SkinWidth: 0.04
   m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0.875, z: 0}
+  m_Center: {x: 0, y: 0.86, z: 0}
 --- !u!114 &1485731818233385686
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -164,7 +164,7 @@ MonoBehaviour:
   walkSpeed: 4.5
   sprintSpeed: 7.2
   gravity: -18
-  standingEyeHeight: 1.62
+  standingEyeHeight: 1.6
   seatedEyeHeight: 1.18
   lookSensitivity: 0.16
   scooterInteractRadius: 3.2

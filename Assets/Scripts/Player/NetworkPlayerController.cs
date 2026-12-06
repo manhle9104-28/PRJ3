@@ -51,12 +51,15 @@ namespace PRJ3.Player
         public StylizedCharacterRig ThirdPersonCharacterRig => _characterRig;
         public bool IsCrashTumbling => _isCrashTumbling;
         public bool IsMountTransitioning => _mountTransitionMode != MountTransitionMode.None;
+        public bool IsGrounded => _characterController != null && _characterController.isGrounded;
+        public bool IsJumping => _verticalVelocity > 0.35f && !IsGrounded;
+        public bool IsPerformingGymWorkout => _gymWorkoutActive;
 
         [Header("Locomotion")]
         [SerializeField] private float walkSpeed = 4.5f;
         [SerializeField] private float sprintSpeed = 7.2f;
         [SerializeField] private float gravity = -18f;
-        [SerializeField] private float standingEyeHeight = 1.62f;
+        [SerializeField] private float standingEyeHeight = 1.60f;
         [SerializeField] private float seatedEyeHeight = 1.18f;
         [SerializeField] private float lookSensitivity = 0.16f;
         [SerializeField] private float scooterInteractRadius = 3.2f;
@@ -68,6 +71,13 @@ namespace PRJ3.Player
         [SerializeField] private float crashTumbleDuration = 1.8f;
 
         private const float DriveSendInterval = 1f / 30f;
+        private const float JumpHeightMeters = 1.15f;
+        private const float JumpStaminaCost = 12f;
+        private const float JumpCoyoteTime = 0.10f;
+        private const float SprintStaminaDrainPerSec = 18f;
+        private const float PushScooterStaminaDrainPerSec = 7f;
+        private const float SprintExhaustThreshold = 2f;
+        private const float SprintRecoverThreshold = 15f;
 
         private enum MountTransitionMode
         {
@@ -103,6 +113,18 @@ namespace PRJ3.Player
         private float _riderLookPitch;
         private float _verticalVelocity;
         private float _lastMoveSpeedNormalized;
+        private float _lastGroundedTime = -10f;
+        private bool _wasGroundedLastFrame = true;
+        private bool _jumpedThisAirborne;
+        private float _peakFallSpeed;
+        private float _landingDipOffset;
+        private float _landingDipVelocity;
+        private bool _sprintExhausted;
+
+        // 1P Gym workout camera & locomotion lock state
+        private bool _gymWorkoutActive;
+        private float _gymCamVerticalOffset;
+        private float _gymCamPitchOffset;
 
         private float _lastSteer;
         private float _lastThrottle;
@@ -157,6 +179,11 @@ namespace PRJ3.Player
 
         private void Awake()
         {
+            if (Mathf.Approximately(standingEyeHeight, 1.62f))
+            {
+                standingEyeHeight = 1.60f;
+            }
+
             _characterController = GetComponent<CharacterController>();
             ConfigureCharacterController(_characterController);
 
@@ -359,6 +386,10 @@ namespace PRJ3.Player
             // While seated in a café client meeting (or smoothly standing back up), lock street locomotion
             if (IsSittingAtCafe || _cafeStandTransitionActive)
             {
+                if (IsSittingAtCafe)
+                {
+                    GoldmoonGameState.Instance?.RegenerateStamina(Time.deltaTime, isIdle: true);
+                }
                 CanMountNearbyScooter = false;
                 CanPushNearbyScooter = false;
                 InteractPromptText = string.Empty;
@@ -372,10 +403,15 @@ namespace PRJ3.Player
                 return;
             }
 
+            if (_gymWorkoutActive && (_handsRig == null || !_handsRig.IsPlayingActionAnimation || !FirstPersonHandsRig.IsGymActionAnim(_handsRig.ActiveActionAnim)))
+            {
+                _gymWorkoutActive = false;
+            }
+
             RefreshNearestStation();
 
             // [F] key toggles "Dắt xe" push mode; [H] key toggles motorbike helmet (New Input System ONLY)
-            if (!input.IsUiOverlayBlockingGameplay && !IsTypingInInputField())
+            if (!_gymWorkoutActive && !input.IsUiOverlayBlockingGameplay && !IsTypingInInputField())
             {
                 Keyboard kb = Keyboard.current;
                 if (kb != null)
@@ -392,7 +428,7 @@ namespace PRJ3.Player
                 }
             }
 
-            if (input.ConsumeInteractPressed())
+            if (!_gymWorkoutActive && input.ConsumeInteractPressed())
             {
                 bool handledByStation = false;
                 if (NearestStation != null)
@@ -593,10 +629,20 @@ namespace PRJ3.Player
 
                 if (IsOwner)
                 {
+                    float targetGymY = (_gymWorkoutActive && _handsRig != null) ? _handsRig.GetGymCameraVerticalOffset() : 0f;
+                    float targetGymPitch = (_gymWorkoutActive && _handsRig != null) ? _handsRig.GetGymCameraPitchOffset() : 0f;
+                    float gymCamLerp = 1f - Mathf.Exp(-16f * Time.deltaTime);
+                    _gymCamVerticalOffset = Mathf.Lerp(_gymCamVerticalOffset, targetGymY, gymCamLerp);
+                    _gymCamPitchOffset = Mathf.Lerp(_gymCamPitchOffset, targetGymPitch, gymCamLerp);
+                    if (!_gymWorkoutActive && Mathf.Abs(_gymCamVerticalOffset) < 0.0005f) _gymCamVerticalOffset = 0f;
+                    if (!_gymWorkoutActive && Mathf.Abs(_gymCamPitchOffset) < 0.01f) _gymCamPitchOffset = 0f;
+
                     if (_cameraPivot != null)
                     {
-                        _cameraPivot.localPosition = new Vector3(0f, standingEyeHeight, 0f);
-                        _cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+                        float eyeY = standingEyeHeight + _landingDipOffset + _gymCamVerticalOffset;
+                        float effectivePitch = Mathf.Clamp(_pitch + _gymCamPitchOffset, -75f, 75f);
+                        _cameraPivot.localPosition = new Vector3(0f, eyeY, 0f);
+                        _cameraPivot.localRotation = Quaternion.Euler(effectivePitch, 0f, 0f);
                     }
 
                     if (_mountTransitionMode == MountTransitionMode.Dismounting)
@@ -649,6 +695,10 @@ namespace PRJ3.Player
                         if (_handsRig != null)
                         {
                             _handsRig.SetWalkingPose(_lastMoveSpeedNormalized, Time.time);
+                            if (_gymWorkoutActive && (!_handsRig.IsPlayingActionAnimation || !FirstPersonHandsRig.IsGymActionAnim(_handsRig.ActiveActionAnim)))
+                            {
+                                _gymWorkoutActive = false;
+                            }
                         }
                     }
                 }
@@ -715,6 +765,13 @@ namespace PRJ3.Player
                 // Gentle upward release lift as helmet slides off the head
                 float pullLift = Mathf.Sin(Mathf.Clamp01(p / 0.70f) * Mathf.PI) * -2.5f;
                 return Quaternion.Euler(pullLift * envelope, 0f, 0f);
+            }
+
+            if (_handsRig.ActiveActionAnim == FirstPersonActionAnimType.GymTreadmillRun)
+            {
+                // Subtle rhythmic running stride roll synced with treadmill footfalls
+                float strideRoll = Mathf.Sin(p * Mathf.PI * 14f) * 1.25f * envelope;
+                return Quaternion.Euler(0f, 0f, strideRoll);
             }
 
             return Quaternion.identity;
@@ -828,7 +885,7 @@ namespace PRJ3.Player
                 return false;
             }
 
-            if (_isCrashTumbling)
+            if (_isCrashTumbling || _gymWorkoutActive)
             {
                 return false;
             }
@@ -857,10 +914,17 @@ namespace PRJ3.Player
                 return;
             }
 
-            // Cancel any active camera arc, crash tumble, cafe sit, push mode, or hand action cleanly
+            // Cancel any active camera arc, crash tumble, cafe sit, push mode, gym workout, or hand action cleanly
             _mountTransitionMode = MountTransitionMode.None;
             _dismountTransitionScooter = null;
             _isCrashTumbling = false;
+            _gymWorkoutActive = false;
+            _gymCamVerticalOffset = 0f;
+            _gymCamPitchOffset = 0f;
+            _landingDipOffset = 0f;
+            _landingDipVelocity = 0f;
+            _jumpedThisAirborne = false;
+            _peakFallSpeed = 0f;
             _handsRig?.StopActionAnimation();
 
             if (IsSittingAtCafe || _cafeStandTransitionActive)
@@ -980,7 +1044,7 @@ namespace PRJ3.Player
         /// </summary>
         public bool TryToggleHelmet()
         {
-            if ((IsSpawned && !IsOwner) || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive)
+            if ((IsSpawned && !IsOwner) || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive || _gymWorkoutActive)
             {
                 return false;
             }
@@ -1005,7 +1069,7 @@ namespace PRJ3.Player
         /// </summary>
         public bool TryTogglePushScooter()
         {
-            if (!IsSpawned || !IsOwner || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive)
+            if (!IsSpawned || !IsOwner || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive || _gymWorkoutActive)
             {
                 return false;
             }
@@ -1056,6 +1120,9 @@ namespace PRJ3.Player
 
             _mountTransitionMode = MountTransitionMode.None;
             _dismountTransitionScooter = null;
+            _gymWorkoutActive = false;
+            _gymCamVerticalOffset = 0f;
+            _gymCamPitchOffset = 0f;
             _handsRig?.StopActionAnimation();
 
             PushedScooter = scooter;
@@ -1191,6 +1258,21 @@ namespace PRJ3.Player
             float kmh = PushedScooter.CurrentSpeedKmh.Value;
             CurrentScooterSpeedKmh = kmh;
             _lastMoveSpeedNormalized = Mathf.Clamp01(Mathf.Abs(kmh) / 8.6f);
+
+            GoldmoonGameState state = GoldmoonGameState.Instance;
+            if (state != null)
+            {
+                bool pushingMoving = Mathf.Abs(pushMove) > 0.08f || Mathf.Abs(kmh) > 0.25f;
+                if (pushingMoving)
+                {
+                    state.DrainStaminaContinuous(PushScooterStaminaDrainPerSec, Time.deltaTime);
+                }
+                else
+                {
+                    state.RegenerateStamina(Time.deltaTime, isIdle: true);
+                }
+            }
+
             CanMountNearbyScooter = false;
             CanPushNearbyScooter = false;
             InteractPromptText = "Thả xe [F] • Lên xe [E]";
@@ -1255,6 +1337,9 @@ namespace PRJ3.Player
             _mountTransitionMode = MountTransitionMode.None;
             _dismountTransitionScooter = null;
             _isCrashTumbling = false;
+            _gymWorkoutActive = false;
+            _gymCamVerticalOffset = 0f;
+            _gymCamPitchOffset = 0f;
             _cafeStandTransitionActive = false;
             _handsRig?.StopActionAnimation();
 
@@ -1603,7 +1688,7 @@ namespace PRJ3.Player
         /// </summary>
         public bool TryToggleMount()
         {
-            if (!IsSpawned || !IsOwner || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive)
+            if (!IsSpawned || !IsOwner || _isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive || _gymWorkoutActive)
             {
                 return false;
             }
@@ -1773,6 +1858,9 @@ namespace PRJ3.Player
             _pendingMountScooter = null;
             _mountTransitionMode = MountTransitionMode.None;
             _dismountTransitionScooter = null;
+            _gymWorkoutActive = false;
+            _gymCamVerticalOffset = 0f;
+            _gymCamPitchOffset = 0f;
             _lastThrottle = 0f;
             _lastBrake = 0f;
             _lastSteer = 0f;
@@ -1814,8 +1902,9 @@ namespace PRJ3.Player
 
             bool isHelmetAnim = animType == FirstPersonActionAnimType.PutOnHelmet ||
                                 animType == FirstPersonActionAnimType.TakeOffHelmet;
+            bool isGymAnim = FirstPersonHandsRig.IsGymActionAnim(animType);
 
-            if (_isCrashTumbling || IsSittingAtCafe)
+            if (_isCrashTumbling || IsSittingAtCafe || _cafeStandTransitionActive)
             {
                 return;
             }
@@ -1825,7 +1914,53 @@ namespace PRJ3.Player
                 return;
             }
 
+            if (isGymAnim)
+            {
+                _gymWorkoutActive = true;
+                _lastMoveSpeedNormalized = 0f;
+            }
+
             _handsRig.PlayActionAnimation(animType);
+        }
+
+        /// <summary>
+        /// Triggers an on-foot jump using coyote time (0.10s) and Stamina consumption (12 stamina).
+        /// Callable from Space bar, mobile NHẢY HUD button, or scripted verification hooks.
+        /// </summary>
+        public bool TryTriggerJump()
+        {
+            if ((IsSpawned && !IsOwner) || _characterController == null || !_characterController.enabled)
+            {
+                return false;
+            }
+
+            if (IsRiding || IsPushingScooter || IsSittingAtCafe || _cafeStandTransitionActive ||
+                _isCrashTumbling || _gymWorkoutActive || IsMountTransitioning)
+            {
+                return false;
+            }
+
+            bool withinCoyote = _characterController.isGrounded ||
+                                (!_jumpedThisAirborne && (Time.time - _lastGroundedTime) <= JumpCoyoteTime);
+            if (!withinCoyote)
+            {
+                return false;
+            }
+
+            GoldmoonGameState state = GoldmoonGameState.Instance;
+            if (state != null && !state.TryConsumeStamina(JumpStaminaCost))
+            {
+                state.ShowToast("Hết thể lực — nghỉ một chút để hồi phục!");
+                return false;
+            }
+
+            _verticalVelocity = Mathf.Sqrt(2f * Mathf.Abs(gravity) * JumpHeightMeters);
+            _jumpedThisAirborne = true;
+            _lastGroundedTime = -10f;
+            _wasGroundedLastFrame = false;
+            _peakFallSpeed = 0f;
+            _landingDipOffset = 0f;
+            return true;
         }
 
         private void UpdateWalking(GameInputBridge input)
@@ -1837,27 +1972,113 @@ namespace PRJ3.Player
 
             Vector2 look = input.LookDelta;
             _yaw += look.x * lookSensitivity;
-            _pitch = Mathf.Clamp(_pitch - look.y * lookSensitivity, -75f, 75f);
+            float pitchLimit = _gymWorkoutActive ? 45f : 75f;
+            _pitch = Mathf.Clamp(_pitch - look.y * lookSensitivity, -pitchLimit, pitchLimit);
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
 
-            Vector2 move = input.MoveInput;
-            float targetSpeed = input.SprintHeld ? sprintSpeed : walkSpeed;
-            Vector3 horizontalMove = (transform.right * move.x + transform.forward * move.y) * targetSpeed;
-
-            if (_characterController != null)
+            bool grounded = _characterController != null && _characterController.isGrounded;
+            if (grounded && _verticalVelocity <= 0.1f)
             {
-                if (_characterController.isGrounded && _verticalVelocity < 0f)
+                if (!_wasGroundedLastFrame && _peakFallSpeed > 2.2f)
+                {
+                    _landingDipOffset = -Mathf.Clamp((_peakFallSpeed - 2.0f) * 0.014f, 0.025f, 0.085f);
+                }
+
+                _lastGroundedTime = Time.time;
+                _jumpedThisAirborne = false;
+                _peakFallSpeed = 0f;
+                if (_verticalVelocity < 0f)
                 {
                     _verticalVelocity = -2f;
                 }
+            }
+            else if (!grounded && _verticalVelocity < 0f)
+            {
+                _peakFallSpeed = Mathf.Max(_peakFallSpeed, -_verticalVelocity);
+            }
+            _wasGroundedLastFrame = grounded;
 
+            _landingDipOffset = Mathf.SmoothDamp(_landingDipOffset, 0f, ref _landingDipVelocity, 0.085f);
+            if (Mathf.Abs(_landingDipOffset) < 0.0005f)
+            {
+                _landingDipOffset = 0f;
+            }
+
+            Vector3 horizontalMove;
+            if (_gymWorkoutActive)
+            {
+                // Gently lock locomotion & discard stray jump taps while performing a 1P Gym set
+                input.ConsumeJumpPressed();
+                horizontalMove = Vector3.zero;
+            }
+            else
+            {
+                if (!IsMountTransitioning && input.ConsumeJumpPressed())
+                {
+                    TryTriggerJump();
+                }
+
+                Vector2 move = input.MoveInput;
+                bool isMoving = move.sqrMagnitude > 0.04f;
+                GoldmoonGameState state = GoldmoonGameState.Instance;
+
+                if (state != null)
+                {
+                    if (state.Stamina <= SprintExhaustThreshold)
+                    {
+                        _sprintExhausted = true;
+                    }
+                    else if (state.Stamina >= SprintRecoverThreshold)
+                    {
+                        _sprintExhausted = false;
+                    }
+                }
+
+                bool wantsSprint = input.SprintHeld && isMoving;
+                bool canSprint = wantsSprint && !_sprintExhausted && (state == null || state.Stamina > SprintExhaustThreshold);
+                float fitnessSpeedBoost = state != null ? 1f + (Mathf.Max(1, state.FitnessLevel) - 1) * 0.03f : 1f;
+                float targetSpeed = canSprint ? (sprintSpeed * fitnessSpeedBoost) : walkSpeed;
+                horizontalMove = (transform.right * move.x + transform.forward * move.y) * targetSpeed;
+
+                if (state != null)
+                {
+                    if (canSprint)
+                    {
+                        state.DrainStaminaContinuous(SprintStaminaDrainPerSec, Time.deltaTime);
+                        if (state.Stamina <= SprintExhaustThreshold)
+                        {
+                            _sprintExhausted = true;
+                        }
+                    }
+                    else
+                    {
+                        bool isIdle = !isMoving && grounded;
+                        state.RegenerateStamina(Time.deltaTime, isIdle);
+                    }
+                }
+            }
+
+            if (_characterController != null)
+            {
                 _verticalVelocity += gravity * Time.deltaTime;
                 Vector3 velocity = horizontalMove + Vector3.up * _verticalVelocity;
-                _characterController.Move(velocity * Time.deltaTime);
+                CollisionFlags flags = _characterController.Move(velocity * Time.deltaTime);
+                if ((flags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f)
+                {
+                    _verticalVelocity = 0f;
+                }
             }
 
             _lastMoveSpeedNormalized = Mathf.Clamp01(horizontalMove.magnitude / sprintSpeed);
             CurrentScooterSpeedKmh = 0f;
+
+            if (_gymWorkoutActive)
+            {
+                CanMountNearbyScooter = false;
+                CanPushNearbyScooter = false;
+                InteractPromptText = string.Empty;
+                return;
+            }
 
             if (Time.time >= _nextScooterScanTime)
             {
@@ -1928,6 +2149,7 @@ namespace PRJ3.Player
             }
 
             CurrentScooterSpeedKmh = ActiveScooter.CurrentSpeedKmh.Value;
+            GoldmoonGameState.Instance?.RegenerateStamina(Time.deltaTime, isIdle: true);
             CanMountNearbyScooter = false;
             CanPushNearbyScooter = ActiveScooter.IsOutOfFuel;
             string activeBikeLabel = ResolveBikeDisplayLabel(ActiveScooter);
@@ -2108,6 +2330,9 @@ namespace PRJ3.Player
                 }
 
                 _wasLocallyRiding = true;
+                _gymWorkoutActive = false;
+                _gymCamVerticalOffset = 0f;
+                _gymCamPitchOffset = 0f;
                 _riderLookYaw = 0f;
                 _riderLookPitch = 0f;
                 _verticalVelocity = 0f;
@@ -2326,9 +2551,9 @@ namespace PRJ3.Player
                 return;
             }
 
-            cc.radius = 0.34f;
-            cc.height = 1.75f;
-            cc.center = new Vector3(0f, 0.875f, 0f);
+            cc.radius = 0.28f;
+            cc.height = 1.72f;
+            cc.center = new Vector3(0f, 0.86f, 0f);
             cc.stepOffset = 0.35f;
             cc.slopeLimit = 45f;
             cc.skinWidth = 0.04f;

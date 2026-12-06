@@ -24,6 +24,7 @@ namespace PRJ3.UI
         private static readonly Color BrakeAccentColor = new Color(0.84f, 0.26f, 0.26f, 0.94f);
         private static readonly Color InteractAccentColor = new Color(0.92f, 0.60f, 0.16f, 0.96f);
         private static readonly Color SprintAccentColor = new Color(0.24f, 0.54f, 0.78f, 0.90f);
+        private static readonly Color JumpAccentColor = new Color(0.16f, 0.68f, 0.50f, 0.92f);
         private static readonly Color DangerBtnColor = new Color(0.68f, 0.24f, 0.24f, 0.92f);
         private static readonly Color TextPrimaryColor = new Color(0.96f, 0.97f, 0.99f, 1f);
         private static readonly Color TextMutedColor = new Color(0.74f, 0.79f, 0.86f, 1f);
@@ -211,16 +212,19 @@ namespace PRJ3.UI
             hintRt.anchorMax = new Vector2(0f, 1f);
             hintRt.pivot = new Vector2(0f, 1f);
             hintRt.anchoredPosition = new Vector2(20f, -72f);
-            hintRt.sizeDelta = new Vector2(430f, 54f);
+            hintRt.sizeDelta = new Vector2(510f, 56f);
             _helpHintCard.GetComponent<Image>().raycastTarget = false;
 
             Text hintText = CreateLabel(
                 "HintText",
                 _helpHintCard.transform,
-                "WASD: Đi/Lái  •  Chuột phải: Nhìn  •  E: Tương tác/Xe\nSpace: Phanh  •  F: Dắt xe  •  P: Điện thoại",
+                "WASD: Đi/Lái • Space: Nhảy (đi bộ) / Phanh (lái xe) • E: Tương tác/Xe\nShift: Chạy • H: Đội mũ • F: Dắt xe • P: Điện thoại",
                 14,
                 TextAnchor.MiddleCenter,
                 TextPrimaryColor);
+            hintText.resizeTextForBestFit = true;
+            hintText.resizeTextMinSize = 11;
+            hintText.resizeTextMaxSize = 14;
             StretchFull(hintText.rectTransform, 10f, 4f);
             hintText.raycastTarget = false;
             _helpHintCard.SetActive(false);
@@ -392,19 +396,19 @@ namespace PRJ3.UI
             intRt.anchorMin = new Vector2(1f, 0f);
             intRt.anchorMax = new Vector2(1f, 0f);
             intRt.pivot = new Vector2(1f, 0f);
-            intRt.anchoredPosition = new Vector2(-42f, 250f);
+            intRt.anchoredPosition = new Vector2(-42f, 260f);
             intRt.sizeDelta = new Vector2(210f, 64f);
             interactBtn.onClick.AddListener(OnInteractClicked);
             _interactButtonObj.SetActive(false);
 
-            // Walking controls group (Sprint button)
+            // Walking controls group (Jump tap button + Sprint hold button; hides automatically when riding)
             _walkingControlsRoot = CreateUiObject("WalkingControls", parent);
             RectTransform walkRt = _walkingControlsRoot.GetComponent<RectTransform>();
             walkRt.anchorMin = new Vector2(1f, 0f);
             walkRt.anchorMax = new Vector2(1f, 0f);
             walkRt.pivot = new Vector2(1f, 0f);
             walkRt.anchoredPosition = new Vector2(-42f, 52f);
-            walkRt.sizeDelta = new Vector2(170f, 170f);
+            walkRt.sizeDelta = new Vector2(310f, 170f);
 
             GameObject sprintBtn = CreateHoldButton(
                 "SprintHoldBtn",
@@ -418,7 +422,21 @@ namespace PRJ3.UI
             sprintRt.anchorMax = new Vector2(1f, 0f);
             sprintRt.pivot = new Vector2(1f, 0f);
             sprintRt.anchoredPosition = Vector2.zero;
-            sprintRt.sizeDelta = new Vector2(142f, 142f);
+            sprintRt.sizeDelta = new Vector2(136f, 136f);
+
+            GameObject jumpBtn = CreateInstantTapButton(
+                "JumpBtn",
+                _walkingControlsRoot.transform,
+                "NHẢY",
+                24,
+                JumpAccentColor,
+                () => GameInputBridge.Instance?.QueueVirtualJump());
+            RectTransform jumpRt = jumpBtn.GetComponent<RectTransform>();
+            jumpRt.anchorMin = new Vector2(1f, 0f);
+            jumpRt.anchorMax = new Vector2(1f, 0f);
+            jumpRt.pivot = new Vector2(1f, 0f);
+            jumpRt.anchoredPosition = new Vector2(-152f, 6f);
+            jumpRt.sizeDelta = new Vector2(126f, 126f);
 
             // Riding controls group (Speedometer + Brake + Gas)
             _ridingControlsRoot = CreateUiObject("RidingControls", parent);
@@ -823,6 +841,20 @@ namespace PRJ3.UI
             return go;
         }
 
+        private GameObject CreateInstantTapButton(
+            string name,
+            Transform parent,
+            string caption,
+            int fontSize,
+            Color bgColor,
+            Action onPressed)
+        {
+            Button btn = CreateButton(name, parent, caption, fontSize, bgColor, out _);
+            InstantTapButtonHandler handler = btn.gameObject.AddComponent<InstantTapButtonHandler>();
+            handler.Configure(btn, onPressed);
+            return btn.gameObject;
+        }
+
         private InputField CreateInputField(string name, Transform parent, string placeholderText)
         {
             GameObject go = CreateRoundedPanel(name, parent, new Color(0.14f, 0.17f, 0.24f, 0.96f));
@@ -1089,6 +1121,55 @@ namespace PRJ3.UI
                 }
 
                 _onHeldChanged?.Invoke(false);
+            }
+        }
+
+        /// <summary>
+        /// Fires the action immediately on PointerDown for zero-latency mobile taps while still
+        /// honoring programmatic Button.onClick.Invoke() calls without double-firing on a touch click.
+        /// </summary>
+        private class InstantTapButtonHandler : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+        {
+            private Action _onPressed;
+            private bool _triggeredOnPointerDown;
+            private int _lastPointerUpFrame = -1;
+
+            public void Configure(Button button, Action onPressed)
+            {
+                _onPressed = onPressed;
+                if (button != null)
+                {
+                    button.onClick.AddListener(HandleButtonClick);
+                }
+            }
+
+            public void OnPointerDown(PointerEventData eventData)
+            {
+                _triggeredOnPointerDown = true;
+                _onPressed?.Invoke();
+            }
+
+            public void OnPointerUp(PointerEventData eventData)
+            {
+                _lastPointerUpFrame = Time.frameCount;
+            }
+
+            private void OnDisable()
+            {
+                _triggeredOnPointerDown = false;
+                _lastPointerUpFrame = -1;
+            }
+
+            private void HandleButtonClick()
+            {
+                if (_triggeredOnPointerDown && _lastPointerUpFrame == Time.frameCount)
+                {
+                    _triggeredOnPointerDown = false;
+                    return;
+                }
+
+                _triggeredOnPointerDown = false;
+                _onPressed?.Invoke();
             }
         }
     }

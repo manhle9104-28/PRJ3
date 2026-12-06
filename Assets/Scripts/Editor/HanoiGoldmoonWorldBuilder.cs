@@ -44,6 +44,7 @@ namespace PRJ3.Editor
         // West Hanoi Master Coordinate Constants (+Z = North, +X = East)
         private static readonly Vector3 PhuDoHomePos = new Vector3(-242f, 0f, -182f);
         private static readonly Vector3 CongLangPhuDoPos = new Vector3(-150f, 0f, -96f);
+        private static readonly Vector3 PhuDoGymPos = new Vector3(-127.0f, 0f, -116.0f);
         private static readonly Vector3 GasStationPos = new Vector3(-131f, 0f, -56f);
         private static readonly Vector3 MyDinhStadiumPos = new Vector3(-215f, 0f, 15f);
         private static readonly Vector3 DinhThonWorkplacePos = new Vector3(-65f, 0f, -2f);
@@ -155,6 +156,15 @@ namespace PRJ3.Editor
             public Material AcUnitWhite;
             public Material PetrolimexOrangeGlow;
             public Material PhoLanternGlow;
+            public Material GymRubberFloor;
+            public Material GymMatHeavy;
+            public Material GymWallSlate;
+            public Material GymFacadeDark;
+            public Material GymAccentLime;
+            public Material GymAccentCyan;
+            public Material GymTealStripe;
+            public Material GymBenchRed;
+            public Material GymFoamBlue;
         }
 
         [MenuItem("PRJ3/Build Hanoi Goldmoon Simulator World")]
@@ -202,6 +212,9 @@ namespace PRJ3.Editor
 
             // 3A. Deep Winding Ngõ 147 Phú Đô -> Phố Phú Đô & Mini Chợ Phú Đô Village Streetscape
             BuildNgo147AndPhoPhuDoVillage(worldRoot.transform, pal);
+
+            // 3A-2. Spacious Phú Đô Fitness & Gym Commercial Center at (-127, 0, -116) on East frontage of Phố Phú Đô Leg 4
+            BuildPhuDoFitnessGym(worldRoot.transform, pal);
 
             // 3B. Cây xăng Petrolimex Lê Quang Đạo at (-131, 0, -56)
             BuildPetrolimexGasStation(worldRoot.transform, pal);
@@ -283,7 +296,7 @@ namespace PRJ3.Editor
             int scooterCount = Object.FindObjectsByType<NetworkScooter>(FindObjectsInactive.Include).Length;
 
             return saved
-                ? $"Built West Hanoi Goldmoon Simulator World in {ScenePath} | Stations: {stationCount} | Scooters: {scooterCount} | Home4F: (-242,10.8,-182) | CongLang: {CongLangPhuDoPos} | Gas: {GasStationPos} | B1: {Tower789BasementPos} | Pho789: {PhoShop789Pos} | Shop789: {ConvenienceStore789Pos} | Floor18: {Floor18OfficePos}."
+                ? $"Built West Hanoi Goldmoon Simulator World in {ScenePath} | Stations: {stationCount} | Scooters: {scooterCount} | Home4F: (-242,10.8,-182) | PhuDoGym: {PhuDoGymPos} | CongLang: {CongLangPhuDoPos} | Gas: {GasStationPos} | B1: {Tower789BasementPos} | Pho789: {PhoShop789Pos} | Shop789: {ConvenienceStore789Pos} | Floor18: {Floor18OfficePos}."
                 : $"WARNING: World built, but failed to save {ScenePath}.";
         }
 
@@ -299,9 +312,9 @@ namespace PRJ3.Editor
                 temp.AddComponent<NetworkObject>();
 
                 CharacterController cc = temp.AddComponent<CharacterController>();
-                cc.height = 1.75f;
-                cc.radius = 0.34f;
-                cc.center = new Vector3(0f, 0.875f, 0f);
+                cc.height = 1.72f;
+                cc.radius = 0.28f;
+                cc.center = new Vector3(0f, 0.86f, 0f);
                 cc.stepOffset = 0.35f;
                 cc.slopeLimit = 45f;
                 cc.skinWidth = 0.04f;
@@ -544,7 +557,7 @@ namespace PRJ3.Editor
             // Soft urban green park lawn patches bordering West Hanoi corridors (top at Y = 0.008, visual-only)
             CreateBox("Lawn_MyDinhStadiumPark", groundRoot.transform, new Vector3(-220f, 0.004f, 15f), Quaternion.identity, new Vector3(110f, 0.008f, 130f), pal.GrassLawn, false);
             CreateBox("Lawn_PhuDoWestGreen", groundRoot.transform, new Vector3(-248f, 0.004f, -112f), Quaternion.identity, new Vector3(56f, 0.008f, 68f), pal.GrassLawn, false);
-            CreateBox("Lawn_MeTriSouthBelt", groundRoot.transform, new Vector3(-82f, 0.004f, -80f), Quaternion.identity, new Vector3(92f, 0.008f, 68f), pal.GrassLawn, false);
+            CreateBox("Lawn_MeTriSouthBelt", groundRoot.transform, new Vector3(-72f, 0.004f, -80f), Quaternion.identity, new Vector3(78f, 0.008f, 68f), pal.GrassLawn, false);
             CreateBox("Lawn_MyDinhMidPark", groundRoot.transform, new Vector3(-96f, 0.004f, 52f), Quaternion.identity, new Vector3(68f, 0.008f, 76f), pal.GrassLawn, false);
             CreateBox("Lawn_CauGiayParkWest", groundRoot.transform, new Vector3(-92f, 0.004f, 185f), Quaternion.identity, new Vector3(64f, 0.008f, 62f), pal.GrassLawn, false);
             CreateBox("Lawn_DuongDinhNghePark", groundRoot.transform, new Vector3(118f, 0.004f, 118f), Quaternion.identity, new Vector3(64f, 0.008f, 76f), pal.GrassLawn, false);
@@ -1627,6 +1640,546 @@ namespace PRJ3.Editor
             CreateDecorativePrimitive(PrimitiveType.Cylinder, "Basket_2", stall.transform, new Vector3( 0.00f, 0.92f, 0.05f), Quaternion.identity, new Vector3(0.68f, 0.14f, 0.68f), pal.ShopAmber);
             CreateDecorativePrimitive(PrimitiveType.Cylinder, "Basket_3", stall.transform, new Vector3( 1.15f, 0.92f, 0.05f), Quaternion.identity, new Vector3(0.68f, 0.14f, 0.68f), pal.FabricCoral);
             CreateDecorativePrimitive(PrimitiveType.Sphere, "MarketLantern", stall.transform, new Vector3(0f, 2.34f, 0.62f), Quaternion.identity, new Vector3(0.24f, 0.28f, 0.24f), pal.PhoLanternGlow);
+        }
+
+        // ------------------------------------------------------------------
+        // 3A-2. Spacious Phú Đô Fitness & Gym Commercial Center at (-127, 0, -116)
+        // ------------------------------------------------------------------
+
+        private static void BuildPhuDoFitnessGym(Transform parent, WorldPalette pal)
+        {
+            GameObject gym = new GameObject("PhuDo_FitnessGym_Building");
+            gym.transform.SetParent(parent, false);
+            gym.transform.position = PhuDoGymPos; // (-127, 0, -116): footprint X [-137..-117], Z [-129..-103], facing West onto Phố Phú Đô Leg 4!
+
+            // 1. Front Sandstone Motorbike Parking Apron connecting Phố Phú Đô Leg 4 curb (X=-144.8 -> local -17.8) to entrance (local -10.0)
+            CreateBox("Gym_MotorbikeApron", gym.transform, new Vector3(-13.9f, 0.019f, 0f), Quaternion.identity, new Vector3(8.0f, 0.020f, 26.4f), pal.SidewalkStone, false);
+            CreateBox("Gym_EntryCarpetMat", gym.transform, new Vector3(-10.1f, 0.032f, 0f), Quaternion.identity, new Vector3(2.4f, 0.012f, 6.2f), pal.GymTealStripe, false);
+
+            // Painted motorbike parking bay lines on North & South flanks (keeping central Z in [-4.0, +4.0] 100% open!)
+            float[] bayZs = { -11.4f, -9.4f, -7.4f, -5.4f, 5.4f, 7.4f, 9.4f, 11.4f };
+            for (int i = 0; i < bayZs.Length; i++)
+            {
+                CreateBox($"Gym_MotoBayLine_{i + 1}", gym.transform, new Vector3(-14.2f, 0.032f, bayZs[i]), Quaternion.identity, new Vector3(3.6f, 0.008f, 0.08f), pal.LaneDashWhite, false);
+            }
+            // Curb planter boxes & decorative parked motorbikes tucked at far outer bays (zero colliders!)
+            BuildPlanterBox("Gym_ApronPlanter_S", gym.transform, new Vector3(-17.1f, 0.028f, -12.3f), Quaternion.identity, 2.2f, pal);
+            BuildPlanterBox("Gym_ApronPlanter_N", gym.transform, new Vector3(-17.1f, 0.028f,  12.3f), Quaternion.identity, 2.2f, pal);
+            BuildPottedPlant(gym.transform, "Gym_EntryPlant_S", new Vector3(-10.8f, 0.028f, -4.5f), pal);
+            BuildPottedPlant(gym.transform, "Gym_EntryPlant_N", new Vector3(-10.8f, 0.028f,  4.5f), pal);
+            BuildCurbNpcScooter(gym.transform, "Gym_ParkedBike_S", new Vector3(-14.4f, 0.029f, -10.4f), 90f, pal.FabricSky, pal);
+            BuildCurbNpcScooter(gym.transform, "Gym_ParkedBike_N", new Vector3(-14.4f, 0.029f,  10.4f), 90f, pal.FabricCoral, pal);
+
+            // 2. Spacious Open Training Hall Shell (20m deep x 26m wide x 5.2m interior height + 2nd-floor decorative glass facade up to 6.8m)
+            // Shock-tile rubber floor (visual-only thin slab matching Pho789/HomeF1 so walking & jumping stay silky smooth at Y=0!)
+            CreateBox("Gym_RubberFloorMain", gym.transform, new Vector3(0f, 0.022f, 0f), Quaternion.identity, new Vector3(19.7f, 0.040f, 25.7f), pal.GymRubberFloor, false);
+            // Subtle central rubber promenade trim lines guiding eyes from the 6.4m entrance straight through the hall
+            CreateBox("Gym_AisleLine_N", gym.transform, new Vector3(0f, 0.044f,  3.1f), Quaternion.identity, new Vector3(19.2f, 0.006f, 0.12f), pal.GymTealStripe, false);
+            CreateBox("Gym_AisleLine_S", gym.transform, new Vector3(0f, 0.044f, -3.1f), Quaternion.identity, new Vector3(19.2f, 0.006f, 0.12f), pal.GymTealStripe, false);
+
+            // Exterior Structural Walls (East, North, South solid; West panoramic glass + wide 6.4m open entrance Z in [-3.2, +3.2])
+            CreateBox("Gym_WallEast", gym.transform, new Vector3(9.86f, 2.60f, 0f), Quaternion.identity, new Vector3(0.28f, 5.20f, 26.0f), pal.GymWallSlate, true);
+            CreateBox("Gym_WallNorth", gym.transform, new Vector3(0f, 2.60f, 12.86f), Quaternion.identity, new Vector3(20.0f, 5.20f, 0.28f), pal.GymWallSlate, true);
+            CreateBox("Gym_WallSouth", gym.transform, new Vector3(0f, 2.60f, -12.86f), Quaternion.identity, new Vector3(20.0f, 5.20f, 0.28f), pal.GymWallSlate, true);
+            // Exterior charcoal architectural cladding panels on North/South/East outer skins
+            CreateBox("Gym_CladEast", gym.transform, new Vector3(10.04f, 2.60f, 0f), Quaternion.identity, new Vector3(0.10f, 5.20f, 26.1f), pal.GymFacadeDark, false);
+            CreateBox("Gym_CladNorth", gym.transform, new Vector3(0f, 2.60f, 13.04f), Quaternion.identity, new Vector3(20.1f, 5.20f, 0.10f), pal.GymFacadeDark, false);
+            CreateBox("Gym_CladSouth", gym.transform, new Vector3(0f, 2.60f, -13.04f), Quaternion.identity, new Vector3(20.1f, 5.20f, 0.10f), pal.GymFacadeDark, false);
+
+            // West Entrance Portal (100% COLLISION-FREE across Z in [-3.2, +3.2], Y in [0..3.4m]!)
+            CreateBox("Gym_PortalCol_S", gym.transform, new Vector3(-9.86f, 2.60f, -3.42f), Quaternion.identity, new Vector3(0.44f, 5.20f, 0.44f), pal.GymFacadeDark, true);
+            CreateBox("Gym_PortalCol_N", gym.transform, new Vector3(-9.86f, 2.60f,  3.42f), Quaternion.identity, new Vector3(0.44f, 5.20f, 0.44f), pal.GymFacadeDark, true);
+            CreateBox("Gym_PortalHeader", gym.transform, new Vector3(-9.86f, 4.30f, 0f), Quaternion.identity, new Vector3(0.44f, 1.80f, 6.42f), pal.GymFacadeDark, true);
+            // Glowing electric-lime & cyan architectural entrance trim
+            CreateBox("Gym_PortalLime_S", gym.transform, new Vector3(-10.10f, 1.75f, -3.42f), Quaternion.identity, new Vector3(0.08f, 3.40f, 0.12f), pal.GymAccentLime, false);
+            CreateBox("Gym_PortalLime_N", gym.transform, new Vector3(-10.10f, 1.75f,  3.42f), Quaternion.identity, new Vector3(0.08f, 3.40f, 0.12f), pal.GymAccentLime, false);
+            CreateBox("Gym_PortalCyan_Top", gym.transform, new Vector3(-10.10f, 3.46f, 0f), Quaternion.identity, new Vector3(0.08f, 0.12f, 6.96f), pal.GymAccentCyan, false);
+
+            // Cantilevered West Entrance Canopy
+            CreateBox("Gym_EntryCanopy", gym.transform, new Vector3(-11.35f, 3.66f, 0f), Quaternion.identity, new Vector3(2.85f, 0.24f, 8.8f), pal.GymFacadeDark, false);
+            CreateBox("Gym_EntryCanopyLime", gym.transform, new Vector3(-12.78f, 3.66f, 0f), Quaternion.identity, new Vector3(0.08f, 0.12f, 8.86f), pal.GymAccentLime, false);
+            CreateBox("Gym_EntryCanopyGlow", gym.transform, new Vector3(-11.35f, 3.52f, 0f), Quaternion.identity, new Vector3(1.80f, 0.04f, 6.2f), pal.CeilingPanelGlow, false);
+
+            // Panoramic Front Glass Curtain Windows on West Wall (Z in [-12.7, -3.64] and [+3.64, +12.7]) so machines shine out to Phố Phú Đô!
+            for (int side = -1; side <= 1; side += 2)
+            {
+                string tag = side < 0 ? "S" : "N";
+                float zMid = side * 8.18f;
+                CreateBox($"Gym_WestKneeWall_{tag}", gym.transform, new Vector3(-9.86f, 0.24f, zMid), Quaternion.identity, new Vector3(0.32f, 0.48f, 9.08f), pal.GymFacadeDark, true);
+                CreateBox($"Gym_WestGlass_{tag}", gym.transform, new Vector3(-9.86f, 2.72f, zMid), Quaternion.identity, new Vector3(0.10f, 4.48f, 9.04f), pal.GlassClear, true);
+                CreateBox($"Gym_WestHeader_{tag}", gym.transform, new Vector3(-9.86f, 5.06f, zMid), Quaternion.identity, new Vector3(0.36f, 0.30f, 9.10f), pal.GymFacadeDark, false);
+                CreateBox($"Gym_WestCornerCol_{tag}", gym.transform, new Vector3(-9.86f, 2.60f, side * 12.82f), Quaternion.identity, new Vector3(0.46f, 5.20f, 0.46f), pal.GymFacadeDark, true);
+                // Vertical charcoal window mullions
+                for (int m = 0; m < 3; m++)
+                {
+                    float mz = side * (5.8f + m * 2.3f);
+                    CreateBox($"Gym_WestMullion_{tag}_{m}", gym.transform, new Vector3(-9.86f, 2.72f, mz), Quaternion.identity, new Vector3(0.16f, 4.48f, 0.12f), pal.DarkSteel, false);
+                }
+            }
+
+            // Ground Hall Ceiling Slab (Y = 5.20m) + 2nd-Floor Decorative Glass Facade (Y = 5.20 .. 6.80m) + Rooftop Sign
+            CreateBox("Gym_CeilingSlab", gym.transform, new Vector3(0f, 5.24f, 0f), Quaternion.identity, new Vector3(20.2f, 0.24f, 26.2f), pal.GymFacadeDark, true);
+            CreateBox("Gym_SecondFloorCore", gym.transform, new Vector3(0f, 6.04f, 0f), Quaternion.identity, new Vector3(20.1f, 1.52f, 26.1f), pal.GymFacadeDark, false);
+            // Decorative 2nd-floor panoramic tinted glass bands on West, North & South facades
+            CreateBox("Gym_F2Glass_West", gym.transform, new Vector3(-10.08f, 6.04f, 0f), Quaternion.identity, new Vector3(0.08f, 1.08f, 24.6f), pal.GlassTintBlue, false);
+            CreateBox("Gym_F2Glass_North", gym.transform, new Vector3(0f, 6.04f, 13.08f), Quaternion.identity, new Vector3(18.6f, 1.08f, 0.08f), pal.GlassTintBlue, false);
+            CreateBox("Gym_F2Glass_South", gym.transform, new Vector3(0f, 6.04f, -13.08f), Quaternion.identity, new Vector3(18.6f, 1.08f, 0.08f), pal.GlassTintBlue, false);
+            // Electric-lime roof parapet glow ribbon
+            CreateBox("Gym_ParapetLime_W", gym.transform, new Vector3(-10.12f, 6.82f, 0f), Quaternion.identity, new Vector3(0.14f, 0.14f, 26.3f), pal.GymAccentLime, false);
+            CreateBox("Gym_ParapetLime_N", gym.transform, new Vector3(0f, 6.82f, 13.12f), Quaternion.identity, new Vector3(20.3f, 0.14f, 0.14f), pal.GymAccentLime, false);
+            CreateBox("Gym_ParapetLime_S", gym.transform, new Vector3(0f, 6.82f, -13.12f), Quaternion.identity, new Vector3(20.3f, 0.14f, 0.14f), pal.GymAccentLime, false);
+
+            // Bold Exterior Main Fascia Sign: "PHÚ ĐÔ FITNESS & GYM — THỂ LỰC 24/7" facing West onto Phố Phú Đô!
+            CreateBox("Gym_MainSignBack", gym.transform, new Vector3(-10.22f, 5.95f, 0f), Quaternion.identity, new Vector3(0.24f, 1.48f, 17.8f), pal.WallGoldmoonNavy, false);
+            CreateBox("Gym_MainSignLimeTop", gym.transform, new Vector3(-10.34f, 6.68f, 0f), Quaternion.identity, new Vector3(0.08f, 0.09f, 17.8f), pal.GymAccentLime, false);
+            CreateBox("Gym_MainSignCyanBot", gym.transform, new Vector3(-10.34f, 5.22f, 0f), Quaternion.identity, new Vector3(0.08f, 0.09f, 17.8f), pal.GymAccentCyan, false);
+            CreateWorldSignText("Gym_MainSignTitle", gym.transform, new Vector3(-10.38f, 6.12f, 0f), Vector3.left, "PHÚ ĐÔ FITNESS & GYM — THỂ LỰC 24/7", 17.0f, 0.86f, 56, new Color(0.76f, 1.0f, 0.34f, 1f));
+            CreateWorldSignText("Gym_MainSignSub", gym.transform, new Vector3(-10.38f, 5.52f, 0f), Vector3.left, "CARDIO · TẠ ĐÒN · TẠ ĐƠN · XÀ ĐƠN · HUẤN LUYỆN VIÊN 1-1", 16.0f, 0.36f, 24, Color.white);
+
+            // Rooftop Landmark Sign Box visible down Phố Phú Đô & from Cổng Làng
+            CreateBox("Gym_RoofSignLeg_S", gym.transform, new Vector3(-9.3f, 7.15f, -5.2f), Quaternion.identity, new Vector3(0.24f, 0.70f, 0.24f), pal.DarkSteel, false);
+            CreateBox("Gym_RoofSignLeg_N", gym.transform, new Vector3(-9.3f, 7.15f,  5.2f), Quaternion.identity, new Vector3(0.24f, 0.70f, 0.24f), pal.DarkSteel, false);
+            CreateBox("Gym_RoofSignBox", gym.transform, new Vector3(-9.3f, 7.82f, 0f), Quaternion.identity, new Vector3(0.42f, 1.25f, 12.6f), pal.WallGoldmoonNavy, false);
+            CreateBox("Gym_RoofSignAccent", gym.transform, new Vector3(-9.52f, 7.22f, 0f), Quaternion.identity, new Vector3(0.08f, 0.10f, 12.6f), pal.GymAccentLime, false);
+            CreateWorldSignText("Gym_RoofSignText", gym.transform, new Vector3(-9.56f, 7.85f, 0f), Vector3.left, "PHÚ ĐÔ FITNESS & GYM", 12.0f, 0.90f, 64, Color.white);
+
+            // 3. Interior Architectural Ceiling Beams, Teal/Lime Wall Accent Stripes, Wall Mirrors & Bright Studio LED Lighting
+            float[] beamXs = { -4.8f, 0f, 4.8f };
+            for (int i = 0; i < beamXs.Length; i++)
+            {
+                CreateBox($"Gym_RoofBeam_{i + 1}", gym.transform, new Vector3(beamXs[i], 5.02f, 0f), Quaternion.identity, new Vector3(0.32f, 0.24f, 25.4f), pal.DarkSteel, false);
+            }
+
+            // Bright Linear Ceiling LED Light Strips across the entire ~480 m² hall
+            float[] stripXs = { -5.6f, 0f, 5.6f };
+            float[] stripZs = { -7.6f, 0f, 7.6f };
+            for (int ix = 0; ix < stripXs.Length; ix++)
+            {
+                for (int iz = 0; iz < stripZs.Length; iz++)
+                {
+                    CreateBox($"Gym_LedStrip_{ix}_{iz}", gym.transform, new Vector3(stripXs[ix], 5.08f, stripZs[iz]), Quaternion.identity, new Vector3(3.6f, 0.08f, 0.44f), pal.CeilingPanelGlow, false);
+                }
+            }
+
+            // 6 Bright Cool-White Studio Point Lights (zero dark corners!)
+            CreatePointLight("Gym_Light_NW", gym.transform, new Vector3(-5.2f, 4.65f,  7.2f), new Color(0.95f, 0.99f, 1.0f, 1f), 11.0f, 22f);
+            CreatePointLight("Gym_Light_SW", gym.transform, new Vector3(-5.2f, 4.65f, -7.2f), new Color(0.95f, 0.99f, 1.0f, 1f), 11.0f, 22f);
+            CreatePointLight("Gym_Light_Center", gym.transform, new Vector3(0f, 4.65f, 0f), new Color(0.96f, 1.0f, 0.98f, 1f), 11.5f, 22f);
+            CreatePointLight("Gym_Light_NE", gym.transform, new Vector3(5.2f, 4.65f,  7.2f), new Color(0.95f, 0.99f, 1.0f, 1f), 11.0f, 22f);
+            CreatePointLight("Gym_Light_SE", gym.transform, new Vector3(5.2f, 4.65f, -7.2f), new Color(0.95f, 0.99f, 1.0f, 1f), 11.0f, 22f);
+            CreatePointLight("Gym_Light_Entry", gym.transform, new Vector3(-11.4f, 3.25f, 0f), new Color(0.96f, 0.99f, 1.0f, 1f), 8.5f, 16f);
+
+            // Teal & Glowing Electric-Lime Athletic Wall Accent Stripes wrapping East, North & South walls
+            CreateBox("Gym_StripeEast_Teal", gym.transform, new Vector3(9.69f, 3.55f, 0f), Quaternion.identity, new Vector3(0.05f, 0.42f, 25.4f), pal.GymTealStripe, false);
+            CreateBox("Gym_StripeEast_Lime", gym.transform, new Vector3(9.68f, 3.84f, 0f), Quaternion.identity, new Vector3(0.06f, 0.10f, 25.4f), pal.GymAccentLime, false);
+            CreateBox("Gym_StripeNorth_Teal", gym.transform, new Vector3(0f, 3.55f, 12.69f), Quaternion.identity, new Vector3(19.4f, 0.42f, 0.05f), pal.GymTealStripe, false);
+            CreateBox("Gym_StripeNorth_Lime", gym.transform, new Vector3(0f, 3.84f, 12.68f), Quaternion.identity, new Vector3(19.4f, 0.10f, 0.06f), pal.GymAccentLime, false);
+            CreateBox("Gym_StripeSouth_Teal", gym.transform, new Vector3(0f, 3.55f, -12.69f), Quaternion.identity, new Vector3(19.4f, 0.42f, 0.05f), pal.GymTealStripe, false);
+            CreateBox("Gym_StripeSouth_Lime", gym.transform, new Vector3(0f, 3.84f, -12.68f), Quaternion.identity, new Vector3(19.4f, 0.10f, 0.06f), pal.GymAccentLime, false);
+
+            // Decorative Gym Wall Mirror Panels (Dumbbell Zone East wall & Power Zone North wall) + Back Feature Branding Wall
+            CreateBox("Gym_MirrorEast_Frame", gym.transform, new Vector3(9.70f, 1.65f, -7.8f), Quaternion.identity, new Vector3(0.05f, 2.34f, 7.8f), pal.DarkSteel, false);
+            CreateBox("Gym_MirrorEast_Glass", gym.transform, new Vector3(9.66f, 1.65f, -7.8f), Quaternion.identity, new Vector3(0.03f, 2.20f, 7.6f), pal.MirrorGlass, false);
+            CreateBox("Gym_MirrorNorth_Frame", gym.transform, new Vector3(5.3f, 1.65f, 12.70f), Quaternion.identity, new Vector3(7.6f, 2.34f, 0.05f), pal.DarkSteel, false);
+            CreateBox("Gym_MirrorNorth_Glass", gym.transform, new Vector3(5.3f, 1.65f, 12.66f), Quaternion.identity, new Vector3(7.4f, 2.20f, 0.03f), pal.MirrorGlass, false);
+
+            // Center East Feature Wall Banner facing entrance
+            CreateBox("Gym_FeatureBoard", gym.transform, new Vector3(9.68f, 2.40f, 0f), Quaternion.identity, new Vector3(0.08f, 2.10f, 6.2f), pal.WallGoldmoonNavy, false);
+            CreateBox("Gym_FeatureBoardLime", gym.transform, new Vector3(9.63f, 3.45f, 0f), Quaternion.identity, new Vector3(0.06f, 0.08f, 6.2f), pal.GymAccentLime, false);
+            CreateBox("Gym_FeatureBoardCyan", gym.transform, new Vector3(9.63f, 1.35f, 0f), Quaternion.identity, new Vector3(0.06f, 0.08f, 6.2f), pal.GymAccentCyan, false);
+            CreateWorldSignText("Gym_FeatureText", gym.transform, new Vector3(9.60f, 2.44f, 0f), Vector3.left, "PHÚ ĐÔ FITNESS & GYM\nRÈN THỂ LỰC — BỨT PHÁ DOANH SỐ", 5.8f, 1.70f, 36, new Color(0.84f, 1.0f, 0.44f, 1f));
+
+            // ------------------------------------------------------------------
+            // ZONE A: RECEPTION & LOUNGE (West-South corner)
+            // ------------------------------------------------------------------
+            GameObject reception = new GameObject("GymZone_ReceptionAndLounge");
+            reception.transform.SetParent(gym.transform, false);
+            // Modern L-shaped front reception desk
+            CreateBox("Reception_MainDesk", reception.transform, new Vector3(-6.2f, 0.56f, -6.5f), Quaternion.identity, new Vector3(2.8f, 1.04f, 0.82f), pal.GymFacadeDark, true);
+            CreateBox("Reception_DeskTop", reception.transform, new Vector3(-6.2f, 1.11f, -6.5f), Quaternion.identity, new Vector3(2.96f, 0.07f, 0.96f), pal.WoodOak, false);
+            CreateBox("Reception_LimeStrip", reception.transform, new Vector3(-6.2f, 0.24f, -6.07f), Quaternion.identity, new Vector3(2.74f, 0.09f, 0.04f), pal.GymAccentLime, false);
+            CreateBox("Reception_SideWing", reception.transform, new Vector3(-7.5f, 0.56f, -7.8f), Quaternion.identity, new Vector3(0.82f, 1.04f, 2.4f), pal.GymFacadeDark, true);
+            CreateBox("Reception_SideTop", reception.transform, new Vector3(-7.5f, 1.11f, -7.8f), Quaternion.identity, new Vector3(0.96f, 0.07f, 2.52f), pal.WoodOak, false);
+            // Check-in monitor & reception sign
+            CreateBox("Reception_MonStand", reception.transform, new Vector3(-5.8f, 1.24f, -6.5f), Quaternion.identity, new Vector3(0.08f, 0.20f, 0.08f), pal.DarkSteel, false);
+            CreateBox("Reception_MonBezel", reception.transform, new Vector3(-5.8f, 1.44f, -6.5f), Quaternion.identity, new Vector3(0.56f, 0.34f, 0.04f), pal.DarkSteel, false);
+            CreateBox("Reception_MonScreen", reception.transform, new Vector3(-5.8f, 1.44f, -6.53f), Quaternion.identity, new Vector3(0.50f, 0.28f, 0.02f), pal.GymAccentCyan, false);
+            CreateWorldSignText("Reception_FrontLabel", reception.transform, new Vector3(-6.2f, 0.72f, -6.06f), Vector3.forward, "LỄ TÂN • CHECK-IN 24/7", 2.4f, 0.36f, 28, Color.white);
+            BuildPottedPlant(reception.transform, "Reception_Plant", new Vector3(-4.2f, 0.04f, -6.6f), pal);
+
+            // Gym Trainer NPC standing welcomingly beside Reception greeting members entering the hall!
+            BuildStylizedNpc(
+                "GymTrainer_NPC",
+                reception.transform,
+                new Vector3(-3.6f, 0.042f, -4.2f),
+                Quaternion.Euler(0f, -52f, 0f),
+                CharacterVisualPreset.GymTrainer);
+
+            // Locker Bank along South-West wall + Changing Bench
+            BuildGymLockerBank(reception.transform, "Gym_LockerBank_SW", new Vector3(-6.2f, 0.042f, -12.25f), pal);
+            CreateBox("Gym_LockerBenchSeat", reception.transform, new Vector3(-6.2f, 0.45f, -10.55f), Quaternion.identity, new Vector3(2.8f, 0.07f, 0.46f), pal.WoodOak, false);
+            CreateBox("Gym_LockerBenchLegL", reception.transform, new Vector3(-7.3f, 0.22f, -10.55f), Quaternion.identity, new Vector3(0.08f, 0.44f, 0.40f), pal.DarkSteel, false);
+            CreateBox("Gym_LockerBenchLegR", reception.transform, new Vector3(-5.1f, 0.22f, -10.55f), Quaternion.identity, new Vector3(0.08f, 0.44f, 0.40f), pal.DarkSteel, false);
+
+            // Interactive Water Dispenser in Reception & Lounge
+            BuildWaterDispenser(
+                "Station_GymWaterDispenser",
+                reception.transform,
+                new Vector3(-2.6f, 0.042f, -12.05f),
+                Quaternion.identity,
+                "Bình nước lọc Phú Đô Gym",
+                2.8f,
+                pal);
+
+            // ------------------------------------------------------------------
+            // ZONE B: CARDIO ZONE (North-West bay facing street windows)
+            // ------------------------------------------------------------------
+            GameObject cardioZone = new GameObject("GymZone_Cardio");
+            cardioZone.transform.SetParent(gym.transform, false);
+            CreateWorldSignText("Cardio_ZoneLabel", cardioZone.transform, new Vector3(-5.5f, 4.35f, 12.66f), Vector3.back, "KHU CARDIO • MÁY CHẠY BỘ & XE ĐẠP", 5.8f, 0.50f, 30, new Color(0.56f, 0.96f, 1.0f, 1f));
+
+            // 3 Commercial Treadmills facing West (-X) out the panoramic street windows
+            float[] treadmillZs = { 5.6f, 7.9f, 10.2f };
+            for (int i = 0; i < treadmillZs.Length; i++)
+            {
+                GameObject tm = BuildCommercialTreadmill(
+                    cardioZone.transform,
+                    $"Gym_Treadmill_{i + 1}",
+                    new Vector3(-5.0f, 0.042f, treadmillZs[i]),
+                    -90f,
+                    pal);
+
+                if (i == 1)
+                {
+                    ConfigureStation(tm, StationType.GymTreadmill, "Máy chạy bộ — Cardio", 2.6f, false);
+                }
+            }
+
+            // 2 Stationary Exercise Bikes right behind the treadmills with generous >= 3.2m walkway!
+            BuildExerciseBike(cardioZone.transform, "Gym_ExerciseBike_1", new Vector3(-1.5f, 0.042f, 6.2f), -90f, pal);
+            BuildExerciseBike(cardioZone.transform, "Gym_ExerciseBike_2", new Vector3(-1.5f, 0.042f, 9.4f), -90f, pal);
+
+            // ------------------------------------------------------------------
+            // ZONE C: BENCH PRESS & POWER ZONE (North-East bay on dark shock mat)
+            // ------------------------------------------------------------------
+            GameObject powerZone = new GameObject("GymZone_BenchPressAndPower");
+            powerZone.transform.SetParent(gym.transform, false);
+            CreateBox("PowerZone_ShockMat", powerZone.transform, new Vector3(5.3f, 0.049f, 8.1f), Quaternion.identity, new Vector3(7.6f, 0.014f, 8.2f), pal.GymMatHeavy, false);
+            CreateWorldSignText("Power_ZoneLabel", powerZone.transform, new Vector3(5.3f, 4.35f, 12.66f), Vector3.back, "KHU ĐẨY TẠ ĐÒN & POWER RACK", 6.2f, 0.50f, 30, new Color(0.76f, 1.0f, 0.34f, 1f));
+
+            // 2 Olympic Flat Bench Press Racks facing West (-X)
+            GameObject primaryBench = BuildOlympicBenchPress(powerZone.transform, "Station_GymBenchPress", new Vector3(4.1f, 0.056f, 5.7f), -90f, pal);
+            ConfigureStation(primaryBench, StationType.GymBenchPress, "Ghế đẩy tạ đòn — Tập Ngực", 2.6f, false);
+
+            BuildOlympicBenchPress(powerZone.transform, "Gym_BenchPress_2", new Vector3(4.1f, 0.056f, 9.5f), -90f, pal);
+
+            // 1 Olympic Squat / Power Rack beside the bench presses
+            BuildOlympicPowerRack(powerZone.transform, "Gym_OlympicSquatRack", new Vector3(7.9f, 0.056f, 8.1f), -90f, pal);
+
+            // ------------------------------------------------------------------
+            // ZONE D: DUMBBELL & ARM ZONE (South-East bay)
+            // ------------------------------------------------------------------
+            GameObject armZone = new GameObject("GymZone_DumbbellAndArms");
+            armZone.transform.SetParent(gym.transform, false);
+            CreateBox("ArmZone_ShockMat", armZone.transform, new Vector3(6.4f, 0.049f, -7.8f), Quaternion.identity, new Vector3(5.9f, 0.014f, 8.4f), pal.GymMatHeavy, false);
+            CreateWorldSignText("Arm_ZoneLabel", armZone.transform, new Vector3(9.64f, 4.35f, -7.8f), Vector3.left, "KHU TẠ ĐƠN & TẬP TAY", 5.8f, 0.50f, 30, new Color(0.76f, 1.0f, 0.34f, 1f));
+
+            // 2-Tier Commercial Dumbbell Rack loaded with 10 pairs of hex dumbbells
+            BuildDumbbellRack(armZone.transform, "Gym_DumbbellRack_2Tier", new Vector3(8.55f, 0.056f, -7.8f), -90f, pal);
+            GameObject dumbbellStation = new GameObject("Station_GymDumbbellCurl");
+            dumbbellStation.transform.SetParent(armZone.transform, false);
+            dumbbellStation.transform.localPosition = new Vector3(7.5f, 0.056f, -7.8f);
+            ConfigureStation(dumbbellStation, StationType.GymDumbbellCurl, "Kệ tạ đơn — Tập Tay", 2.6f, false);
+
+            // 2 Adjustable Incline/Flat Weight Benches facing East toward the dumbbell rack & wall mirror
+            BuildAdjustableWeightBench(armZone.transform, "Gym_WeightBench_1", new Vector3(5.2f, 0.056f, -5.9f), 90f, inclineDeg: 28f, pal);
+            BuildAdjustableWeightBench(armZone.transform, "Gym_WeightBench_2", new Vector3(5.2f, 0.056f, -9.7f), 90f, inclineDeg: 0f, pal);
+
+            // ------------------------------------------------------------------
+            // ZONE E: PULL-UP & CABLE / CALISTHENICS ZONE (South-Center bay)
+            // ------------------------------------------------------------------
+            GameObject pullUpZone = new GameObject("GymZone_PullUpAndCalisthenics");
+            pullUpZone.transform.SetParent(gym.transform, false);
+            CreateWorldSignText("PullUp_ZoneLabel", pullUpZone.transform, new Vector3(0.8f, 4.35f, -12.66f), Vector3.forward, "KHU XÀ ĐƠN • KÉO XÔ • GIÃN CƠ", 6.2f, 0.50f, 30, new Color(0.56f, 0.96f, 1.0f, 1f));
+
+            GameObject pullUpTower = BuildPullUpCableTower(pullUpZone.transform, "Station_GymPullUp", new Vector3(0.8f, 0.042f, -9.4f), 0f, pal);
+            ConfigureStation(pullUpTower, StationType.GymPullUp, "Khung xà đơn — Hít xà", 2.6f, false);
+
+            // Blue Foam Stretching Mats & Kettlebells in spacious open floor area (zero colliders!)
+            CreateBox("Gym_StretchMat_1", pullUpZone.transform, new Vector3(-0.35f, 0.050f, -5.5f), Quaternion.identity, new Vector3(1.10f, 0.016f, 2.05f), pal.GymFoamBlue, false);
+            CreateBox("Gym_StretchMat_2", pullUpZone.transform, new Vector3( 1.95f, 0.050f, -5.5f), Quaternion.identity, new Vector3(1.10f, 0.016f, 2.05f), pal.GymFoamBlue, false);
+            BuildGymKettlebell(pullUpZone.transform, "Gym_Kettlebell_1", new Vector3(0.55f, 0.042f, -4.6f), 0.19f, pal.GymBenchRed, pal);
+            BuildGymKettlebell(pullUpZone.transform, "Gym_Kettlebell_2", new Vector3(0.92f, 0.042f, -4.6f), 0.22f, pal.GymTealStripe, pal);
+            BuildGymKettlebell(pullUpZone.transform, "Gym_Kettlebell_3", new Vector3(1.32f, 0.042f, -4.6f), 0.25f, pal.HazardYellow, pal);
+
+            // Persist all materials cleanly under Assets/Materials/HanoiWorld/ (zero runtime/unpersisted assets!)
+            PersistMaterialsOnHierarchy(gym, WorldMaterialsDir);
+        }
+
+        private static GameObject BuildCommercialTreadmill(Transform parent, string name, Vector3 localPos, float yawDeg, WorldPalette pal)
+        {
+            GameObject tm = new GameObject(name);
+            tm.transform.SetParent(parent, false);
+            tm.transform.localPosition = localPos;
+            tm.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Angled dark running belt deck + side safety rails (single compact collider on deck base)
+            CreateBox("DeckBase", tm.transform, new Vector3(0f, 0.11f, -0.05f), Quaternion.identity, new Vector3(0.86f, 0.20f, 1.92f), pal.GymFacadeDark, true);
+            CreateBox("RunningBelt", tm.transform, new Vector3(0f, 0.22f, -0.10f), Quaternion.Euler(-2.2f, 0f, 0f), new Vector3(0.62f, 0.03f, 1.56f), pal.GymMatHeavy, false);
+            CreateBox("SideTrim_L", tm.transform, new Vector3(-0.37f, 0.22f, -0.05f), Quaternion.identity, new Vector3(0.08f, 0.04f, 1.72f), pal.ChromeMetal, false);
+            CreateBox("SideTrim_R", tm.transform, new Vector3( 0.37f, 0.22f, -0.05f), Quaternion.identity, new Vector3(0.08f, 0.04f, 1.72f), pal.ChromeMetal, false);
+            CreateBox("MotorHood", tm.transform, new Vector3(0f, 0.27f, 0.78f), Quaternion.identity, new Vector3(0.84f, 0.20f, 0.42f), pal.DarkSteel, false);
+            CreateBox("MotorHoodAccent", tm.transform, new Vector3(0f, 0.37f, 0.78f), Quaternion.identity, new Vector3(0.68f, 0.03f, 0.08f), pal.GymAccentLime, false);
+
+            // Twin angled upright posts + padded side handrails
+            CreateBox("Upright_L", tm.transform, new Vector3(-0.38f, 0.80f, 0.72f), Quaternion.Euler(12f, 0f, 0f), new Vector3(0.08f, 1.18f, 0.10f), pal.DarkSteel, false);
+            CreateBox("Upright_R", tm.transform, new Vector3( 0.38f, 0.80f, 0.72f), Quaternion.Euler(12f, 0f, 0f), new Vector3(0.08f, 1.18f, 0.10f), pal.DarkSteel, false);
+            CreateBox("Handrail_L", tm.transform, new Vector3(-0.38f, 1.06f, 0.38f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.06f, 0.06f, 0.72f), pal.GymMatHeavy, false);
+            CreateBox("Handrail_R", tm.transform, new Vector3( 0.38f, 1.06f, 0.38f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.06f, 0.06f, 0.72f), pal.GymMatHeavy, false);
+
+            // Digital Console with glowing cyan screen & red emergency stop button
+            CreateBox("ConsoleBody", tm.transform, new Vector3(0f, 1.38f, 0.68f), Quaternion.Euler(34f, 0f, 0f), new Vector3(0.84f, 0.38f, 0.14f), pal.GymFacadeDark, false);
+            CreateBox("ConsoleScreen", tm.transform, new Vector3(0f, 1.40f, 0.60f), Quaternion.Euler(34f, 0f, 0f), new Vector3(0.56f, 0.22f, 0.02f), pal.GymAccentCyan, false);
+            CreateBox("EmergencyStopKey", tm.transform, new Vector3(0f, 1.24f, 0.56f), Quaternion.Euler(34f, 0f, 0f), new Vector3(0.09f, 0.07f, 0.04f), pal.GymBenchRed, false);
+            return tm;
+        }
+
+        private static void BuildExerciseBike(Transform parent, string name, Vector3 localPos, float yawDeg, WorldPalette pal)
+        {
+            GameObject bike = new GameObject(name);
+            bike.transform.SetParent(parent, false);
+            bike.transform.localPosition = localPos;
+            bike.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Compact floor base & stabilizer feet
+            CreateBox("BaseRail", bike.transform, new Vector3(0f, 0.06f, 0f), Quaternion.identity, new Vector3(0.42f, 0.10f, 1.18f), pal.DarkSteel, true);
+            CreateBox("FootFront", bike.transform, new Vector3(0f, 0.05f,  0.54f), Quaternion.identity, new Vector3(0.56f, 0.08f, 0.10f), pal.GymFacadeDark, false);
+            CreateBox("FootRear", bike.transform, new Vector3(0f, 0.05f, -0.54f), Quaternion.identity, new Vector3(0.56f, 0.08f, 0.10f), pal.GymFacadeDark, false);
+            // Heavy spin flywheel + frame struts
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Flywheel", bike.transform, new Vector3(0f, 0.44f, 0.34f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.54f, 0.07f, 0.54f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "FlywheelHub", bike.transform, new Vector3(0f, 0.44f, 0.34f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.24f, 0.09f, 0.24f), pal.GymAccentLime);
+            CreateBox("FrameSpine", bike.transform, new Vector3(0f, 0.54f, -0.02f), Quaternion.Euler(-24f, 0f, 0f), new Vector3(0.14f, 0.72f, 0.16f), pal.GymFacadeDark, false);
+            // Saddle post & ergonomic seat
+            CreateBox("SeatPost", bike.transform, new Vector3(0f, 0.66f, -0.34f), Quaternion.Euler(-10f, 0f, 0f), new Vector3(0.07f, 0.62f, 0.07f), pal.ChromeMetal, false);
+            CreateBox("Saddle", bike.transform, new Vector3(0f, 0.98f, -0.36f), Quaternion.identity, new Vector3(0.22f, 0.09f, 0.32f), pal.GymBenchRed, false);
+            // Upright handlebar stem + multi-grip handlebars + glowing cyan readout
+            CreateBox("HandleStem", bike.transform, new Vector3(0f, 0.76f, 0.36f), Quaternion.Euler(14f, 0f, 0f), new Vector3(0.08f, 0.68f, 0.08f), pal.DarkSteel, false);
+            CreateBox("Handlebar", bike.transform, new Vector3(0f, 1.08f, 0.40f), Quaternion.identity, new Vector3(0.54f, 0.06f, 0.12f), pal.GymMatHeavy, false);
+            CreateBox("BikeConsole", bike.transform, new Vector3(0f, 1.18f, 0.46f), Quaternion.Euler(35f, 0f, 0f), new Vector3(0.26f, 0.18f, 0.05f), pal.GymAccentCyan, false);
+        }
+
+        private static GameObject BuildOlympicBenchPress(Transform parent, string name, Vector3 localPos, float yawDeg, WorldPalette pal)
+        {
+            GameObject bench = new GameObject(name);
+            bench.transform.SetParent(parent, false);
+            bench.transform.localPosition = localPos;
+            bench.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Heavy steel base + twin J-hook stanchions
+            CreateBox("FrameSpine", bench.transform, new Vector3(0f, 0.24f, 0f), Quaternion.identity, new Vector3(0.46f, 0.44f, 1.48f), pal.DarkSteel, true);
+            CreateBox("RackFoot_L", bench.transform, new Vector3(-0.56f, 0.06f, -0.52f), Quaternion.identity, new Vector3(0.14f, 0.10f, 0.74f), pal.GymFacadeDark, false);
+            CreateBox("RackFoot_R", bench.transform, new Vector3( 0.56f, 0.06f, -0.52f), Quaternion.identity, new Vector3(0.14f, 0.10f, 0.74f), pal.GymFacadeDark, false);
+            CreateBox("RackUpright_L", bench.transform, new Vector3(-0.56f, 0.68f, -0.52f), Quaternion.identity, new Vector3(0.10f, 1.24f, 0.10f), pal.GymFacadeDark, false);
+            CreateBox("RackUpright_R", bench.transform, new Vector3( 0.56f, 0.68f, -0.52f), Quaternion.identity, new Vector3(0.10f, 1.24f, 0.10f), pal.GymFacadeDark, false);
+            CreateBox("JHook_L", bench.transform, new Vector3(-0.56f, 1.14f, -0.45f), Quaternion.identity, new Vector3(0.12f, 0.12f, 0.14f), pal.ChromeMetal, false);
+            CreateBox("JHook_R", bench.transform, new Vector3( 0.56f, 1.14f, -0.45f), Quaternion.identity, new Vector3(0.12f, 0.12f, 0.14f), pal.ChromeMetal, false);
+
+            // Cushioned athletic crimson-and-black flat bench pad
+            CreateBox("BenchPadBase", bench.transform, new Vector3(0f, 0.46f, 0.08f), Quaternion.identity, new Vector3(0.36f, 0.05f, 1.32f), pal.GymMatHeavy, false);
+            CreateBox("BenchPadRed", bench.transform, new Vector3(0f, 0.52f, 0.08f), Quaternion.identity, new Vector3(0.34f, 0.09f, 1.28f), pal.GymBenchRed, false);
+
+            // Loaded Chrome Olympic Barbell resting on J-hooks (2.15m shaft + twin red 20kg & black 15kg/10kg bumper plates!)
+            BuildLoadedOlympicBarbell(bench.transform, "OlympicBarbell", new Vector3(0f, 1.18f, -0.46f), pal);
+            return bench;
+        }
+
+        private static void BuildLoadedOlympicBarbell(Transform parent, string name, Vector3 localPos, WorldPalette pal)
+        {
+            GameObject bar = new GameObject(name);
+            bar.transform.SetParent(parent, false);
+            bar.transform.localPosition = localPos;
+
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "BarShaft", bar.transform, Vector3.zero, Quaternion.Euler(0f, 0f, 90f), new Vector3(0.036f, 1.08f, 0.036f), pal.ChromeMetal);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                string tag = side < 0 ? "L" : "R";
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, $"CollarInner_{tag}", bar.transform, new Vector3(side * 0.66f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.08f, 0.025f, 0.08f), pal.ChromeMetal);
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, $"Plate20Red_{tag}", bar.transform, new Vector3(side * 0.74f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.45f, 0.038f, 0.45f), pal.GymBenchRed);
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, $"Plate15Dark_{tag}", bar.transform, new Vector3(side * 0.83f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.39f, 0.034f, 0.39f), pal.GymMatHeavy);
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, $"Plate10Dark_{tag}", bar.transform, new Vector3(side * 0.91f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.33f, 0.028f, 0.33f), pal.DarkSteel);
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, $"LockClip_{tag}", bar.transform, new Vector3(side * 0.97f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.07f, 0.022f, 0.07f), pal.HazardYellow);
+            }
+        }
+
+        private static void BuildOlympicPowerRack(Transform parent, string name, Vector3 localPos, float yawDeg, WorldPalette pal)
+        {
+            GameObject rack = new GameObject(name);
+            rack.transform.SetParent(parent, false);
+            rack.transform.localPosition = localPos;
+            rack.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Heavy 4-post commercial squat/power cage (1.4m wide x 1.3m deep x 2.3m tall)
+            float[] px = { -0.66f, 0.66f };
+            float[] pz = { -0.58f, 0.58f };
+            for (int ix = 0; ix < 2; ix++)
+            {
+                for (int iz = 0; iz < 2; iz++)
+                {
+                    CreateBox($"Post_{ix}_{iz}", rack.transform, new Vector3(px[ix], 1.15f, pz[iz]), Quaternion.identity, new Vector3(0.10f, 2.30f, 0.10f), pal.GymFacadeDark, ix == 0 && iz == 0);
+                }
+                CreateBox($"BaseRail_{ix}", rack.transform, new Vector3(px[ix], 0.06f, 0f), Quaternion.identity, new Vector3(0.12f, 0.10f, 1.32f), pal.DarkSteel, false);
+                CreateBox($"TopRail_{ix}", rack.transform, new Vector3(px[ix], 2.26f, 0f), Quaternion.identity, new Vector3(0.10f, 0.10f, 1.26f), pal.DarkSteel, false);
+                CreateBox($"SafetyBar_{ix}", rack.transform, new Vector3(px[ix], 0.84f, 0f), Quaternion.identity, new Vector3(0.07f, 0.07f, 1.16f), pal.HazardYellow, false);
+            }
+            // Rear top beam + front overhead pull-up bar + loaded squat barbell at shoulder height
+            CreateBox("TopCrossRear", rack.transform, new Vector3(0f, 2.26f, -0.58f), Quaternion.identity, new Vector3(1.42f, 0.12f, 0.10f), pal.GymFacadeDark, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "TopPullUpBar", rack.transform, new Vector3(0f, 2.22f, 0.58f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.045f, 0.66f, 0.045f), pal.ChromeMetal);
+            BuildLoadedOlympicBarbell(rack.transform, "SquatBarbell", new Vector3(0f, 1.44f, 0.44f), pal);
+
+            // Side weight-plate storage horns with spare red/black plates
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, $"SparePlateA_{side}", rack.transform, new Vector3(side * 0.80f, 0.48f, -0.58f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.42f, 0.06f, 0.42f), pal.GymBenchRed);
+                CreateDecorativePrimitive(PrimitiveType.Cylinder, $"SparePlateB_{side}", rack.transform, new Vector3(side * 0.80f, 1.02f, -0.58f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.34f, 0.05f, 0.34f), pal.GymMatHeavy);
+            }
+
+            // Single clean perimeter collider for squat rack footprint
+            BoxCollider col = rack.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 1.15f, 0f);
+            col.size = new Vector3(1.55f, 2.30f, 1.35f);
+        }
+
+        private static void BuildDumbbellRack(Transform parent, string name, Vector3 localPos, float yawDeg, WorldPalette pal)
+        {
+            GameObject rack = new GameObject(name);
+            rack.transform.SetParent(parent, false);
+            rack.transform.localPosition = localPos;
+            rack.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Heavy 4.8m-long 2-tier commercial steel dumbbell rack
+            CreateBox("RackCollider", rack.transform, new Vector3(0f, 0.46f, 0f), Quaternion.identity, new Vector3(4.8f, 0.92f, 0.72f), pal.GymFacadeDark, true);
+            // Hide solid inner placeholder renderer so sleek open shelves show cleanly
+            Renderer colRend = rack.transform.Find("RackCollider")?.GetComponent<Renderer>();
+            if (colRend != null) colRend.enabled = false;
+
+            float[] legXs = { -2.25f, 0f, 2.25f };
+            for (int i = 0; i < legXs.Length; i++)
+            {
+                CreateBox($"Leg_{i}", rack.transform, new Vector3(legXs[i], 0.46f, 0f), Quaternion.identity, new Vector3(0.10f, 0.92f, 0.64f), pal.GymFacadeDark, false);
+            }
+            // Angled lower & upper steel trays with lime lip trim
+            CreateBox("ShelfLower", rack.transform, new Vector3(0f, 0.44f, 0.06f), Quaternion.Euler(14f, 0f, 0f), new Vector3(4.74f, 0.07f, 0.44f), pal.DarkSteel, false);
+            CreateBox("ShelfUpper", rack.transform, new Vector3(0f, 0.86f, -0.04f), Quaternion.Euler(14f, 0f, 0f), new Vector3(4.74f, 0.07f, 0.42f), pal.DarkSteel, false);
+            CreateBox("ShelfTrimLime", rack.transform, new Vector3(0f, 0.82f, 0.17f), Quaternion.identity, new Vector3(4.74f, 0.04f, 0.03f), pal.GymAccentLime, false);
+
+            // Populate 10 pairs of sculpted hex dumbbells across upper (light-mid) & lower (heavy) tiers
+            for (int i = 0; i < 10; i++)
+            {
+                float x = -2.02f + i * 0.45f;
+                float upperHead = 0.11f + i * 0.006f;
+                float lowerHead = 0.15f + i * 0.008f;
+                BuildRackHexDumbbell(rack.transform, $"DB_Top_{i}", new Vector3(x, 0.94f, -0.02f), upperHead, pal);
+                BuildRackHexDumbbell(rack.transform, $"DB_Bot_{i}", new Vector3(x, 0.53f,  0.08f), lowerHead, pal);
+            }
+        }
+
+        private static void BuildRackHexDumbbell(Transform parent, string name, Vector3 localPos, float headSize, WorldPalette pal)
+        {
+            GameObject db = new GameObject(name);
+            db.transform.SetParent(parent, false);
+            db.transform.localPosition = localPos;
+            db.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "Handle", db.transform, Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(0.032f, 0.15f, 0.032f), pal.ChromeMetal);
+            CreateBox("HeadF", db.transform, new Vector3(0f, 0f,  0.14f), Quaternion.Euler(0f, 0f, 30f), new Vector3(headSize, headSize, 0.08f), pal.GymMatHeavy, false);
+            CreateBox("HeadB", db.transform, new Vector3(0f, 0f, -0.14f), Quaternion.Euler(0f, 0f, 30f), new Vector3(headSize, headSize, 0.08f), pal.GymMatHeavy, false);
+        }
+
+        private static void BuildAdjustableWeightBench(Transform parent, string name, Vector3 localPos, float yawDeg, float inclineDeg, WorldPalette pal)
+        {
+            GameObject bench = new GameObject(name);
+            bench.transform.SetParent(parent, false);
+            bench.transform.localPosition = localPos;
+            bench.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            CreateBox("BaseBeam", bench.transform, new Vector3(0f, 0.18f, 0f), Quaternion.identity, new Vector3(0.42f, 0.34f, 1.24f), pal.DarkSteel, true);
+            CreateBox("SeatPad", bench.transform, new Vector3(0f, 0.44f, 0.36f), Quaternion.identity, new Vector3(0.34f, 0.09f, 0.42f), pal.GymBenchRed, false);
+            float backY = inclineDeg > 5f ? 0.64f : 0.44f;
+            float backZ = inclineDeg > 5f ? -0.22f : -0.26f;
+            CreateBox("BackPad", bench.transform, new Vector3(0f, backY, backZ), Quaternion.Euler(inclineDeg, 0f, 0f), new Vector3(0.34f, 0.09f, 0.78f), pal.GymBenchRed, false);
+        }
+
+        private static GameObject BuildPullUpCableTower(Transform parent, string name, Vector3 localPos, float yawDeg, WorldPalette pal)
+        {
+            GameObject tower = new GameObject(name);
+            tower.transform.SetParent(parent, false);
+            tower.transform.localPosition = localPos;
+            tower.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            // Heavy 2.65m tall commercial Multi-Station Pull-Up & Lat Pulldown Cable Tower
+            CreateBox("BaseFoot_L", tower.transform, new Vector3(-0.78f, 0.06f, 0.18f), Quaternion.identity, new Vector3(0.14f, 0.10f, 1.75f), pal.GymFacadeDark, false);
+            CreateBox("BaseFoot_R", tower.transform, new Vector3( 0.78f, 0.06f, 0.18f), Quaternion.identity, new Vector3(0.14f, 0.10f, 1.75f), pal.GymFacadeDark, false);
+            CreateBox("Column_L", tower.transform, new Vector3(-0.78f, 1.32f, -0.20f), Quaternion.identity, new Vector3(0.13f, 2.64f, 0.13f), pal.GymFacadeDark, true);
+            CreateBox("Column_R", tower.transform, new Vector3( 0.78f, 1.32f, -0.20f), Quaternion.identity, new Vector3(0.13f, 2.64f, 0.13f), pal.GymFacadeDark, true);
+            CreateBox("TopCrossBeam", tower.transform, new Vector3(0f, 2.58f, -0.20f), Quaternion.identity, new Vector3(1.74f, 0.14f, 0.16f), pal.DarkSteel, false);
+            CreateBox("TopLimeStripe", tower.transform, new Vector3(0f, 2.58f, -0.11f), Quaternion.identity, new Vector3(1.50f, 0.05f, 0.03f), pal.GymAccentLime, false);
+
+            // Cantilevered Overhead Knurled Pull-Up Bar & Neutral Grip Handles (Y = 2.46m, forward Z = +0.34m)
+            CreateBox("PullUpArm_L", tower.transform, new Vector3(-0.62f, 2.52f, 0.08f), Quaternion.identity, new Vector3(0.08f, 0.09f, 0.62f), pal.DarkSteel, false);
+            CreateBox("PullUpArm_R", tower.transform, new Vector3( 0.62f, 2.52f, 0.08f), Quaternion.identity, new Vector3(0.08f, 0.09f, 0.62f), pal.DarkSteel, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "OverheadPullUpBar", tower.transform, new Vector3(0f, 2.48f, 0.36f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.044f, 0.76f, 0.044f), pal.ChromeMetal);
+            CreateBox("NeutralGrip_L", tower.transform, new Vector3(-0.24f, 2.44f, 0.48f), Quaternion.identity, new Vector3(0.04f, 0.04f, 0.24f), pal.GymMatHeavy, false);
+            CreateBox("NeutralGrip_R", tower.transform, new Vector3( 0.24f, 2.44f, 0.48f), Quaternion.identity, new Vector3(0.04f, 0.04f, 0.24f), pal.GymMatHeavy, false);
+
+            // Black Weight Stack (12 bricks) + Twin Chrome Guide Rods + Bright Yellow Selector Pin
+            CreateBox("StackShroudBack", tower.transform, new Vector3(0f, 1.05f, -0.44f), Quaternion.identity, new Vector3(0.62f, 1.95f, 0.06f), pal.DarkSteel, true);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "GuideRod_L", tower.transform, new Vector3(-0.18f, 1.24f, -0.22f), Quaternion.identity, new Vector3(0.025f, 1.15f, 0.025f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "GuideRod_R", tower.transform, new Vector3( 0.18f, 1.24f, -0.22f), Quaternion.identity, new Vector3(0.025f, 1.15f, 0.025f), pal.ChromeMetal);
+            for (int w = 0; w < 12; w++)
+            {
+                CreateBox($"WeightPlate_{w}", tower.transform, new Vector3(0f, 0.24f + w * 0.105f, -0.22f), Quaternion.identity, new Vector3(0.46f, 0.085f, 0.22f), w % 2 == 0 ? pal.GymMatHeavy : pal.GymFacadeDark, false);
+            }
+            CreateBox("YellowWeightPin", tower.transform, new Vector3(0f, 0.76f, -0.06f), Quaternion.identity, new Vector3(0.07f, 0.05f, 0.12f), pal.HazardYellow, false);
+
+            // Overhead Pulley Wheel + Cable + Lat Pulldown Handle + Cushioned Lat Seat & Thigh Rollers
+            CreateBox("PulleyArm", tower.transform, new Vector3(0f, 2.58f, 0.22f), Quaternion.identity, new Vector3(0.12f, 0.12f, 0.88f), pal.DarkSteel, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "PulleyWheel", tower.transform, new Vector3(0f, 2.46f, 0.56f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.18f, 0.04f, 0.18f), pal.GymAccentCyan);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "CableDrop", tower.transform, new Vector3(0f, 2.16f, 0.56f), Quaternion.identity, new Vector3(0.014f, 0.28f, 0.014f), pal.ChromeMetal);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "LatPulldownBar", tower.transform, new Vector3(0f, 1.88f, 0.56f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.036f, 0.56f, 0.036f), pal.ChromeMetal);
+            CreateBox("LatSeatPost", tower.transform, new Vector3(0f, 0.24f, 0.62f), Quaternion.identity, new Vector3(0.14f, 0.46f, 0.14f), pal.DarkSteel, false);
+            CreateBox("LatSeatPad", tower.transform, new Vector3(0f, 0.50f, 0.62f), Quaternion.identity, new Vector3(0.42f, 0.09f, 0.44f), pal.GymBenchRed, false);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "ThighPad_L", tower.transform, new Vector3(-0.18f, 0.76f, 0.34f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.12f, 0.16f, 0.12f), pal.GymMatHeavy);
+            CreateDecorativePrimitive(PrimitiveType.Cylinder, "ThighPad_R", tower.transform, new Vector3( 0.18f, 0.76f, 0.34f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.12f, 0.16f, 0.12f), pal.GymMatHeavy);
+
+            return tower;
+        }
+
+        private static void BuildGymKettlebell(Transform parent, string name, Vector3 localPos, float bodyDia, Material accentMat, WorldPalette pal)
+        {
+            GameObject kb = new GameObject(name);
+            kb.transform.SetParent(parent, false);
+            kb.transform.localPosition = localPos;
+
+            CreateDecorativePrimitive(PrimitiveType.Sphere, "Body", kb.transform, new Vector3(0f, bodyDia * 0.46f, 0f), Quaternion.identity, new Vector3(bodyDia, bodyDia * 0.92f, bodyDia), pal.GymMatHeavy);
+            CreateBox("HandleTop", kb.transform, new Vector3(0f, bodyDia * 1.18f, 0f), Quaternion.identity, new Vector3(bodyDia * 0.85f, 0.036f, 0.036f), accentMat, false);
+            CreateBox("HandleL", kb.transform, new Vector3(-bodyDia * 0.38f, bodyDia * 0.98f, 0f), Quaternion.identity, new Vector3(0.034f, bodyDia * 0.44f, 0.034f), accentMat, false);
+            CreateBox("HandleR", kb.transform, new Vector3( bodyDia * 0.38f, bodyDia * 0.98f, 0f), Quaternion.identity, new Vector3(0.034f, bodyDia * 0.44f, 0.034f), accentMat, false);
+        }
+
+        private static void BuildGymLockerBank(Transform parent, string name, Vector3 localPos, WorldPalette pal)
+        {
+            GameObject bank = new GameObject(name);
+            bank.transform.SetParent(parent, false);
+            bank.transform.localPosition = localPos;
+
+            CreateBox("LockerBody", bank.transform, new Vector3(0f, 0.98f, 0f), Quaternion.identity, new Vector3(4.0f, 1.96f, 0.54f), pal.GymFacadeDark, true);
+            for (int i = 0; i < 8; i++)
+            {
+                float lx = -1.75f + i * 0.50f;
+                Material doorMat = i % 2 == 0 ? pal.GymTealStripe : pal.DarkSteel;
+                CreateBox($"LockerDoor_{i}", bank.transform, new Vector3(lx, 0.98f, 0.28f), Quaternion.identity, new Vector3(0.45f, 1.84f, 0.03f), doorMat, false);
+                CreateBox($"LockerHandle_{i}", bank.transform, new Vector3(lx + 0.14f, 1.06f, 0.31f), Quaternion.identity, new Vector3(0.03f, 0.16f, 0.03f), pal.ChromeMetal, false);
+            }
         }
 
         // ------------------------------------------------------------------
@@ -3168,7 +3721,16 @@ namespace PRJ3.Editor
                 SteamWhite = CreateOrUpdateTransparentLitMaterial(WorldMaterialsDir + "/SteamWhite.mat", new Color(0.98f, 0.99f, 1.0f, 0.34f), 0.10f),
                 AcUnitWhite = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/AcUnitWhite.mat", new Color(0.91f, 0.92f, 0.94f, 1f), 0.10f, 0.42f),
                 PetrolimexOrangeGlow = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/PetrolimexOrangeGlow.mat", new Color(0.98f, 0.48f, 0.12f, 1f), 0.06f, 0.62f, new Color(1.0f, 0.42f, 0.08f, 1f) * 1.45f),
-                PhoLanternGlow = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/PhoLanternGlow.mat", new Color(0.94f, 0.24f, 0.14f, 1f), 0.04f, 0.45f, new Color(1.0f, 0.36f, 0.12f, 1f) * 1.65f)
+                PhoLanternGlow = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/PhoLanternGlow.mat", new Color(0.94f, 0.24f, 0.14f, 1f), 0.04f, 0.45f, new Color(1.0f, 0.36f, 0.12f, 1f) * 1.65f),
+                GymRubberFloor = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymRubberFloor.mat", new Color(0.15f, 0.18f, 0.22f, 1f), 0.02f, 0.24f),
+                GymMatHeavy = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymMatHeavy.mat", new Color(0.09f, 0.10f, 0.13f, 1f), 0.02f, 0.18f),
+                GymWallSlate = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymWallSlate.mat", new Color(0.89f, 0.92f, 0.95f, 1f), 0.02f, 0.30f),
+                GymFacadeDark = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymFacadeDark.mat", new Color(0.11f, 0.14f, 0.19f, 1f), 0.38f, 0.56f),
+                GymAccentLime = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymAccentLime.mat", new Color(0.56f, 0.96f, 0.22f, 1f), 0.08f, 0.72f, new Color(0.54f, 0.96f, 0.18f, 1f) * 1.55f),
+                GymAccentCyan = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymAccentCyan.mat", new Color(0.14f, 0.86f, 0.96f, 1f), 0.08f, 0.76f, new Color(0.14f, 0.88f, 0.98f, 1f) * 1.50f),
+                GymTealStripe = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymTealStripe.mat", new Color(0.07f, 0.44f, 0.48f, 1f), 0.06f, 0.42f),
+                GymBenchRed = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymBenchRed.mat", new Color(0.76f, 0.13f, 0.16f, 1f), 0.04f, 0.48f),
+                GymFoamBlue = CreateOrUpdateLitMaterial(WorldMaterialsDir + "/GymFoamBlue.mat", new Color(0.12f, 0.36f, 0.68f, 1f), 0.0f, 0.22f)
             };
         }
 
@@ -3232,7 +3794,7 @@ namespace PRJ3.Editor
             CreateBox("BaseFoot", chair.transform, new Vector3(0f, 0.03f, 0f), Quaternion.identity, new Vector3(0.44f, 0.05f, 0.44f), frameMat, false);
         }
 
-        private static StylizedCharacterRig BuildStylizedNpc(
+        private static void BuildStylizedNpc(
             string name,
             Transform parent,
             Vector3 localPos,
@@ -3246,7 +3808,14 @@ namespace PRJ3.Editor
             npc.transform.localPosition = localPos;
             npc.transform.localRotation = localRot;
 
-            return StylizedCharacterBuilder.BuildCharacter(npc.transform, preset, primaryAccent, isSeated);
+            StylizedCharacterRig rig = StylizedCharacterBuilder.BuildCharacter(npc.transform, preset, primaryAccent, isSeated);
+            // StylizedCharacterRig is declared inside StylizedCharacterBuilder.cs (class name != file name),
+            // so Unity logs a missing-script warning if serialized into a saved scene. Stripping the component
+            // in Edit Mode preserves 100% of the posed character hierarchy, meshes, and persisted materials cleanly.
+            if (rig != null)
+            {
+                Object.DestroyImmediate(rig);
+            }
         }
 
         private static void BuildPottedPlant(Transform parent, string name, Vector3 localPos, WorldPalette pal)

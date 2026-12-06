@@ -80,6 +80,20 @@ namespace PRJ3.Player
         private Transform _helmetLeftGripAnchor;
         private Transform _helmetRightGripAnchor;
 
+        // Reusable Gym Workout props (zero-collider URP Lit, ShadowCastingMode.Off)
+        private GameObject _barbellProp;
+        private Transform _barbellLeftGripAnchor;
+        private Transform _barbellRightGripAnchor;
+        private GameObject _leftDumbbellProp;
+        private GameObject _rightDumbbellProp;
+        private GameObject _pullUpBarProp;
+        private Transform _pullUpLeftGripAnchor;
+        private Transform _pullUpRightGripAnchor;
+
+        // Live gym camera vertical lift & pitch offsets read by NetworkPlayerController
+        private float _gymCamVerticalOffset;
+        private float _gymCamPitchOffset;
+
         // Runtime generated meshes owned by this rig (cleaned up on OnDestroy)
         private readonly List<Mesh> _generatedMeshes = new List<Mesh>();
 
@@ -112,6 +126,11 @@ namespace PRJ3.Player
 
         private void OnDestroy()
         {
+            DestroyPropObject(ref _barbellProp);
+            DestroyPropObject(ref _leftDumbbellProp);
+            DestroyPropObject(ref _rightDumbbellProp);
+            DestroyPropObject(ref _pullUpBarProp);
+
             for (int i = 0; i < _generatedMeshes.Count; i++)
             {
                 if (_generatedMeshes[i] != null)
@@ -128,6 +147,49 @@ namespace PRJ3.Player
             }
 
             _generatedMeshes.Clear();
+        }
+
+        private static void DestroyPropObject(ref GameObject prop)
+        {
+            if (prop == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                Destroy(prop);
+            }
+            else
+            {
+                DestroyImmediate(prop);
+            }
+            prop = null;
+        }
+
+        public static bool IsGymActionAnim(FirstPersonActionAnimType animType)
+        {
+            return animType == FirstPersonActionAnimType.GymTreadmillRun ||
+                   animType == FirstPersonActionAnimType.GymBenchPress ||
+                   animType == FirstPersonActionAnimType.GymDumbbellCurl ||
+                   animType == FirstPersonActionAnimType.GymPullUp;
+        }
+
+        /// <summary>
+        /// Smooth camera vertical lift/bob offset (meters) driven by active 1P Gym workout animations
+        /// (cardio running bob on treadmill, slight bench settle, genuine body rise/fall during pull-ups).
+        /// </summary>
+        public float GetGymCameraVerticalOffset()
+        {
+            return IsGymActionAnim(ActiveActionAnim) ? _gymCamVerticalOffset : 0f;
+        }
+
+        /// <summary>
+        /// Smooth camera pitch offset (degrees; negative = looking up) driven by active 1P Gym workout animations.
+        /// </summary>
+        public float GetGymCameraPitchOffset()
+        {
+            return IsGymActionAnim(ActiveActionAnim) ? _gymCamPitchOffset : 0f;
         }
 
         /// <summary>
@@ -158,9 +220,27 @@ namespace PRJ3.Player
 
             ActiveActionAnim = animType;
             _actionElapsed = 0f;
+            _gymCamVerticalOffset = 0f;
+            _gymCamPitchOffset = 0f;
             if (durationSeconds > 0.1f)
             {
                 _actionDuration = durationSeconds;
+            }
+            else if (animType == FirstPersonActionAnimType.GymTreadmillRun)
+            {
+                _actionDuration = 3.6f;
+            }
+            else if (animType == FirstPersonActionAnimType.GymBenchPress)
+            {
+                _actionDuration = 3.8f;
+            }
+            else if (animType == FirstPersonActionAnimType.GymDumbbellCurl)
+            {
+                _actionDuration = 3.6f;
+            }
+            else if (animType == FirstPersonActionAnimType.GymPullUp)
+            {
+                _actionDuration = 3.8f;
             }
             else if (animType == FirstPersonActionAnimType.PutOnHelmet)
             {
@@ -199,6 +279,8 @@ namespace PRJ3.Player
             ActiveActionAnim = FirstPersonActionAnimType.None;
             _actionElapsed = 0f;
             _actionDuration = 0f;
+            _gymCamVerticalOffset = 0f;
+            _gymCamPitchOffset = 0f;
             ApplyActionPropVisibility(FirstPersonActionAnimType.None);
         }
 
@@ -252,6 +334,22 @@ namespace PRJ3.Player
             else if (ActiveActionAnim == FirstPersonActionAnimType.TakeOffHelmet)
             {
                 EvaluateTakeOffHelmetPose(cam, progress);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.GymTreadmillRun)
+            {
+                EvaluateGymTreadmillRunPose(cam, progress, _actionElapsed);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.GymBenchPress)
+            {
+                EvaluateGymBenchPressPose(cam, progress, _actionElapsed);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.GymDumbbellCurl)
+            {
+                EvaluateGymDumbbellCurlPose(cam, progress, _actionElapsed);
+            }
+            else if (ActiveActionAnim == FirstPersonActionAnimType.GymPullUp)
+            {
+                EvaluateGymPullUpPose(cam, progress, _actionElapsed);
             }
 
             return true;
@@ -768,6 +866,10 @@ namespace PRJ3.Player
             if (_phoBowlProp != null) _phoBowlProp.SetActive(false);
             if (_phoChopsticksProp != null) _phoChopsticksProp.SetActive(false);
             if (_helmetProp != null) _helmetProp.SetActive(false);
+            if (_barbellProp != null) _barbellProp.SetActive(false);
+            if (_leftDumbbellProp != null) _leftDumbbellProp.SetActive(false);
+            if (_rightDumbbellProp != null) _rightDumbbellProp.SetActive(false);
+            if (_pullUpBarProp != null) _pullUpBarProp.SetActive(false);
             if (_toothbrushProp != null) _toothbrushProp.SetActive(inBrushPhase);
             if (_waterSplashRoot != null) _waterSplashRoot.SetActive(!inBrushPhase);
 
@@ -1269,6 +1371,352 @@ namespace PRJ3.Player
             }
         }
 
+        private static float EvaluateGymRepCurve(float t, float liftEnd, float holdEnd, float lowerEnd)
+        {
+            if (t < liftEnd)
+            {
+                return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / Mathf.Max(0.01f, liftEnd)));
+            }
+
+            if (t < holdEnd)
+            {
+                return 1f;
+            }
+
+            if (t < lowerEnd)
+            {
+                return Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((t - holdEnd) / Mathf.Max(0.01f, lowerEnd - holdEnd)));
+            }
+
+            return 0f;
+        }
+
+        /// <summary>
+        /// GymTreadmillRun (~3.6s): Athletic bent-elbow runner fists pumping rhythmically back &amp; forth
+        /// across ~7 strides with smooth running camera bob.
+        /// </summary>
+        private void EvaluateGymTreadmillRunPose(Transform cam, float p, float elapsed)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.GymTreadmillRun);
+
+            float enterT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.10f));
+            float exitT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - p) / 0.10f));
+            float w = Mathf.Min(enterT, exitT);
+
+            // ~7 full strides across 3.6s (3.6 * 3.9 / 2 ≈ 7.02)
+            float stridePhase = elapsed * Mathf.PI * 3.9f;
+            float pump = Mathf.Sin(stridePhase);
+            float verticalArc = Mathf.Abs(Mathf.Cos(stridePhase)) * 0.018f;
+
+            Vector3 leftRestPos = new Vector3(-0.30f, -0.34f, 0.44f);
+            Quaternion leftRestRot = Quaternion.Euler(14f, 16f, -14f);
+            Vector3 rightRestPos = new Vector3(0.30f, -0.34f, 0.44f);
+            Quaternion rightRestRot = Quaternion.Euler(14f, -16f, 14f);
+
+            // Bent-elbow athletic fists pumping briskly forward across lower chest and back toward ribs
+            Vector3 leftRunPos = new Vector3(
+                -0.235f + Mathf.Max(0f, pump) * 0.048f,
+                -0.235f + pump * 0.088f + verticalArc,
+                0.335f + pump * 0.125f);
+            Quaternion leftRunRot = Quaternion.Euler(-28f - pump * 26f, 22f + pump * 10f, 78f);
+
+            Vector3 rightRunPos = new Vector3(
+                0.235f - Mathf.Max(0f, -pump) * 0.048f,
+                -0.235f - pump * 0.088f + verticalArc,
+                0.335f - pump * 0.125f);
+            Quaternion rightRunRot = Quaternion.Euler(-28f + pump * 26f, -22f - pump * 10f, -78f);
+
+            _leftArm.HandRoot.SetPositionAndRotation(
+                cam.TransformPoint(Vector3.Lerp(leftRestPos, leftRunPos, w)),
+                cam.rotation * Quaternion.Slerp(leftRestRot, leftRunRot, w));
+            _rightArm.HandRoot.SetPositionAndRotation(
+                cam.TransformPoint(Vector3.Lerp(rightRestPos, rightRunPos, w)),
+                cam.rotation * Quaternion.Slerp(rightRestRot, rightRunRot, w));
+
+            float fistThumb = Mathf.Lerp(0.24f, 0.78f, w);
+            float fistCurl = Mathf.Lerp(0.32f, 0.92f, w);
+            SetHandFingerCurls(_leftArm, fistThumb, fistCurl - 0.04f, fistCurl, fistCurl + 0.02f, fistCurl + 0.04f);
+            SetHandFingerCurls(_rightArm, fistThumb, fistCurl - 0.04f, fistCurl, fistCurl + 0.02f, fistCurl + 0.04f);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.31f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.31f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.46f, -0.54f, 0.06f - pump * 0.06f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.46f, -0.54f, 0.06f + pump * 0.06f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+
+            // Smooth cardio running camera bob & subtle athletic forward focus
+            _gymCamVerticalOffset = (Mathf.Abs(pump) * 0.044f - 0.012f) * w;
+            _gymCamPitchOffset = (2.4f + Mathf.Sin(stridePhase * 2f) * 0.9f) * w;
+        }
+
+        /// <summary>
+        /// GymBenchPress (~3.8s): Both hands grip the chrome Olympic barbell wide with twin red + charcoal
+        /// rubber bumper plates, smoothly lowering to chest and pressing powerfully upward across 3 full reps.
+        /// </summary>
+        private void EvaluateGymBenchPressPose(Transform cam, float p, float elapsed)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.GymBenchPress);
+
+            float enterT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.12f));
+            float exitT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - p) / 0.12f));
+            float w = Mathf.Min(enterT, exitT);
+
+            float pressHeight = 1f; // 1 = top lockout, 0 = chest touch
+            float effortShake = 0f;
+            if (p >= 0.12f && p <= 0.88f)
+            {
+                float repWindow = (p - 0.12f) / 0.76f;
+                float scaled = repWindow * 3f; // 3 full reps
+                int repIdx = Mathf.Clamp(Mathf.FloorToInt(scaled), 0, 2);
+                float t = scaled - repIdx;
+
+                if (t < 0.42f)
+                {
+                    // Controlled eccentric descent to chest
+                    pressHeight = Mathf.SmoothStep(1f, 0f, t / 0.42f);
+                }
+                else if (t < 0.52f)
+                {
+                    // Chest touch brace
+                    pressHeight = 0f;
+                    effortShake = Mathf.Sin(elapsed * 42f) * 0.0025f;
+                }
+                else if (t < 0.88f)
+                {
+                    // Powerful concentric press with realistic mid-rep effort cadence (harder on rep 3!)
+                    float u = (t - 0.52f) / 0.36f;
+                    float stickingDip = Mathf.Sin(u * Mathf.PI) * (0.045f + repIdx * 0.022f);
+                    pressHeight = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, u) - stickingDip);
+                    effortShake = Mathf.Sin(elapsed * 48f) * Mathf.Sin(u * Mathf.PI) * (0.0025f + repIdx * 0.0012f);
+                }
+                else
+                {
+                    pressHeight = 1f;
+                }
+            }
+
+            Vector3 barEnterPos = new Vector3(0f, -0.34f, 0.38f);
+            Vector3 barLowPos = new Vector3(0f, -0.105f, 0.345f);
+            Vector3 barHighPos = new Vector3(0f, 0.145f, 0.485f);
+            Vector3 barActivePos = Vector3.Lerp(barLowPos, barHighPos, pressHeight) + new Vector3(effortShake, effortShake * 0.5f, 0f);
+            Vector3 barLocalPos = Vector3.Lerp(barEnterPos, barActivePos, w);
+            Quaternion barLocalRot = Quaternion.Euler(0f, 0f, effortShake * 240f);
+
+            if (_barbellProp != null)
+            {
+                _barbellProp.transform.SetPositionAndRotation(cam.TransformPoint(barLocalPos), cam.rotation * barLocalRot);
+            }
+
+            Vector3 leftRestPos = cam.TransformPoint(new Vector3(-0.30f, -0.34f, 0.44f));
+            Quaternion leftRestRot = cam.rotation * Quaternion.Euler(14f, 16f, -14f);
+            Vector3 rightRestPos = cam.TransformPoint(new Vector3(0.30f, -0.34f, 0.44f));
+            Quaternion rightRestRot = cam.rotation * Quaternion.Euler(14f, -16f, 14f);
+
+            Vector3 leftGripPos = _barbellLeftGripAnchor != null
+                ? _barbellLeftGripAnchor.position
+                : cam.TransformPoint(barLocalPos + new Vector3(-0.29f, 0f, 0f));
+            Vector3 rightGripPos = _barbellRightGripAnchor != null
+                ? _barbellRightGripAnchor.position
+                : cam.TransformPoint(barLocalPos + new Vector3(0.29f, 0f, 0f));
+
+            // Pronated overhand grip: thumbs inward toward center, palms supporting/pushing bar upward
+            Quaternion barRot = _barbellProp != null ? _barbellProp.transform.rotation : cam.rotation;
+            Quaternion leftGripRot = barRot * Quaternion.Euler(-72f, 4f, -4f);
+            Quaternion rightGripRot = barRot * Quaternion.Euler(-72f, -4f, 4f);
+
+            _leftArm.HandRoot.SetPositionAndRotation(
+                Vector3.Lerp(leftRestPos, leftGripPos, w),
+                Quaternion.Slerp(leftRestRot, leftGripRot, w));
+            _rightArm.HandRoot.SetPositionAndRotation(
+                Vector3.Lerp(rightRestPos, rightGripPos, w),
+                Quaternion.Slerp(rightRestRot, rightGripRot, w));
+
+            float gripThumb = Mathf.Lerp(0.24f, 0.90f, w);
+            float gripCurl = Mathf.Lerp(0.32f, 0.95f, w);
+            SetHandFingerCurls(_leftArm, gripThumb, gripCurl, gripCurl, gripCurl + 0.02f, gripCurl + 0.02f);
+            SetHandFingerCurls(_rightArm, gripThumb, gripCurl, gripCurl, gripCurl + 0.02f, gripCurl + 0.02f);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.27f, -0.29f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.27f, -0.29f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.62f, -0.44f, 0.14f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.62f, -0.44f, 0.14f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+
+            // Slight upward gaze & bench settle while pressing barbell overhead
+            _gymCamVerticalOffset = (-0.065f + pressHeight * 0.012f) * w;
+            _gymCamPitchOffset = (-12.5f + (1f - pressHeight) * 3.5f) * w;
+        }
+
+        /// <summary>
+        /// GymDumbbellCurl (~3.6s): Both hands hold matte-black hex dumbbells with chrome handles, executing
+        /// 4 rhythmic alternating + synchronized dual bicep curls smoothly up toward shoulders and lowering under control.
+        /// </summary>
+        private void EvaluateGymDumbbellCurlPose(Transform cam, float p, float elapsed)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.GymDumbbellCurl);
+
+            float enterT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.10f));
+            float exitT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - p) / 0.10f));
+            float w = Mathf.Min(enterT, exitT);
+
+            float leftCurl = 0f;
+            float rightCurl = 0f;
+            if (p >= 0.10f && p <= 0.90f)
+            {
+                float curlWindow = (p - 0.10f) / 0.80f;
+                float scaled = curlWindow * 4f; // 4 rhythmic curl reps (2 alternating + 2 powerful dual)
+                int repIdx = Mathf.Clamp(Mathf.FloorToInt(scaled), 0, 3);
+                float t = scaled - repIdx;
+                float repVal = EvaluateGymRepCurve(t, liftEnd: 0.42f, holdEnd: 0.56f, lowerEnd: 0.96f);
+
+                if (repIdx == 0)
+                {
+                    leftCurl = repVal;
+                    rightCurl = 0.08f + Mathf.Sin(t * Mathf.PI) * 0.05f;
+                }
+                else if (repIdx == 1)
+                {
+                    leftCurl = 0.08f + Mathf.Sin(t * Mathf.PI) * 0.05f;
+                    rightCurl = repVal;
+                }
+                else
+                {
+                    // Reps 3 & 4: synchronized dual bicep curls!
+                    leftCurl = repVal;
+                    rightCurl = repVal;
+                }
+            }
+
+            Vector3 leftRestPos = new Vector3(-0.30f, -0.34f, 0.44f);
+            Quaternion leftRestRot = Quaternion.Euler(14f, 16f, -14f);
+            Vector3 rightRestPos = new Vector3(0.30f, -0.34f, 0.44f);
+            Quaternion rightRestRot = Quaternion.Euler(14f, -16f, 14f);
+
+            // Supinating curl path: neutral hammer start low -> supinated palm-up peak near shoulder
+            Vector3 leftLowPos = new Vector3(-0.235f, -0.320f, 0.375f);
+            Vector3 leftHighPos = new Vector3(-0.175f, -0.068f, 0.305f);
+            Quaternion leftLowRot = Quaternion.Euler(14f, 12f, 84f);
+            Quaternion leftHighRot = Quaternion.Euler(-22f, 18f, 162f);
+
+            Vector3 rightLowPos = new Vector3(0.235f, -0.320f, 0.375f);
+            Vector3 rightHighPos = new Vector3(0.175f, -0.068f, 0.305f);
+            Quaternion rightLowRot = Quaternion.Euler(14f, -12f, -84f);
+            Quaternion rightHighRot = Quaternion.Euler(-22f, -18f, -162f);
+
+            Vector3 leftArc = new Vector3(0f, 0f, Mathf.Sin(leftCurl * Mathf.PI) * 0.055f);
+            Vector3 rightArc = new Vector3(0f, 0f, Mathf.Sin(rightCurl * Mathf.PI) * 0.055f);
+
+            Vector3 leftActivePos = Vector3.Lerp(leftLowPos, leftHighPos, leftCurl) + leftArc;
+            Quaternion leftActiveRot = Quaternion.Slerp(leftLowRot, leftHighRot, leftCurl);
+            Vector3 rightActivePos = Vector3.Lerp(rightLowPos, rightHighPos, rightCurl) + rightArc;
+            Quaternion rightActiveRot = Quaternion.Slerp(rightLowRot, rightHighRot, rightCurl);
+
+            _leftArm.HandRoot.SetPositionAndRotation(
+                cam.TransformPoint(Vector3.Lerp(leftRestPos, leftActivePos, w)),
+                cam.rotation * Quaternion.Slerp(leftRestRot, leftActiveRot, w));
+            _rightArm.HandRoot.SetPositionAndRotation(
+                cam.TransformPoint(Vector3.Lerp(rightRestPos, rightActivePos, w)),
+                cam.rotation * Quaternion.Slerp(rightRestRot, rightActiveRot, w));
+
+            float gripThumb = Mathf.Lerp(0.24f, 0.90f, w);
+            float gripCurl = Mathf.Lerp(0.32f, 0.95f, w);
+            SetHandFingerCurls(_leftArm, gripThumb, gripCurl, gripCurl, gripCurl + 0.02f, gripCurl + 0.02f);
+            SetHandFingerCurls(_rightArm, gripThumb, gripCurl, gripCurl, gripCurl + 0.02f, gripCurl + 0.02f);
+
+            // Tucked elbows beside ribs for crisp strict bicep curl mechanics
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.31f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.31f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.42f, -0.56f, 0.14f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.42f, -0.56f, 0.14f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+
+            float curlPeak = Mathf.Max(leftCurl, rightCurl);
+            float microBreath = Mathf.Sin(elapsed * 2.4f) * 0.003f;
+            _gymCamVerticalOffset = (curlPeak * 0.014f - 0.006f + microBreath) * w;
+            _gymCamPitchOffset = (4.0f - curlPeak * 2.2f) * w;
+        }
+
+        /// <summary>
+        /// GymPullUp (~3.8s): Both hands reach overhead gripping the knurled dark-steel pull-up bar firmly
+        /// as arms pull down relative to shoulders across 3 solid reps synced with camera vertical lift.
+        /// </summary>
+        private void EvaluateGymPullUpPose(Transform cam, float p, float elapsed)
+        {
+            ApplyActionPropVisibility(FirstPersonActionAnimType.GymPullUp);
+
+            float enterT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.12f));
+            float exitT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - p) / 0.12f));
+            float w = Mathf.Min(enterT, exitT);
+
+            float pullHeight = 0f; // 0 = dead hang below bar, 1 = chin over bar
+            float pullTremor = 0f;
+            if (p >= 0.12f && p <= 0.88f)
+            {
+                float repWindow = (p - 0.12f) / 0.76f;
+                float scaled = repWindow * 3f; // 3 solid reps
+                int repIdx = Mathf.Clamp(Mathf.FloorToInt(scaled), 0, 2);
+                float t = scaled - repIdx;
+
+                pullHeight = EvaluateGymRepCurve(t, liftEnd: 0.46f, holdEnd: 0.58f, lowerEnd: 0.92f);
+                if (t > 0.25f && t < 0.60f)
+                {
+                    pullTremor = Mathf.Sin(elapsed * 44f) * (0.002f + repIdx * 0.001f);
+                }
+            }
+
+            // As player body & camera rise +0.28m upward, overhead bar smoothly drops from high overhead (+0.34m) to chin level (-0.02m) in camera space!
+            Vector3 barHangPos = new Vector3(0f, 0.34f, 0.295f);
+            Vector3 barTopPos = new Vector3(0f, -0.02f, 0.245f);
+            Vector3 barLocalPos = Vector3.Lerp(barHangPos, barTopPos, pullHeight) + new Vector3(pullTremor, 0f, 0f);
+
+            if (_pullUpBarProp != null)
+            {
+                _pullUpBarProp.transform.SetPositionAndRotation(cam.TransformPoint(barLocalPos), cam.rotation);
+            }
+
+            Vector3 leftRestPos = cam.TransformPoint(new Vector3(-0.30f, -0.34f, 0.44f));
+            Quaternion leftRestRot = cam.rotation * Quaternion.Euler(14f, 16f, -14f);
+            Vector3 rightRestPos = cam.TransformPoint(new Vector3(0.30f, -0.34f, 0.44f));
+            Quaternion rightRestRot = cam.rotation * Quaternion.Euler(14f, -16f, 14f);
+
+            Vector3 leftGripPos = _pullUpLeftGripAnchor != null
+                ? _pullUpLeftGripAnchor.position
+                : cam.TransformPoint(barLocalPos + new Vector3(-0.28f, 0f, 0f));
+            Vector3 rightGripPos = _pullUpRightGripAnchor != null
+                ? _pullUpRightGripAnchor.position
+                : cam.TransformPoint(barLocalPos + new Vector3(0.28f, 0f, 0f));
+
+            Quaternion barRot = _pullUpBarProp != null ? _pullUpBarProp.transform.rotation : cam.rotation;
+            Quaternion leftGripRot = barRot * Quaternion.Euler(-52f + pullHeight * 16f, 4f, -6f);
+            Quaternion rightGripRot = barRot * Quaternion.Euler(-52f + pullHeight * 16f, -4f, 6f);
+
+            _leftArm.HandRoot.SetPositionAndRotation(
+                Vector3.Lerp(leftRestPos, leftGripPos, w),
+                Quaternion.Slerp(leftRestRot, leftGripRot, w));
+            _rightArm.HandRoot.SetPositionAndRotation(
+                Vector3.Lerp(rightRestPos, rightGripPos, w),
+                Quaternion.Slerp(rightRestRot, rightGripRot, w));
+
+            float gripThumb = Mathf.Lerp(0.24f, 0.92f, w);
+            float gripCurl = Mathf.Lerp(0.32f, 0.96f, w);
+            SetHandFingerCurls(_leftArm, gripThumb, gripCurl, gripCurl, gripCurl + 0.02f, gripCurl + 0.02f);
+            SetHandFingerCurls(_rightArm, gripThumb, gripCurl, gripCurl, gripCurl + 0.02f, gripCurl + 0.02f);
+
+            Vector3 leftShoulder = cam.TransformPoint(new Vector3(-0.26f, -0.28f, -0.05f));
+            Vector3 rightShoulder = cam.TransformPoint(new Vector3(0.26f, -0.28f, -0.05f));
+            Vector3 leftPole = cam.TransformPoint(new Vector3(-0.56f, -0.40f - pullHeight * 0.14f, 0.10f));
+            Vector3 rightPole = cam.TransformPoint(new Vector3(0.56f, -0.40f - pullHeight * 0.14f, 0.10f));
+            SolveTwoBoneArmIK(_leftArm, leftShoulder, _leftArm.WristAttachPoint.position, leftPole);
+            SolveTwoBoneArmIK(_rightArm, rightShoulder, _rightArm.WristAttachPoint.position, rightPole);
+
+            // Genuine body rise/fall synced with pull-up reps + upward gaze leveling out over the bar
+            _gymCamVerticalOffset = pullHeight * 0.28f * w;
+            _gymCamPitchOffset = (-12f + pullHeight * 10f) * w;
+        }
+
         private void ApplyActionPropVisibility(FirstPersonActionAnimType mode)
         {
             if (_plateProp != null) _plateProp.SetActive(mode == FirstPersonActionAnimType.EatSausage);
@@ -1276,6 +1724,10 @@ namespace PRJ3.Player
             if (_phoBowlProp != null) _phoBowlProp.SetActive(mode == FirstPersonActionAnimType.EatPho);
             if (_phoChopsticksProp != null) _phoChopsticksProp.SetActive(mode == FirstPersonActionAnimType.EatPho);
             if (_helmetProp != null) _helmetProp.SetActive(IsHelmetActionAnim(mode));
+            if (_barbellProp != null) _barbellProp.SetActive(mode == FirstPersonActionAnimType.GymBenchPress);
+            if (_leftDumbbellProp != null) _leftDumbbellProp.SetActive(mode == FirstPersonActionAnimType.GymDumbbellCurl);
+            if (_rightDumbbellProp != null) _rightDumbbellProp.SetActive(mode == FirstPersonActionAnimType.GymDumbbellCurl);
+            if (_pullUpBarProp != null) _pullUpBarProp.SetActive(mode == FirstPersonActionAnimType.GymPullUp);
             if (_toothbrushProp != null) _toothbrushProp.SetActive(false);
             if (_waterSplashRoot != null) _waterSplashRoot.SetActive(false);
         }
@@ -1815,6 +2267,200 @@ namespace PRJ3.Player
 
             // --- 4. HONDA / HANOI HALF-FACE HELMET PROP (PutOnHelmet / TakeOffHelmet) ---
             BuildHalfFaceHelmetProp();
+
+            // --- 5. PHÚ ĐÔ GYM WORKOUT PROPS (Olympic Barbell, Hex Dumbbells, Pull-Up Bar) ---
+            BuildGymWorkoutProps();
+        }
+
+        private void BuildGymWorkoutProps()
+        {
+            // Shared URP Lit materials reused across all 1P Gym workout props (zero colliders, ShadowCastingMode.Off)
+            Material chromeMat = CreateMaterial("FPS_GymChromeSteel", new Color(0.84f, 0.87f, 0.90f, 1f), 0.92f, 0.88f);
+            Material knurlMat = CreateMaterial("FPS_GymKnurlSteel", new Color(0.24f, 0.26f, 0.30f, 1f), 0.72f, 0.42f);
+            Material darkSteelMat = CreateMaterial("FPS_GymDarkSteel", new Color(0.14f, 0.16f, 0.19f, 1f), 0.65f, 0.52f);
+            Material plateRedMat = CreateMaterial("FPS_GymBumperRed", new Color(0.80f, 0.16f, 0.18f, 1f), 0.04f, 0.38f);
+            Material plateCharcoalMat = CreateMaterial("FPS_GymBumperCharcoal", new Color(0.15f, 0.16f, 0.18f, 1f), 0.05f, 0.34f);
+            Material gripTapeMat = CreateMaterial("FPS_GymGripEmerald", new Color(0.14f, 0.68f, 0.44f, 1f), 0.04f, 0.30f);
+
+            // 5A. OLYMPIC BARBELL (1.45m chrome bar + knurled grips + collars + twin red/charcoal bumper plates per side)
+            Transform barbellRoot = CreateEmpty("GymOlympicBarbellProp", _armsRoot, Vector3.zero, Quaternion.identity);
+            // Main chrome shaft (length 1.45m along X: Cylinder default height=2, so yScale=0.725 -> 1.45m!)
+            CreateVisualPart("BarbellShaft", PrimitiveType.Cylinder, barbellRoot, Vector3.zero, Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.029f, 0.725f, 0.029f), chromeMat);
+            // Center & wide knurled grip bands
+            CreateVisualPart("BarbellCenterKnurl", PrimitiveType.Cylinder, barbellRoot, Vector3.zero, Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.0315f, 0.055f, 0.0315f), knurlMat);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                string tag = side < 0 ? "L" : "R";
+                // Knurled hand grip zone
+                CreateVisualPart("BarbellKnurl_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.29f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.0315f, 0.095f, 0.0315f), knurlMat);
+                // Chrome grip ring marker
+                CreateVisualPart("BarbellRing_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.29f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.0325f, 0.008f, 0.0325f), chromeMat);
+                // Rotating Olympic sleeve + inner stop flange + outer lock collar
+                CreateVisualPart("BarbellSleeve_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.585f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.048f, 0.145f, 0.048f), chromeMat);
+                CreateVisualPart("BarbellFlange_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.445f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.072f, 0.012f, 0.072f), chromeMat);
+                CreateVisualPart("BarbellCollar_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.625f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.068f, 0.018f, 0.068f), darkSteelMat);
+
+                // Inner 25kg Red Rubber Bumper Plate + chrome center hub
+                CreateVisualPart("PlateRed_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.495f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.310f, 0.020f, 0.310f), plateRedMat);
+                CreateVisualPart("PlateRedHub_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.495f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.088f, 0.022f, 0.088f), chromeMat);
+
+                // Outer 15kg Charcoal Rubber Bumper Plate + chrome center hub
+                CreateVisualPart("PlateCharcoal_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.558f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.264f, 0.017f, 0.264f), plateCharcoalMat);
+                CreateVisualPart("PlateCharcoalHub_" + tag, PrimitiveType.Cylinder, barbellRoot,
+                    new Vector3(side * 0.558f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.082f, 0.019f, 0.082f), chromeMat);
+            }
+
+            _barbellLeftGripAnchor = CreateEmpty("BarbellLeftGripAnchor", barbellRoot, new Vector3(-0.29f, 0f, 0f), Quaternion.identity);
+            _barbellRightGripAnchor = CreateEmpty("BarbellRightGripAnchor", barbellRoot, new Vector3(0.29f, 0f, 0f), Quaternion.identity);
+            _barbellProp = barbellRoot.gameObject;
+            _barbellProp.SetActive(false);
+
+            // 5B. PAIR OF BLACK HEX DUMBBELLS WITH CHROME HANDLES (held directly inside left & right palms)
+            Mesh hexHeadMesh = RegisterMesh(CreateHexPrismXMesh(radius: 0.056f, length: 0.052f));
+            _leftDumbbellProp = BuildSingleHexDumbbell("GymLeftHexDumbbellProp", _leftArm.HandRoot, hexHeadMesh, chromeMat, knurlMat, plateCharcoalMat);
+            _rightDumbbellProp = BuildSingleHexDumbbell("GymRightHexDumbbellProp", _rightArm.HandRoot, hexHeadMesh, chromeMat, knurlMat, plateCharcoalMat);
+
+            // 5C. OVERHEAD KNURLED DARK-STEEL PULL-UP BAR
+            Transform pullUpRoot = CreateEmpty("GymPullUpBarProp", _armsRoot, Vector3.zero, Quaternion.identity);
+            CreateVisualPart("PullUpCrossbar", PrimitiveType.Cylinder, pullUpRoot, Vector3.zero, Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.032f, 0.65f, 0.032f), darkSteelMat);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                string tag = side < 0 ? "L" : "R";
+                // Knurled grip sleeves + emerald gym accent rings where hands grip
+                CreateVisualPart("PullUpGrip_" + tag, PrimitiveType.Cylinder, pullUpRoot,
+                    new Vector3(side * 0.28f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.036f, 0.085f, 0.036f), knurlMat);
+                CreateVisualPart("PullUpGripBand_" + tag, PrimitiveType.Cylinder, pullUpRoot,
+                    new Vector3(side * 0.19f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                    new Vector3(0.037f, 0.010f, 0.037f), gripTapeMat);
+                // Power-rack side mounting arms extending cleanly upward/outward
+                CreateVisualPart("PullUpMountArm_" + tag, PrimitiveType.Cube, pullUpRoot,
+                    new Vector3(side * 0.58f, 0.06f, 0.04f), Quaternion.Euler(18f, 0f, 0f),
+                    new Vector3(0.042f, 0.18f, 0.042f), darkSteelMat);
+            }
+
+            _pullUpLeftGripAnchor = CreateEmpty("PullUpLeftGripAnchor", pullUpRoot, new Vector3(-0.28f, 0f, 0f), Quaternion.identity);
+            _pullUpRightGripAnchor = CreateEmpty("PullUpRightGripAnchor", pullUpRoot, new Vector3(0.28f, 0f, 0f), Quaternion.identity);
+            _pullUpBarProp = pullUpRoot.gameObject;
+            _pullUpBarProp.SetActive(false);
+        }
+
+        private static GameObject BuildSingleHexDumbbell(
+            string name,
+            Transform handRoot,
+            Mesh hexHeadMesh,
+            Material chromeMat,
+            Material knurlMat,
+            Material rubberMat)
+        {
+            // Seated squarely along local X inside the curled palm & fingers
+            Transform root = CreateEmpty(name, handRoot, new Vector3(0f, -0.012f, 0.008f), Quaternion.identity);
+            CreateVisualPart("DumbbellHandle", PrimitiveType.Cylinder, root, Vector3.zero, Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.027f, 0.072f, 0.027f), chromeMat);
+            CreateVisualPart("DumbbellKnurl", PrimitiveType.Cylinder, root, Vector3.zero, Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.029f, 0.042f, 0.029f), knurlMat);
+
+            CreateCustomMeshPart("HexHeadL", root, new Vector3(-0.088f, 0f, 0f), Quaternion.identity, Vector3.one, hexHeadMesh, rubberMat);
+            CreateCustomMeshPart("HexHeadR", root, new Vector3(0.088f, 0f, 0f), Quaternion.identity, Vector3.one, hexHeadMesh, rubberMat);
+            CreateVisualPart("EndCapL", PrimitiveType.Cylinder, root, new Vector3(-0.115f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.046f, 0.004f, 0.046f), chromeMat);
+            CreateVisualPart("EndCapR", PrimitiveType.Cylinder, root, new Vector3(0.115f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(0.046f, 0.004f, 0.046f), chromeMat);
+
+            root.gameObject.SetActive(false);
+            return root.gameObject;
+        }
+
+        /// <summary>
+        /// Generates a crisp flat-shaded 6-sided hexagonal prism mesh aligned along the local X axis
+        /// for authentic commercial gym rubber hex dumbbells (outward-verified winding).
+        /// </summary>
+        private static Mesh CreateHexPrismXMesh(float radius, float length)
+        {
+            const int sides = 6;
+            float halfLen = length * 0.5f;
+            List<Vector3> verts = new List<Vector3>(sides * 4 + (sides + 1) * 2);
+            List<Vector2> uvs = new List<Vector2>(verts.Capacity);
+            List<int> tris = new List<int>(sides * 12);
+
+            // 6 flat-shaded bevelled/crisp side faces
+            for (int i = 0; i < sides; i++)
+            {
+                float t0 = (i / (float)sides) * Mathf.PI * 2f;
+                float t1 = ((i + 1) / (float)sides) * Mathf.PI * 2f;
+                Vector3 a = new Vector3(-halfLen, Mathf.Cos(t0) * radius, Mathf.Sin(t0) * radius);
+                Vector3 b = new Vector3(halfLen, Mathf.Cos(t0) * radius, Mathf.Sin(t0) * radius);
+                Vector3 c = new Vector3(-halfLen, Mathf.Cos(t1) * radius, Mathf.Sin(t1) * radius);
+                Vector3 d = new Vector3(halfLen, Mathf.Cos(t1) * radius, Mathf.Sin(t1) * radius);
+
+                int baseIdx = verts.Count;
+                verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+                uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(1f, 0f));
+                uvs.Add(new Vector2(0f, 1f)); uvs.Add(new Vector2(1f, 1f));
+
+                // Outward winding: Cross(C-A, B-A) points radially outward
+                tris.Add(baseIdx + 0); tris.Add(baseIdx + 2); tris.Add(baseIdx + 1);
+                tris.Add(baseIdx + 1); tris.Add(baseIdx + 2); tris.Add(baseIdx + 3);
+            }
+
+            // Left cap (-X outward) & Right cap (+X outward)
+            for (int cap = 0; cap < 2; cap++)
+            {
+                bool isRight = cap == 1;
+                float x = isRight ? halfLen : -halfLen;
+                int centerIdx = verts.Count;
+                verts.Add(new Vector3(x, 0f, 0f));
+                uvs.Add(new Vector2(0.5f, 0.5f));
+
+                for (int i = 0; i < sides; i++)
+                {
+                    float t = (i / (float)sides) * Mathf.PI * 2f;
+                    verts.Add(new Vector3(x, Mathf.Cos(t) * radius, Mathf.Sin(t) * radius));
+                    uvs.Add(new Vector2(0.5f + 0.5f * Mathf.Cos(t), 0.5f + 0.5f * Mathf.Sin(t)));
+                }
+
+                for (int i = 0; i < sides; i++)
+                {
+                    int p0 = centerIdx + 1 + i;
+                    int p1 = centerIdx + 1 + ((i + 1) % sides);
+                    if (isRight)
+                    {
+                        tris.Add(centerIdx); tris.Add(p0); tris.Add(p1);
+                    }
+                    else
+                    {
+                        tris.Add(centerIdx); tris.Add(p1); tris.Add(p0);
+                    }
+                }
+            }
+
+            Mesh mesh = new Mesh { name = "FPS_GymHexDumbbellHead" };
+            mesh.vertices = verts.ToArray();
+            mesh.uv = uvs.ToArray();
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void BuildHalfFaceHelmetProp()

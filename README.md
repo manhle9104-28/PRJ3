@@ -18,8 +18,8 @@
 2. Mở scene `Assets/Scenes/SampleScene.unity` (hoặc chạy menu `PRJ3/Build Hanoi Goldmoon Simulator World` nếu cần dựng lại toàn bộ thế giới).
 3. Nhấn **Play** để vào màn hình chính **`SỐNG CHO ĐỜI TA`**, chọn **Role 1 — Cuộc đời của Mạnh (Sales)** (hoặc mở bảng **Co-op Online** để tạo/vào phòng 3 người).
 4. **Điều khiển nhanh:**
-   - **PC:** `WASD` / phím mũi tên di chuyển & lái xe · `Shift` chạy nhanh · `Space` phanh · `Chuột phải` (hoặc `Tab`) xoay nhìn · `E` tương tác / lên-xuống xe · `F` dắt xe máy · `H` đội/tháo mũ bảo hiểm · `P` mở Điện thoại · `Esc` đóng cửa sổ.
-   - **Mobile (Android/iOS):** Joystick ảo bên trái · Vuốt vùng phải xoay góc nhìn · Các nút cảm ứng Ga / Phanh / Tương tác / Dắt xe / Đội mũ `[H]` / Điện thoại được tự động căn theo `SafeAreaFitter`.
+   - **PC:** `WASD` / phím mũi tên di chuyển & lái xe · `Shift` chạy nhanh · `Space` **nhảy (khi đi bộ)** / **phanh (khi lái xe)** · `Chuột phải` (hoặc `Tab`) xoay nhìn · `E` tương tác / lên-xuống xe · `F` dắt xe máy · `H` đội/tháo mũ bảo hiểm · `P` mở Điện thoại · `Esc` đóng cửa sổ.
+   - **Mobile (Android/iOS):** Joystick ảo bên trái · Vuốt vùng phải xoay góc nhìn · Các nút cảm ứng **`NHẢY`** / **`CHẠY`** / Ga / Phanh / Tương tác / Dắt xe / Đội mũ `[H]` / Điện thoại được tự động căn theo `SafeAreaFitter`.
 
 ---
 
@@ -79,6 +79,7 @@ Bạn đang tiếp tục phát triển dự án game Unity 3D có tên **"Sống
 | --- | --- | --- |
 | **Nhà trọ 4 tầng — Ngõ 147 Phú Đô** | `(-242, 0, -182)` | Nằm sâu trong ngõ quanh co (từ cửa nhà **chưa nhìn thấy Cổng Làng**): Phòng trọ Mạnh & Linh ở **Tầng 4 (`Y = 10.8m`)**, **thang máy `T4 ↔ T1`** (`(-242, 10.9, -176.5)` ↔ `(-242, 0.15, -175.8)`), **gương phòng tắm phản chiếu thật**, **3 xe máy Honda** đậu trước T1: **Honda Vision (Mạnh)**, **Honda Air Blade (Long)**, **Honda Wave (Huy)** |
 | **Ngõ 147 → Phố Phú Đô → Cổng Làng Phú Đô** | Ngõ `(-246,-168)→(-202,-135)` · Cổng `(-150, 0, -96)` | Ngõ 147 hai bên nhà ống san sát, quán trà đá, biển `"NGÕ 147 PHÚ ĐÔ"`, nối **Phố Phú Đô & Chợ Phú Đô** đi qua vòm **Cổng Làng Phú Đô** ra Lê Quang Đạo |
+| **Phú Đô Fitness & Gym (Thể lực 24/7)** | `(-127, 0, -116)` | Phòng gym thương mại rộng thoáng (`20×26m`, ~480 m²) mặt phố Phú Đô, bãi gửi xe phía trước, HLV (`GymTrainer`), bình nước lọc & 4 khu tập tương tác: **3 Máy chạy bộ + 2 Xe đạp (`GymTreadmill`)**, **2 Ghế đẩy tạ đòn + Khung Squat (`GymBenchPress`)**, **Kệ tạ đơn 2 tầng + 2 Ghế tập (`GymDumbbellCurl`)**, **Khung xà đơn & Kéo xô + Thảm giãn cơ (`GymPullUp`)** |
 | **Sân vận động Quốc gia Mỹ Đình** | `(-215, 0, 15)` | Landmark mái vòm trắng đôi, sân cỏ, khán đài, giàn đèn cao áp |
 | **Cây xăng Petrolimex Lê Quang Đạo** | `(-131, 0, -56)` | Đổ 50% xăng (30,000 đ) hoặc đầy bình (tối đa 65,000 đ), tương tác được khi đang ngồi xe |
 | **Phố Đình Thôn (Nơi Linh làm)** | `(-65, 0, -2)` | Nằm trên trục Mễ Trì – Đình Thôn (`Z = -15`); điểm đưa đón Linh sáng/chiều |
@@ -91,7 +92,7 @@ Bạn đang tiếp tục phát triển dự án game Unity 3D có tên **"Sống
 | **Văn phòng Goldmoon Media Tầng 18** | `(330, 64, 332)` | Không gian văn phòng kính toàn cảnh: Máy chấm công vân tay, bàn Laptop Goldmoon OS, cây nước, đồng nghiệp |
 | **Quán Phở Bò 789** | `(98, 0, 350)` | Ngay chân Cao ốc 789: Phở Bò Tái Chín **45,000 đ** (+55 Đói, +20 Khát, -12 Mệt, +10 Máu + hoạt ảnh ăn phở 1P) |
 | **Cửa hàng Tạp hóa 789** | `(170, 0, 350)` | Ngay chân Cao ốc 789: Nước suối 10k, Nước tăng lực 15k, Bánh mì/kẹo 20k, Cà phê sữa đá 25k |
-| **Quán Café gặp khách hàng** | `(62, 0, 78)` | Trục Dương Đình Nghệ; ngồi bàn đối thoại 3 lượt chốt hợp đồng LED |
+| **Quán Café gặp khách hàng** | `(62, 0, 78)` | Trục Dương Đình Nghệ; ngồi bàn đối thoại **5 lượt khó / nhiều buổi qua nhiều ngày** (`2–3 buổi`) để chốt hợp đồng LED |
 | **4 Cụm màn hình LED DOOH Goldmoon** | 1) HQV `(22.5, 0, 381)` · 2) Smart City `(-125, 0, 42)` · 3) Royal City `(80, 0, 264)` · 4) Ocean Park `(29, 0, 146)` | Giá thuê chuẩn theo tháng: HQV `110 tr` · Smart City `150 tr` · Royal City `180 tr` · Ocean Park 300m² `260 tr`. Dùng để chụp ảnh nghiệm thu hợp đồng |
 | **3 Chốt CSGT (Ngược chiều & Không đội mũ)** | 1) Phạm Hùng–Mễ Trì `(0, 0, -15)` · 2) Mai Dịch `(0, 0, 245)` · 3) PVĐ–HQV `(0, 0, 365)` | Phát hiện chạy ngược làn (`500k`), **không đội mũ bảo hiểm (`300k`)**, hoặc cả hai (`750k`) khi `>= 10 km/h` trong bán kính `45m`, phát còi hú & truy đuổi |
 
@@ -106,16 +107,18 @@ Bạn đang tiếp tục phát triển dự án game Unity 3D có tên **"Sống
 - **Lên công ty (Cao ốc 789 — 147 Hoàng Quốc Việt):** Ghé **Cây xăng Petrolimex** nếu sắp hết xăng → Chạy xuống **Hầm gửi xe B1** → Đi thang máy B1 → Sảnh T1 → Đổi **CCCD** lấy **thẻ Tầng 18** tại quầy Lễ tân → Thang máy lên **Tầng 18 Goldmoon Media** → **Chấm công vân tay**.
 - **Quy trình Sales LED DOOH trên Laptop Goldmoon OS (`GoldmoonLaptopUI` — 4 tab):**
   1. **Nghiên cứu ngành:** Chọn 1 trong 9 ngành hàng (Bất động sản, Ô tô, Ngân hàng, Mỹ phẩm, F&B, Công nghệ, Nội thất, Quán ăn nhỏ, B2B) → tìm danh sách khách hàng tiềm năng qua **LinkedIn / Facebook**.
-  2. **Cold Call:** Gọi điện trực tiếp với tỷ lệ từ chối cao thực tế (*"Anh không có nhu cầu em nhé"*, *"Không có nhu cầu đâu em nhé."*). Khách quan tâm sẽ yêu cầu gửi báo giá qua **Zalo** hoặc **Email**.
-  3. **Gửi Proposal:** Chọn 1 trong 4 màn hình LED + thời hạn **1T / 2T / 6T / 1N / 2N** (chiết khấu 0% / 5% / 12% / 20% / 28%) + mức giá (-15% / -5% / Chuẩn / +10%), xem trước hoa hồng **6%**.
-  4. **Lịch hẹn & Hợp đồng:** Hẹn gặp khách **bất kỳ giờ nào trừ giờ ngủ (`23:30–06:30`)**.
-- **Gặp khách tại Quán Café (`(62, 0, 78)`):** Ngồi vào bàn đối thoại **3 lượt Choice Decision** (`+2 / +1 / -1` điểm; tổng `>= 4` ký hợp đồng thành công, nhận ngay **hoa hồng 6%** vào ví tiền mặt; `< 4` mất khách). Hết 30 ngày có **0 hợp đồng sẽ bị sa thải (`IsFired`)**.
+  2. **Cold Call (độ khó B2B thực tế):** Gọi điện trực tiếp với tỷ lệ đồng ý thấp thực tế (**~12%**, `81%–94%` từ chối như *"Anh không có nhu cầu em nhé"*, *"Bên anh hết ngân sách rồi"*). Khách quan tâm sẽ yêu cầu gửi báo giá qua **Zalo** hoặc **Email**.
+  3. **Gửi Proposal:** Chọn 1 trong 4 màn hình LED + thời hạn **1T / 2T / 6T / 1N / 2N** (chiết khấu 0% / 5% / 12% / 20% / 28%) + mức giá (-15% / -5% / Chuẩn / +10%), xem trước hoa hồng **6%**. Khách xét ngân sách chặt & thường yêu cầu hẹn gặp buổi đầu trao đổi nhu cầu.
+  4. **Lịch hẹn & Hợp đồng (CRM đa ngày):** Hẹn gặp khách **bất kỳ giờ nào trừ giờ ngủ (`23:30–06:30`)**, theo dõi cả lịch hẹn hôm nay (`MeetingBooked`) lẫn khách hẹn gặp lại ở ngày sau (`FollowUpScheduled`, đếm số ngày còn lại & mối quan tâm của khách).
+- **Gặp khách tại Quán Café (`(62, 0, 78)`):** Ngồi vào bàn đối thoại **5 lượt Choice Decision hóc búa** theo từng buổi (`Buổi 1/2`, `Buổi 2/2`, tối đa **2–3 buổi qua nhiều ngày**). Vượt ngưỡng buổi đầu sẽ chuyển trạng thái **`FollowUpScheduled` (`HẸN GẶP LẠI — BUỔI X (NGÀY Y)`)** thay vì ký ngay; chỉ khi thuyết phục đủ các buổi (nhận SMS nhắc hẹn khi sang ngày mới) mới **ký hợp đồng thành công** và nhận **hoa hồng 6%**. Hết 30 ngày có **0 hợp đồng sẽ bị sa thải (`IsFired`)**.
 - **Chụp ảnh nghiệm thu màn LED (`LedPhotoCaptureController`):** Tới màn LED đã ký → bật Camera ngắm khung chuẩn → chụp ảnh nghiệm thu gửi khách.
 - **CSGT bắt ngược chiều & không đội mũ bảo hiểm (`HanoiPoliceController` + `ShopAndServiceModalsUI`):** Đi ngược làn (`500k`), **không đội mũ bảo hiểm (`300k`)**, hoặc vi phạm cả hai (`750k`) quanh 3 chốt → còi hú 2 âm procedural + mô tô CSGT đèn xanh-đỏ truy đuổi (`17.5 m/s`). Có thể **chạy trốn về vùng an toàn** (Cao ốc 789 hoặc Nhà trọ Ngõ 147 Phú Đô). Nếu bị chặn: chọn xin ***"Anh làm luật nhanh giúp em để em đi làm, em đang vội gặp khách ạ..."*** để **giảm 50% phạt** (`300k → 150k`, `500k → 250k`, `750k → 375k`), nộp đủ 100%, hoặc tranh luận (+20 phút). Thiếu tiền mặt tự động **ghi nợ (`DebtVnd`)** và trả nợ sau qua Điện thoại `[P]` → tab Ví tiền.
 - **Trưa, Chiều & Tối:** Ăn **Phở Bò 789** (45k, hoạt ảnh `EatPho`), mua đồ **Tạp hóa 789**, trả thẻ T18 nhận lại CCCD → xuống Hầm B1 lấy xe → Đón Linh ở Đình Thôn giữa giờ **tắc đường `17:30–19:00`** → Về Phú Đô nấu cơm, tắm rửa, ăn tối, rửa bát, đi ngủ sang ngày mới.
 
-### B. Hệ thống Sinh tồn, Xe tay ga, Thế giới sống & UI
-- **4 thanh sinh tồn:** **Máu (`Health`)**, **Đói (`Hunger`)**, **Khát (`Thirst`)**, **Mệt mỏi (`Fatigue`)** hiển thị gọn trên HUD. Đói/Khát ≤ 5% làm tụt Máu (hết Máu cấp cứu mất 500,000 đ).
+### B. Hệ thống Sinh tồn, Thể lực & Tập Gym, Nhảy, Xe tay ga, Thế giới sống & UI
+- **5 thanh sinh tồn:** **Máu (`Health`)**, **Đói (`Hunger`)**, **Khát (`Thirst`)**, **Mệt mỏi (`Fatigue`)** và thanh thứ 5 **Thể lực (`Stamina`, hiển thị `TL 100 • G1..G5`)** gọn trên HUD. Đói/Khát ≤ 5% làm tụt Máu (hết Máu cấp cứu mất 500,000 đ).
+- **Cơ chế Nhảy & Thể lực (`NetworkPlayerController`, `GameInputBridge`, `GameHudBuilder`):** Nhấn **`Space`** (khi đi bộ) hoặc chạm nút **`NHẢY`** (trên mobile, cạnh nút `CHẠY`) để nhảy (tiêu hao `12` Thể lực, hỗ trợ `0.10s` coyote time, cảnh báo khi cạn Thể lực); chạy nhanh & dắt xe cũng tiêu hao Thể lực và tự hồi khi đứng/đi bộ/ngồi nghỉ.
+- **Tập Gym tại Phú Đô Fitness & Gym (`(-127, 0, -116)`):** 4 bài tập tương tác có **hoạt ảnh tay + đạo cụ 3D góc nhìn thứ nhất (`FirstPersonHandsRig`)**: **Chạy máy (`GymTreadmillRun`)**, **Đẩy tạ đòn (`GymBenchPress` — thanh Olympic & bánh tạ đỏ/đen)**, **Cuốn tạ đơn (`GymDumbbellCurl` — cặp tạ lục giác)**, **Hít xà đơn (`GymPullUp`)**. Tập luyện tích lũy `FitnessExp` tăng **Cấp Thể lực `G1 → G5` (`FitnessLevel`)**, mở rộng `MaxStamina`, tăng tốc chạy & giảm tiêu hao Mệt mỏi.
 - **3 Mẫu xe máy Honda & Tay 1P + Mũ bảo hiểm (`NetworkScooter`, `ScooterVisualBuilder`, `FirstPersonHandsRig`):**
   - 3 dòng xe phân biệt rõ kiểu dáng, biển số & thông số vận hành (`BikeModelType`): **Honda Vision (Mạnh)** trắng ngọc (`29-E2 789.01`), **Honda Air Blade (Long)** đen nhám/đỏ thể thao đèn đôi & kính chắn gió (`29-E2 789.02`, tốc độ cao nhất), **Honda Wave (Huy)** đỏ/yếm trắng bánh 17" baga inox & hộp xích (`29-E2 789.03`, siêu tiết kiệm xăng `1.65%/100m`).
   - **Đội/tháo mũ bảo hiểm (`[H]` / nút HUD):** Hoạt ảnh 1P `PutOnHelmet` / `TakeOffHelmet` có đạo cụ mũ nửa đầu + kính chắn gió, viền kính visor mỏng không cản tầm nhìn trên HUD, đồng bộ hiển thị qua gương phòng tắm & Co-op (`IsWearingHelmetNet`).
@@ -124,10 +127,10 @@ Bạn đang tiếp tục phát triển dự án game Unity 3D có tên **"Sống
   - **Xăng & Dắt xe (`[F]`):** Hao xăng theo từng dòng xe (`1.65%–2.6%/100m`), hết xăng phải xuống dắt xe (`[F]`) tới cây xăng.
   - **Ngã xe:** Va chạm `>= 24.5 km/h` hoặc trượt cua gắt `>= 52.2 km/h` gây đổ xe nghiêng 74°, hoạt ảnh lăn 1P và trừ máu.
 - **Giao thông Hà Nội (`RushHourTrafficController` + `TrafficVehicleMeshBuilder`):** 5 mẫu xe 3D procedural (Sedan, SUV, Xe buýt Transerco, Xe máy NPC, Shipper Grab/ShopeeFood/Xanh SM) có collider va chạm, bánh quay, đèn phanh đỏ — **20 xe giờ thường / 42 xe giờ tắc đường**, chạy cả trục dưới đất lẫn **Vành Đai 3 trên cao**.
-- **Mini-map Tây Hà Nội (`HanoiMiniMapUI`):** Bản đồ vector 2D uGUI không dùng thêm Camera, hiển thị đường, mốc, Linh, đồng đội Co-op, chốt CSGT, mục tiêu bám viền, 3 mức zoom `+/-`.
+- **Mini-map Tây Hà Nội (`HanoiMiniMapUI`):** Bản đồ vector 2D uGUI không dùng thêm Camera, hiển thị đường, mốc (gồm pin xanh lá **`Gym`** tại `(-127, -116)`), Linh, đồng đội Co-op, chốt CSGT, mục tiêu bám viền, 3 mức zoom `+/-`.
 - **Ngày/Đêm & Mưa hiếm gặp (`HanoiTimeOfDayLighting` + `HanoiWeatherAndDayNight`):** Chu kỳ bầu trời thực (Bình minh → Trưa → Hoàng hôn → Đêm đầy sao + đèn đường & đèn pha); ~86% nắng/râm, ~14% **mưa rào Hà Nội** (hạt mưa gắn camera ~180 giọt tự ẩn trong nhà + âm thanh mưa procedural).
 - **Điện thoại cá nhân (`PhoneOverlayUI`, phím `[P]`):** 4 app — *Tin nhắn* (gồm 2 tab con **`Linh & Co-op`** live qua NGO `CustomMessagingManager` và **`Nhóm Goldmoon`** có khung xin nghỉ sáng theo mẫu công ty), *Danh bạ & Gọi điện* (Linh, Đồng đội Slot 2/3, Sếp Goldmoon), *Ví tiền & Trả nợ*, *Tiện ích / Camera LED*.
-- **Model nhân vật Stylized (`StylizedCharacterBuilder`):** Nhân vật 3D procedural dáng mượt (`ManhSales`, `LinhGirlfriend`, `Receptionist789`, `CafeClient`, `PoliceCsgt`, `PhoVendor`, `Shopkeeper`, `GoldmoonColleague`) hỗ trợ tư thế ngồi (`SetSeatedPose`) & thở nhẹ (`SetIdleBreathing`), tối ưu 60 FPS mobile.
+- **Model nhân vật Stylized tỷ lệ người thật (`StylizedCharacterBuilder`):** Nhân vật 3D procedural chuẩn tỷ lệ người Việt thực tế (**`1.72m` nam / `1.60m` nữ**, mesh cache `CharMeshV2_*`, cổ/vai/đầu cân đối, lòng bàn chân chạm `Y = 0.000m`) với 9 preset (`ManhSales`, `LinhGirlfriend`, `Receptionist789`, `CafeClient`, `PoliceCsgt`, `PhoVendor`, `Shopkeeper`, `GoldmoonColleague`, **`GymTrainer`**), hỗ trợ tư thế ngồi (`SetSeatedPose`) & thở nhẹ (`SetIdleBreathing`), tối ưu 60 FPS mobile.
 - **Menu 3 Role & HUD tinh gọn (`ShopAndServiceModalsUI`, `SimulatorHudOverlay`, `GameHudBuilder`):** Màn hình mở đầu **`SỐNG CHO ĐỜI TA`** với 3 thẻ Role (Mạnh mở, Huy & Long khóa) + ngăn kéo Co-op Online; HUD gọn ít chữ, tự thu gọn bảng Co-op khi vào chơi.
 
 ---
@@ -135,42 +138,42 @@ Bạn đang tiếp tục phát triển dự án game Unity 3D có tên **"Sống
 ## 5. CẤU TRÚC THƯ MỤC & DANH SÁCH SCRIPT QUAN TRỌNG
 
 ### Editor & World Builders
-- `Assets/Scripts/Editor/HanoiGoldmoonWorldBuilder.cs` — Menu `PRJ3/Build Hanoi Goldmoon Simulator World`: dựng toàn bộ bản đồ Tây Hà Nội, 3 cặp thang máy, nhà Phú Đô 4F, Hầm B1 & Sảnh T1 & Tầng 18 789, Phở/Tạp hóa 789, Petrolimex, 4 màn LED, prefabs & `SampleScene.unity`.
+- `Assets/Scripts/Editor/HanoiGoldmoonWorldBuilder.cs` — Menu `PRJ3/Build Hanoi Goldmoon Simulator World`: dựng toàn bộ bản đồ Tây Hà Nội, 3 cặp thang máy, nhà Phú Đô 4F, **Phú Đô Fitness & Gym (`(-127, 0, -116)`)** với đủ máy tập & HLV, Hầm B1 & Sảnh T1 & Tầng 18 789, Phở/Tạp hóa 789, Petrolimex, 4 màn LED, prefabs & `SampleScene.unity`.
 - `Assets/Scripts/Editor/HanoiLandmarksBuilder.cs` — Dựng Mỹ Đình Stadium, Keangnam Landmark 72, Vành Đai 3 trên cao, Cầu vượt Mai Dịch, biển chỉ đường xanh Hà Nội & phố phường (persist material/mesh/texture vào `Assets/Materials/HanoiLandmarks/`).
 - `Assets/Scripts/Editor/TestArenaSceneBuilder.cs` — Menu `PRJ3/Build Test Arena Scene` (scene test tối giản ban đầu).
 - `Assets/Buildings/Tower789/Editor/Tower789ShellBuilder.cs` — Menu `Tools/PRJ3/Build Tower 789 Outer Shell`: tạo `Assets/Buildings/Tower789/Prefabs/PF_Tower789_Shell.prefab`, `SM_Tower789_Shell_LOD0/LOD1.asset`, materials & textures.
 
 ### Core Gameplay & Simulator (`Assets/Scripts/Simulator/`)
-- `SimModels.cs` — Toàn bộ enum (`PlayerRoleType`, `StationType`, `FirstPersonActionAnimType` gồm `PutOnHelmet`/`TakeOffHelmet`, `PoliceViolationType`, `WeatherType`, `ShopItemId`, `DayStage`, `IndustryType`, `LeadStatus`, `ContractDuration`, `LedScreenId`) và model lưu/giao tiếp (`GoldmoonSaveData`, `MeetingDialogueTurn`, `PhoneMessageEntry` với `IsCompanyGroup`...).
-- `GoldmoonGameState.cs` — State machine trung tâm: lịch 30 ngày, đồng hồ, sinh tồn 4 thanh, trạng thái mũ bảo hiểm (`IsWearingHelmet`), xin nghỉ sáng (`RequestMorningLeave`, `IsOnApprovedLeaveToday`), kinh tế (`CashVnd`, `DebtVnd`), quy trình ngày, đối thoại gặp khách 3 lượt, hoa hồng 6%, luật sa thải, lưu/tải tiến độ.
-- `SalesPipelineEngine.cs` — Danh mục 4 màn LED, sinh lead 9 ngành (LinkedIn/FB), xác suất Cold Call từ chối, chiết khấu gói 1T–2N, tính hoa hồng 6%.
-- `InteractableStation.cs` — Trạm tương tác vật lý toàn bản đồ (21 `StationType`), ép bán kính bồn rửa `1.85m`, chứa `Floor18TeleportRegistry` & `MultiElevatorRegistry` cho cả 3 cặp thang máy.
-- `HanoiPoliceController.cs` — 3 chốt CSGT, kiểm tra đi ngược chiều, còi hú procedural, xe tuần tra truy đuổi, vùng an toàn 789/Phú Đô, kích hoạt modal đàm phán.
-- `HanoiZoneTracker.cs` — Theo dõi tuyến phố/khu vực Tây Hà Nội thời gian thực, gợi ý rẽ & la bàn mục tiêu.
+- `SimModels.cs` — Toàn bộ enum (`PlayerRoleType`, `StationType` 25 loại gồm `GymTreadmill`/`GymBenchPress`/`GymDumbbellCurl`/`GymPullUp`, `FirstPersonActionAnimType` gồm `PutOnHelmet`/`TakeOffHelmet` & 4 bài tập Gym, `MeetingOutcomeKind`, `LeadStatus.FollowUpScheduled`, `PoliceViolationType`, `WeatherType`, `ShopItemId`, `DayStage`, `IndustryType`, `ContractDuration`, `LedScreenId`) và model lưu/giao tiếp (`GoldmoonSaveData` có Stamina/Fitness, `SalesLead` đa buổi/đa ngày, `MeetingDialogueTurn`, `PhoneMessageEntry`...).
+- `GoldmoonGameState.cs` — State machine trung tâm: lịch 30 ngày, đồng hồ, sinh tồn **5 thanh** (gồm **Thể lực `Stamina` & Cấp Gym `FitnessLevel` 1..5**), `PerformGymWorkout`, trạng thái mũ bảo hiểm (`IsWearingHelmet`), xin nghỉ sáng (`RequestMorningLeave`, `IsOnApprovedLeaveToday`), kinh tế (`CashVnd`, `DebtVnd`), đối thoại gặp khách **5 lượt / đa buổi (`FinalizeChoiceBasedMeetingDetailed`)**, hoa hồng 6%, luật sa thải, lưu/tải tiến độ.
+- `SalesPipelineEngine.cs` — Danh mục 4 màn LED, sinh lead 9 ngành (LinkedIn/FB) kèm số buổi yêu cầu `1–3` & `ClientObjectionFocus`, xác suất Cold Call B2B thực tế (~12% đồng ý / 81–94% từ chối), chiết khấu gói 1T–2N, tính hoa hồng 6%.
+- `InteractableStation.cs` — Trạm tương tác vật lý toàn bản đồ (25 `StationType` gồm 4 máy tập Phú Đô Gym), ép bán kính bồn rửa `1.85m`, chứa `Floor18TeleportRegistry` & `MultiElevatorRegistry` cho cả 3 cặp thang máy.
+- `HanoiPoliceController.cs` — 3 chốt CSGT, kiểm tra đi ngược chiều & không đội mũ bảo hiểm, còi hú procedural, xe tuần tra truy đuổi, vùng an toàn 789/Phú Đô, kích hoạt modal đàm phán.
+- `HanoiZoneTracker.cs` — Theo dõi tuyến phố/khu vực Tây Hà Nội thời gian thực (gồm `PhuDoGym` — *Phú Đô Fitness & Gym*), gợi ý rẽ & la bàn mục tiêu.
 - `WorldWaypointBeacon.cs` — Cột sáng & kim cương chỉ đường mục tiêu hiện tại.
 - `LinhCompanionController.cs` — NPC Linh di chuyển theo 4 neo ngày (bếp, bàn ăn, cửa nhà, Đình Thôn) và ngồi sau xe tay ga.
-- `StylizedCharacterBuilder.cs` — Bộ dựng nhân vật 3D stylized procedural (`CharacterVisualPreset`, `StylizedCharacterRig`, `SetSeatedPose`, `SetIdleBreathing`) dùng chung cho Mạnh, Linh, CSGT và các NPC.
+- `StylizedCharacterBuilder.cs` — Bộ dựng nhân vật 3D stylized tỷ lệ người thật (`1.72m` nam / `1.60m` nữ, `CharMeshV2_*`, 9 preset gồm `GymTrainer`, `StylizedCharacterRig`, `SetSeatedPose`, `SetIdleBreathing`) dùng chung cho Mạnh, Linh, HLV Gym, CSGT và các NPC.
 - `BathroomMirrorController.cs` — Gương phản chiếu thật phòng tắm T4 (RenderTexture 256×256 @ ~24 FPS, tự bật khi ở gần `< 5.5m`).
 - `LedPhotoCaptureController.cs` — Chế độ Camera chụp ảnh nghiệm thu màn LED + animator chạy nội dung 4 màn LED.
 - `RushHourTrafficController.cs` & `TrafficVehicleMeshBuilder.cs` — Giao thông đa làn Tây Hà Nội (20 xe ngày / 42 xe tắc đường, 5 loại xe 3D procedural).
 - `HanoiTimeOfDayLighting.cs` & `HanoiWeatherAndDayNight.cs` — Chu kỳ ngày/đêm bầu trời + đèn đêm & thời tiết mưa hiếm gặp.
 
 ### Player, Scooter, Input, Networking & Mobile
-- `Assets/Scripts/Player/NetworkPlayerController.cs` — Điều khiển FPS đi bộ/chạy, gắn xe (nhãn rõ từng mẫu xe Honda), dắt xe, đội/tháo mũ `[H]` (`TryToggleHelmet`, `IsWearingHelmetNet`), ngồi Café, hoạt ảnh 1P, lăn ngã xe, teleport thang máy, đồng bộ mạng & model 3P/gương.
-- `Assets/Scripts/Player/FirstPersonHandsRig.cs` — 2 tay + cẳng tay 1P IK 2 xương, đồng hồ đeo tay, 5 ngón tay, đạo cụ ăn xúc xích / đánh răng / ăn phở / mũ bảo hiểm nửa đầu có kính chắn gió.
+- `Assets/Scripts/Player/NetworkPlayerController.cs` — Điều khiển FPS đi bộ/chạy/**nhảy (`Space`/`NHẢY`, `TryTriggerJump`, tiêu hao & hồi Thể lực)**, gắn xe (nhãn rõ từng mẫu xe Honda), dắt xe, đội/tháo mũ `[H]` (`TryToggleHelmet`, `IsWearingHelmetNet`), ngồi Café, khóa di chuyển & rung camera mượt khi tập Gym, hoạt ảnh 1P, lăn ngã xe, teleport thang máy, đồng bộ mạng & model 3P/gương chuẩn cao `1.72m` (tầm mắt `1.60m`).
+- `Assets/Scripts/Player/FirstPersonHandsRig.cs` — 2 tay + cẳng tay 1P IK 2 xương, đồng hồ đeo tay, 5 ngón tay, đạo cụ ăn xúc xích / đánh răng / ăn phở / mũ bảo hiểm nửa đầu có kính chắn gió & **4 hoạt ảnh tập Gym 1P** (tạ đòn Olympic, cặp tạ đơn lục giác, thanh xà đơn, chạy máy).
 - `Assets/Scripts/Scooter/NetworkScooter.cs`, `ScooterRigRefs.cs`, `ScooterVisualBuilder.cs` — 3 mẫu xe Honda (`BikeModelType`: `HondaVision`, `HondaAirBlade`, `HondaWave`), server-authoritative, đồng hồ LCD số (`ScooterDigitalDashboard`), xăng, dắt xe, đèn pha, vật lý ngã xe.
-- `Assets/Scripts/Input/GameInputBridge.cs` — Cầu nối New Input System duy nhất (PC + cảm ứng Mobile + scripted test override).
+- `Assets/Scripts/Input/GameInputBridge.cs` — Cầu nối New Input System duy nhất (PC + cảm ứng Mobile + `QueueVirtualJump`/`ConsumeJumpPressed` + scripted test override).
 - `Assets/Scripts/Networking/CoopSessionManager.cs` & `CoopSpawnPoints.cs` — Quản lý phòng Co-op 3 người (Relay + Local Direct), `ConnectionApproval`, slot 0/1/2.
 - `Assets/Scripts/Mobile/MobilePlatformBootstrap.cs` & `SafeAreaFitter.cs` — Khởi tạo 60 FPS mobile & bo vùng an toàn UI.
 - `Assets/PlayerAuthentication/`, `Assets/PlayerSave/`, `Assets/LiveOps/` — Assembly hỗ trợ UGS Authentication / Cloud Save / Remote Config.
 
 ### UI (`Assets/Scripts/UI/`)
-- `GameHudBuilder.cs` — Canvas nền (sortingOrder 10): Touch Look Zone, Joystick ảo, nút lái xe/tương tác, bảng Co-op có thể thu gọn.
-- `SimulatorHudOverlay.cs` — Thanh trạng thái trên cùng, 4 thanh sinh tồn, thẻ mục tiêu + đồng hồ + tên đường, hộp thoại gặp khách 3 lượt, màn hình tổng kết tháng.
-- `GoldmoonLaptopUI.cs` — Giao diện Laptop Goldmoon OS Tầng 18 (4 tab Sales pipeline).
+- `GameHudBuilder.cs` — Canvas nền (sortingOrder 10): Touch Look Zone, Joystick ảo, nút **`NHẢY`** & **`CHẠY`** khi đi bộ, nút lái xe/tương tác, bảng Co-op có thể thu gọn.
+- `SimulatorHudOverlay.cs` — Thanh trạng thái trên cùng, **5 thanh sinh tồn** (gồm Thể lực `TL • G1..G5`), thẻ mục tiêu + đồng hồ + tên đường, hộp thoại gặp khách **5 lượt đa buổi** (hỗ trợ banner `HẸN GẶP LẠI` sang ngày mới), màn hình tổng kết tháng.
+- `GoldmoonLaptopUI.cs` — Giao diện Laptop Goldmoon OS Tầng 18 (4 tab Sales pipeline + trạng thái `FollowUpScheduled` đa ngày).
 - `ShopAndServiceModalsUI.cs` — 5 modal (sortingOrder 32): Màn hình mở đầu 3 Role **`SỐNG CHO ĐỜI TA`** (+ ngăn kéo Co-op), Cây xăng Petrolimex, Tạp hóa 789, Quán Phở Bò 789, Đối thoại CSGT.
-- `PhoneOverlayUI.cs` — Điện thoại cá nhân `[P]` (sortingOrder 35): Tin nhắn (Linh + Co-op NGO), Danh bạ/Gọi điện, Ví tiền/Trả nợ, Tiện ích/Camera LED.
-- `HanoiMiniMapUI.cs` — Mini-map vector 2D Tây Hà Nội không tốn thêm Camera.
+- `PhoneOverlayUI.cs` — Điện thoại cá nhân `[P]` (sortingOrder 35): Tin nhắn (Linh + Co-op NGO + Nhóm Goldmoon), Danh bạ/Gọi điện, Ví tiền/Trả nợ, Tiện ích/Camera LED.
+- `HanoiMiniMapUI.cs` — Mini-map vector 2D Tây Hà Nội không tốn thêm Camera (gồm pin **`Gym`** tại Phú Đô).
 
 ### Assets & Prefabs chính
 - `Assets/Scenes/SampleScene.unity` · `Assets/Prefabs/NetworkPlayer.prefab` · `Assets/Prefabs/MinimalistScooter.prefab` · `Assets/Prefabs/DefaultNetworkPrefabs.asset`

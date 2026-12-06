@@ -57,6 +57,7 @@ namespace PRJ3.UI
         private static readonly Color GasOrangeColor = new Color(1.00f, 0.52f, 0.10f, 1f);
         private static readonly Color PhoRedColor = new Color(0.96f, 0.32f, 0.24f, 1f);
         private static readonly Color ShopTealColor = new Color(0.24f, 0.88f, 0.74f, 1f);
+        private static readonly Color GymLimeColor = new Color(0.56f, 0.94f, 0.24f, 1f);
         private static readonly Color PoliceBlueColor = new Color(0.14f, 0.50f, 1.00f, 1f);
         private static readonly Color PoliceRedColor = new Color(0.96f, 0.20f, 0.22f, 1f);
         private static readonly Color Floor4BadgeColor = new Color(0.14f, 0.54f, 0.34f, 0.94f);
@@ -451,7 +452,8 @@ namespace PRJ3.UI
             AddLandmark(parent, "LED_RoyalCity", new Vector2(80f, 264f), "LED", LedCyanColor, 5.5f, isOval: false, isSquare: false, labelOffsetY: 8f, microLabel: true);
             AddLandmark(parent, "LED_OceanPark", new Vector2(29f, 146f), "LED", LedCyanColor, 5.5f, isOval: false, isSquare: false, labelOffsetY: 8f, microLabel: true);
 
-            // Essential Hanoi Service Stations: Gas Station (Lê Quang Đạo) + Phở & Tạp hóa near Tower 789
+            // Essential Hanoi Service Stations: Phú Đô Gym + Gas Station (Lê Quang Đạo) + Phở & Tạp hóa near Tower 789
+            AddLandmark(parent, "SVC_PhuDoGym", new Vector2(-127f, -116f), "Gym", GymLimeColor, 8.5f, isOval: false, isSquare: true, labelOffsetY: -11f);
             AddLandmark(parent, "SVC_GasStation", new Vector2(-131f, -56f), "Xăng", GasOrangeColor, 8.5f, isOval: false, isSquare: true, labelOffsetY: 10f);
             AddLandmark(parent, "SVC_Pho789", new Vector2(106f, 351f), "Phở", PhoRedColor, 7.5f, isOval: false, isSquare: false, labelOffsetY: 10f);
             AddLandmark(parent, "SVC_Shop789", new Vector2(164f, 351f), "Tạp hóa", ShopTealColor, 7.5f, isOval: false, isSquare: true, labelOffsetY: 10f);

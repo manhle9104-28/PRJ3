@@ -56,6 +56,7 @@ namespace PRJ3.UI
         private static readonly Color SurvivalHungerColor = new Color(0.92f, 0.54f, 0.16f, 1f);
         private static readonly Color SurvivalThirstColor = new Color(0.14f, 0.72f, 0.92f, 1f);
         private static readonly Color SurvivalFatigueColor = new Color(0.60f, 0.42f, 0.92f, 1f);
+        private static readonly Color SurvivalStaminaColor = new Color(0.16f, 0.78f, 0.44f, 1f);
         private static readonly Color SurvivalPillBg = new Color(0.06f, 0.08f, 0.13f, 0.86f);
         private static readonly Color SurvivalTrackBg = new Color(0.14f, 0.17f, 0.25f, 0.92f);
 
@@ -81,12 +82,13 @@ namespace PRJ3.UI
         private GoldmoonGameState _subscribedState;
         private LedPhotoCaptureController _subscribedPhotoCtrl;
 
-        // Top-Center Status Bar, 4-Bar Survival Cluster & Compact Role Pill
+        // Top-Center Status Bar, 5-Bar Survival Cluster & Compact Role Pill
         private Text _statusBarText;
         private SurvivalBarUi _healthBar;
         private SurvivalBarUi _hungerBar;
         private SurvivalBarUi _thirstBar;
         private SurvivalBarUi _fatigueBar;
+        private SurvivalBarUi _staminaBar;
         private Text _rolePillLabel;
         private GameObject _statusBadgeObj;
         private Button _statusBadgeBtn;
@@ -496,7 +498,7 @@ namespace PRJ3.UI
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
             rt.anchoredPosition = new Vector2(0f, -16f);
-            rt.sizeDelta = new Vector2(680f, 38f);
+            rt.sizeDelta = new Vector2(712f, 38f);
             statusBar.GetComponent<Image>().raycastTarget = false;
 
             _statusBarText = CreateLabel(
@@ -514,7 +516,7 @@ namespace PRJ3.UI
             StretchFull(_statusBarText.rectTransform, 14f, 2f);
             _statusBarText.raycastTarget = false;
 
-            // Sleek horizontal 4-pill Survival Cluster directly beneath Status Bar (22px tall)
+            // Sleek horizontal 5-pill Survival Cluster directly beneath Status Bar (22px tall)
             BuildSurvivalBarStrip(parent);
 
             // Compact sub-row: tiny clean "Mạnh • Sales" pill + dynamic Context Badge (no dropdown clutter!)
@@ -618,10 +620,10 @@ namespace PRJ3.UI
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
             rt.anchoredPosition = new Vector2(0f, -58f);
-            rt.sizeDelta = new Vector2(680f, 22f);
+            rt.sizeDelta = new Vector2(712f, 22f);
 
             HorizontalLayoutGroup hlg = strip.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 6f;
+            hlg.spacing = 8f;
             hlg.padding = new RectOffset(0, 0, 0, 0);
             hlg.childControlWidth = true;
             hlg.childControlHeight = true;
@@ -632,6 +634,7 @@ namespace PRJ3.UI
             _hungerBar = CreateSurvivalPill("HungerBar", strip.transform, "Đói 72", SurvivalHungerColor);
             _thirstBar = CreateSurvivalPill("ThirstBar", strip.transform, "Khát 75", SurvivalThirstColor);
             _fatigueBar = CreateSurvivalPill("FatigueBar", strip.transform, "Mệt 15", SurvivalFatigueColor);
+            _staminaBar = CreateSurvivalPill("StaminaBar", strip.transform, "TL 100 • G1", SurvivalStaminaColor);
         }
 
         private SurvivalBarUi CreateSurvivalPill(string name, Transform parent, string initialText, Color fillColor)
@@ -662,7 +665,10 @@ namespace PRJ3.UI
             // Crisp centered text readout over bar
             Text lbl = CreateLabel("Label", pill.transform, initialText, 13, TextAnchor.MiddleCenter, TextPrimary);
             lbl.fontStyle = FontStyle.Bold;
-            StretchFull(lbl.rectTransform, 6f, 1f);
+            lbl.resizeTextForBestFit = true;
+            lbl.resizeTextMinSize = 10;
+            lbl.resizeTextMaxSize = 13;
+            StretchFull(lbl.rectTransform, 5f, 1f);
             lbl.raycastTarget = false;
 
             Outline outline = lbl.gameObject.AddComponent<Outline>();
@@ -822,8 +828,8 @@ namespace PRJ3.UI
             _stationActionRect.anchorMin = new Vector2(1f, 0f);
             _stationActionRect.anchorMax = new Vector2(1f, 0f);
             _stationActionRect.pivot = new Vector2(1f, 0f);
-            // Above GameHudBuilder's LÊN XE [E] button (Y: 250..314) when walking
-            _stationActionRect.anchoredPosition = new Vector2(-42f, 326f);
+            // Above GameHudBuilder's LÊN XE [E] button (Y: 260..324) when walking
+            _stationActionRect.anchoredPosition = new Vector2(-42f, 336f);
             _stationActionRect.sizeDelta = new Vector2(360f, 66f);
             btn.onClick.AddListener(OnStationActionClicked);
             _stationActionObj.SetActive(false);
@@ -831,7 +837,7 @@ namespace PRJ3.UI
 
         private void BuildPushScooterButton(Transform parent)
         {
-            // Dedicated DẮT XE [F] / THẢ XE [F] button positioned cleanly to the LEFT of LÊN XE [E] (-42, 250)
+            // Dedicated DẮT XE [F] / THẢ XE [F] button positioned cleanly to the LEFT of LÊN XE [E] (-42, 260)
             Button btn = CreateButton(
                 "PushScooterBtn",
                 parent,
@@ -846,7 +852,7 @@ namespace PRJ3.UI
             rt.anchorMin = new Vector2(1f, 0f);
             rt.anchorMax = new Vector2(1f, 0f);
             rt.pivot = new Vector2(1f, 0f);
-            rt.anchoredPosition = new Vector2(-264f, 250f);
+            rt.anchoredPosition = new Vector2(-264f, 260f);
             rt.sizeDelta = new Vector2(196f, 64f);
             btn.onClick.AddListener(OnPushScooterClicked);
             _pushScooterBtnObj.SetActive(false);
@@ -854,8 +860,8 @@ namespace PRJ3.UI
 
         private void BuildHelmetToggleButton(Transform parent)
         {
-            // Sleek compact helmet chip positioned cleanly above PHANH (Y:44..168), left of GA/CHẠY (X:-208/-184),
-            // and cleanly below LÊN XE / DẮT XE (Y:250..314) -> ZERO overlap in both walking & riding states!
+            // Sleek compact helmet chip positioned cleanly above Y = 205 (above NHẢY Y:58..184 & PHANH Y:44..168,
+            // left of GA X:-208..-42, and cleanly below LÊN XE / DẮT XE Y:260..324) -> ZERO overlap!
             Button btn = CreateButton(
                 "HelmetToggleBtn",
                 parent,
@@ -877,8 +883,8 @@ namespace PRJ3.UI
             rt.anchorMin = new Vector2(1f, 0f);
             rt.anchorMax = new Vector2(1f, 0f);
             rt.pivot = new Vector2(1f, 0f);
-            rt.anchoredPosition = new Vector2(-222f, 188f);
-            rt.sizeDelta = new Vector2(168f, 46f);
+            rt.anchoredPosition = new Vector2(-222f, 206f);
+            rt.sizeDelta = new Vector2(168f, 42f);
             btn.onClick.AddListener(OnHelmetToggleClicked);
         }
 
@@ -1085,13 +1091,13 @@ namespace PRJ3.UI
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
             rt.anchoredPosition = new Vector2(0f, 16f);
-            rt.sizeDelta = new Vector2(1140f, 356f);
+            rt.sizeDelta = new Vector2(1140f, 384f);
 
             Outline cardRim = card.AddComponent<Outline>();
             cardRim.effectColor = new Color(0.95f, 0.72f, 0.20f, 0.65f);
             cardRim.effectDistance = new Vector2(2f, -2f);
 
-            // Slim header bar
+            // Slim header bar: Client Name (left) + Active Round & Turn Badge (right) + Close
             GameObject header = CreateRoundedPanel("Header", card.transform, CardHeaderBg);
             SetTopStretch(header.GetComponent<RectTransform>(), 0f, 0f, 42f);
 
@@ -1106,28 +1112,20 @@ namespace PRJ3.UI
             chRt.offsetMin = new Vector2(16f, 2f);
             chRt.offsetMax = new Vector2(-8f, -2f);
 
-            _meetingDealInfo = CreateLabel("DealInfo", header.transform, string.Empty, 14, TextAnchor.MiddleRight, CyanAccent);
-            _meetingDealInfo.fontStyle = FontStyle.Bold;
-            _meetingDealInfo.resizeTextForBestFit = true;
-            _meetingDealInfo.resizeTextMinSize = 11;
-            _meetingDealInfo.resizeTextMaxSize = 14;
-            RectTransform diRt = _meetingDealInfo.rectTransform;
-            diRt.anchorMin = new Vector2(0.56f, 0f);
-            diRt.anchorMax = new Vector2(0.84f, 1f);
-            diRt.offsetMin = Vector2.zero;
-            diRt.offsetMax = new Vector2(-8f, 0f);
-
             GameObject turnPill = CreateRoundedPanel("TurnPill", header.transform, new Color(0.16f, 0.26f, 0.40f, 1f));
             RectTransform tpRt = turnPill.GetComponent<RectTransform>();
             tpRt.anchorMin = new Vector2(1f, 0.5f);
             tpRt.anchorMax = new Vector2(1f, 0.5f);
             tpRt.pivot = new Vector2(1f, 0.5f);
-            tpRt.anchoredPosition = new Vector2(-62f, 0f);
-            tpRt.sizeDelta = new Vector2(102f, 28f);
+            tpRt.anchoredPosition = new Vector2(-58f, 0f);
+            tpRt.sizeDelta = new Vector2(400f, 28f);
 
-            _meetingTurnBadge = CreateLabel("TurnBadge", turnPill.transform, "Lượt 1/3", 14, TextAnchor.MiddleCenter, GoldAccent);
+            _meetingTurnBadge = CreateLabel("TurnBadge", turnPill.transform, "Buổi 1/3 • Lượt 1/5", 14, TextAnchor.MiddleCenter, GoldAccent);
             _meetingTurnBadge.fontStyle = FontStyle.Bold;
-            StretchFull(_meetingTurnBadge.rectTransform, 4f, 2f);
+            _meetingTurnBadge.resizeTextForBestFit = true;
+            _meetingTurnBadge.resizeTextMinSize = 11;
+            _meetingTurnBadge.resizeTextMaxSize = 14;
+            StretchFull(_meetingTurnBadge.rectTransform, 8f, 2f);
 
             Button closeBtn = CreateButton("CloseMeetingBtn", header.transform, "X", 15, DangerRed, out _);
             RectTransform cRt = closeBtn.GetComponent<RectTransform>();
@@ -1138,9 +1136,23 @@ namespace PRJ3.UI
             cRt.sizeDelta = new Vector2(40f, 28f);
             closeBtn.onClick.AddListener(CloseClientMeetingModal);
 
+            // Slim sub-bar: Deal info + Client objection focus + Live persuasion progress
+            GameObject dealBar = CreateRoundedPanel("DealSubBar", card.transform, new Color(0.08f, 0.11f, 0.18f, 0.96f));
+            SetTopStretch(dealBar.GetComponent<RectTransform>(), 16f, -45f, 26f);
+            dealBar.GetComponent<Image>().raycastTarget = false;
+
+            _meetingDealInfo = CreateLabel("DealInfo", dealBar.transform, string.Empty, 14, TextAnchor.MiddleLeft, CyanAccent);
+            _meetingDealInfo.fontStyle = FontStyle.Bold;
+            _meetingDealInfo.supportRichText = true;
+            _meetingDealInfo.resizeTextForBestFit = true;
+            _meetingDealInfo.resizeTextMinSize = 11;
+            _meetingDealInfo.resizeTextMaxSize = 14;
+            StretchFull(_meetingDealInfo.rectTransform, 12f, 2f);
+            _meetingDealInfo.raycastTarget = false;
+
             // Client speech / reaction quote box
             GameObject speechBox = CreateRoundedPanel("ClientSpeechBox", card.transform, ModalInnerBg);
-            SetTopStretch(speechBox.GetComponent<RectTransform>(), 16f, -50f, 82f);
+            SetTopStretch(speechBox.GetComponent<RectTransform>(), 16f, -75f, 82f);
 
             _meetingSpeechText = CreateLabel("SpeechText", speechBox.transform, string.Empty, 17, TextAnchor.MiddleLeft, TextPrimary);
             _meetingSpeechText.resizeTextForBestFit = true;
@@ -1154,7 +1166,7 @@ namespace PRJ3.UI
             cgRt.anchorMin = Vector2.zero;
             cgRt.anchorMax = Vector2.one;
             cgRt.offsetMin = new Vector2(16f, 12f);
-            cgRt.offsetMax = new Vector2(-16f, -140f);
+            cgRt.offsetMax = new Vector2(-16f, -163f);
 
             Color[] choiceStrips = { CyanAccent, GoldAccent, SuccessGreen };
             for (int i = 0; i < 3; i++)
@@ -1198,7 +1210,7 @@ namespace PRJ3.UI
             crRt.anchorMin = Vector2.zero;
             crRt.anchorMax = Vector2.one;
             crRt.offsetMin = new Vector2(16f, 16f);
-            crRt.offsetMax = new Vector2(-16f, -148f);
+            crRt.offsetMax = new Vector2(-16f, -163f);
 
             _meetingReactionTag = CreateLabel("ReactionTag", _meetingContinueRow.transform, string.Empty, 18, TextAnchor.MiddleCenter, GoldAccent);
             _meetingReactionTag.fontStyle = FontStyle.Bold;
@@ -1215,13 +1227,13 @@ namespace PRJ3.UI
             _meetingContinueBtn.onClick.AddListener(OnAdvanceMeetingTurnClicked);
             _meetingContinueRow.SetActive(false);
 
-            // Final Result / Contract Signed OR Rejection panel (also docked cleanly inside the lower-third card!)
+            // Final Result / Contract Signed OR Follow-up OR Rejection panel (also docked cleanly inside the lower-third card!)
             _meetingResultGroup = CreateUiObject("MeetingResultGroup", card.transform);
             RectTransform rgRt = _meetingResultGroup.GetComponent<RectTransform>();
             rgRt.anchorMin = Vector2.zero;
             rgRt.anchorMax = Vector2.one;
             rgRt.offsetMin = new Vector2(16f, 14f);
-            rgRt.offsetMax = new Vector2(-16f, -50f);
+            rgRt.offsetMax = new Vector2(-16f, -75f);
 
             GameObject resBanner = CreateRoundedPanel("ResultBanner", _meetingResultGroup.transform, new Color(0.09f, 0.28f, 0.18f, 1f));
             _meetingResultBannerBg = resBanner.GetComponent<Image>();
@@ -1231,8 +1243,11 @@ namespace PRJ3.UI
             rbRt.offsetMin = Vector2.zero;
             rbRt.offsetMax = Vector2.zero;
 
-            _meetingResultTitle = CreateLabel("ResTitle", resBanner.transform, "KÝ HỢP ĐỒNG + 6% HOA HỒNG!", 24, TextAnchor.MiddleCenter, GoldAccent);
+            _meetingResultTitle = CreateLabel("ResTitle", resBanner.transform, "KÝ HỢP ĐỒNG THÀNH CÔNG!", 24, TextAnchor.MiddleCenter, GoldAccent);
             _meetingResultTitle.fontStyle = FontStyle.Bold;
+            _meetingResultTitle.resizeTextForBestFit = true;
+            _meetingResultTitle.resizeTextMinSize = 15;
+            _meetingResultTitle.resizeTextMaxSize = 24;
             SetTopStretch(_meetingResultTitle.rectTransform, 16f, -12f, 38f);
 
             _meetingResultBody = CreateLabel("ResBody", resBanner.transform, string.Empty, 17, TextAnchor.MiddleCenter, TextPrimary);
@@ -1418,6 +1433,20 @@ namespace PRJ3.UI
                 $"Mệt {Mathf.RoundToInt(fatigue)}",
                 fatigueFill,
                 isWarning: fatigue > 80f,
+                pulse);
+
+            // Stamina / Gym Fitness bar (emerald green; pulses amber/red when below 22%)
+            float staminaNorm = Mathf.Clamp01(state.StaminaNormalized);
+            bool lowStamina = staminaNorm < 0.22f;
+            Color staminaFill = lowStamina ? WarningAmber : SurvivalStaminaColor;
+            int fitnessLv = Mathf.Max(1, state.FitnessLevel);
+
+            ApplySurvivalBar(
+                _staminaBar,
+                staminaNorm,
+                $"TL {Mathf.RoundToInt(Mathf.Max(0f, state.Stamina))} • G{fitnessLv}",
+                staminaFill,
+                isWarning: lowStamina,
                 pulse);
         }
 
@@ -1820,7 +1849,7 @@ namespace PRJ3.UI
             // Keep cleanly above LÊN XE [E] (walking) AND cleanly above Speedometer (riding)!
             if (_stationActionRect != null)
             {
-                float targetY = player.IsRiding ? 416f : 326f;
+                float targetY = player.IsRiding ? 416f : 336f;
                 if (Mathf.Abs(_stationActionRect.anchoredPosition.y - targetY) > 0.5f)
                 {
                     _stationActionRect.anchoredPosition = new Vector2(-42f, targetY);
@@ -2245,51 +2274,104 @@ namespace PRJ3.UI
 
             if (_activeMeetingLead == null)
             {
-                if (_meetingClientHeader != null)
+                SalesLead waitLead = state.GetNextFollowUpLeadWaiting();
+                if (waitLead != null)
                 {
-                    _meetingClientHeader.text = state.IsSleepBlockedHour
-                        ? "Đã quá khuya (23:30–06:30)"
-                        : "Chưa có lịch hẹn gặp khách nào sẵn sàng";
+                    ShowToast($"Chưa đến ngày hẹn với {waitLead.CompanyName} — hẹn Buổi {waitLead.MeetingRound} vào Ngày {waitLead.FollowUpDueDay}!");
                 }
-
-                if (_meetingDealInfo != null)
-                {
-                    _meetingDealInfo.text = "Quán Café Goldmoon";
-                }
-
-                if (_meetingTurnBadge != null)
-                {
-                    _meetingTurnBadge.text = "Chờ hẹn";
-                }
-
-                string infoBody = state.IsSleepBlockedHour
-                    ? "Khách hàng đã nghỉ ngơi. Bạn có thể hẹn gặp ở mọi khung giờ khác trong ngày!"
-                    : "Hãy lên Laptop Tầng 18 (Goldmoon OS) tìm khách → Gọi điện → Gửi Proposal để đặt lịch hẹn trước nhé!";
 
                 if (_meetingSpeechText != null) _meetingSpeechText.text = string.Empty;
                 if (_meetingChoicesGroup != null) _meetingChoicesGroup.SetActive(false);
                 if (_meetingContinueRow != null) _meetingContinueRow.SetActive(false);
-                if (_meetingResultGroup != null)
+
+                if (!state.IsSleepBlockedHour && waitLead != null)
                 {
-                    _meetingResultGroup.SetActive(true);
-                    if (_meetingResultBannerBg != null) _meetingResultBannerBg.color = ModalInnerBg;
-                    if (_meetingResultTitle != null) _meetingResultTitle.text = "CHƯA CÓ KHÁCH HÀNG HẸN GẶP";
-                    if (_meetingResultBody != null) _meetingResultBody.text = infoBody;
+                    int maxRounds = Mathf.Max(1, waitLead.MaxRoundsRequired);
+                    int roundNum = Mathf.Clamp(waitLead.MeetingRound, 1, maxRounds);
+                    int diffDays = Mathf.Max(0, waitLead.FollowUpDueDay - state.CurrentDay);
+                    string focus = string.IsNullOrWhiteSpace(waitLead.ClientObjectionFocus)
+                        ? "Hiệu quả & ngân sách"
+                        : waitLead.ClientObjectionFocus.Trim();
+
+                    if (_meetingClientHeader != null)
+                    {
+                        _meetingClientHeader.text = $"Chưa đến ngày hẹn — {waitLead.CompanyName}";
+                    }
+
+                    if (_meetingDealInfo != null)
+                    {
+                        _meetingDealInfo.text =
+                            $"Buổi {roundNum}/{maxRounds} • Hẹn Ngày {waitLead.FollowUpDueDay} (còn {diffDays} ngày)  |  <color=#F8C846>Mối quan tâm: {focus}</color>";
+                    }
+
+                    if (_meetingTurnBadge != null)
+                    {
+                        _meetingTurnBadge.text = $"Hẹn Buổi {roundNum} • Ngày {waitLead.FollowUpDueDay}";
+                    }
+
+                    if (_meetingResultGroup != null)
+                    {
+                        _meetingResultGroup.SetActive(true);
+                        if (_meetingResultBannerBg != null) _meetingResultBannerBg.color = new Color(0.32f, 0.22f, 0.07f, 1f);
+                        if (_meetingResultTitle != null)
+                        {
+                            _meetingResultTitle.text = $"HẸN GẶP LẠI — BUỔI {roundNum} (NGÀY {waitLead.FollowUpDueDay})";
+                            _meetingResultTitle.color = GoldAccent;
+                        }
+
+                        if (_meetingResultBody != null)
+                        {
+                            _meetingResultBody.text =
+                                $"Chưa đến ngày hẹn với {waitLead.CompanyName} — hẹn Buổi {waitLead.MeetingRound} vào Ngày {waitLead.FollowUpDueDay}!\n" +
+                                $"Hãy tiếp tục làm việc, tập gym hoặc sang ngày mới rồi quay lại Quán Café để tiếp tục thuyết phục khách nhé.";
+                        }
+                    }
+                }
+                else
+                {
+                    if (_meetingClientHeader != null)
+                    {
+                        _meetingClientHeader.text = state.IsSleepBlockedHour
+                            ? "Đã quá khuya (23:30–06:30)"
+                            : "Chưa có lịch hẹn gặp khách nào sẵn sàng";
+                    }
+
+                    if (_meetingDealInfo != null)
+                    {
+                        _meetingDealInfo.text = "Quán Café Goldmoon • Đối diện Cao ốc 789";
+                    }
+
+                    if (_meetingTurnBadge != null)
+                    {
+                        _meetingTurnBadge.text = "Chờ hẹn";
+                    }
+
+                    string infoBody = state.IsSleepBlockedHour
+                        ? "Khách hàng đã nghỉ ngơi. Bạn có thể hẹn gặp ở mọi khung giờ khác trong ngày!"
+                        : "Hãy lên Laptop Tầng 18 (Goldmoon OS) tìm khách → Gọi điện → Gửi Proposal để đặt lịch hẹn trước nhé!";
+
+                    if (_meetingResultGroup != null)
+                    {
+                        _meetingResultGroup.SetActive(true);
+                        if (_meetingResultBannerBg != null) _meetingResultBannerBg.color = ModalInnerBg;
+                        if (_meetingResultTitle != null)
+                        {
+                            _meetingResultTitle.text = "CHƯA CÓ KHÁCH HÀNG HẸN GẶP";
+                            _meetingResultTitle.color = GoldAccent;
+                        }
+
+                        if (_meetingResultBody != null) _meetingResultBody.text = infoBody;
+                    }
                 }
             }
             else
             {
-                long estCom = SalesPipelineEngine.CalculateCommissionVnd(_activeMeetingLead.ProposedTotalVnd);
                 if (_meetingClientHeader != null)
                 {
                     _meetingClientHeader.text = $"{_activeMeetingLead.ContactName} ({_activeMeetingLead.RoleTitle}) — {_activeMeetingLead.CompanyName}";
                 }
 
-                if (_meetingDealInfo != null)
-                {
-                    _meetingDealInfo.text =
-                        $"{GetScreenName(_activeMeetingLead.ProposedScreen)} • {GetDurationName(_activeMeetingLead.ProposedDuration)} • Com 6%: {SalesPipelineEngine.FormatVndShort(estCom)}";
-                }
+                RefreshMeetingDealInfo(state);
 
                 _meetingTurns = state.BuildMeetingScriptForLead(_activeMeetingLead);
                 if (_meetingResultGroup != null) _meetingResultGroup.SetActive(false);
@@ -2308,6 +2390,26 @@ namespace PRJ3.UI
             SyncInputAndPauseState();
         }
 
+        private void RefreshMeetingDealInfo(GoldmoonGameState state)
+        {
+            if (_meetingDealInfo == null || _activeMeetingLead == null || state == null)
+            {
+                return;
+            }
+
+            long estCom = SalesPipelineEngine.CalculateCommissionVnd(_activeMeetingLead.ProposedTotalVnd);
+            int passThreshold = state.GetMeetingPassThreshold(_activeMeetingLead);
+            string focus = string.IsNullOrWhiteSpace(_activeMeetingLead.ClientObjectionFocus)
+                ? "Hiệu quả & chi phí"
+                : _activeMeetingLead.ClientObjectionFocus.Trim();
+            string scoreColor = _meetingPersuasionScore >= passThreshold ? "#6BF0A2" : "#F8C846";
+
+            _meetingDealInfo.text =
+                $"{GetScreenName(_activeMeetingLead.ProposedScreen)} • {GetDurationName(_activeMeetingLead.ProposedDuration)} • Com 6%: {SalesPipelineEngine.FormatVndShort(estCom)}" +
+                $"  |  <color=#F8C846>Mối quan tâm: {focus}</color>" +
+                $"  |  <color={scoreColor}>Điểm thuyết phục: {_meetingPersuasionScore}/{passThreshold}</color>";
+        }
+
         private void ShowCurrentMeetingTurn()
         {
             if (_meetingTurns == null || _meetingTurnIndex < 0 || _meetingTurnIndex >= _meetingTurns.Length)
@@ -2316,14 +2418,20 @@ namespace PRJ3.UI
                 return;
             }
 
+            GoldmoonGameState state = GoldmoonGameState.Instance;
             MeetingDialogueTurn turn = _meetingTurns[_meetingTurnIndex];
             _meetingAwaitingAdvance = false;
             NetworkPlayerController.LocalInstance?.SetCafeMeetingTalking(true);
 
             if (_meetingTurnBadge != null)
             {
-                _meetingTurnBadge.text = $"Lượt {_meetingTurnIndex + 1}/{_meetingTurns.Length}";
+                string roundTitle = state != null && _activeMeetingLead != null
+                    ? state.GetMeetingRoundTitleVi(_activeMeetingLead)
+                    : "Buổi gặp";
+                _meetingTurnBadge.text = $"{roundTitle} • Lượt {_meetingTurnIndex + 1}/{_meetingTurns.Length}";
             }
+
+            RefreshMeetingDealInfo(state);
 
             if (_meetingSpeechText != null)
             {
@@ -2380,6 +2488,7 @@ namespace PRJ3.UI
             _meetingPersuasionScore += picked.PersuasionDelta;
             _meetingAwaitingAdvance = true;
             NetworkPlayerController.LocalInstance?.SetCafeMeetingTalking(false);
+            RefreshMeetingDealInfo(GoldmoonGameState.Instance);
 
             if (_meetingSpeechText != null)
             {
@@ -2401,6 +2510,11 @@ namespace PRJ3.UI
                 {
                     _meetingReactionTag.text = "Khách lắng nghe, ghi nhận.";
                     _meetingReactionTag.color = GoldAccent;
+                }
+                else if (picked.PersuasionDelta == 0)
+                {
+                    _meetingReactionTag.text = "Khách cân nhắc, chưa thật yên tâm...";
+                    _meetingReactionTag.color = WarningAmber;
                 }
                 else
                 {
@@ -2445,44 +2559,71 @@ namespace PRJ3.UI
                 return;
             }
 
-            bool signedOk = state.FinalizeChoiceBasedMeeting(
+            MeetingOutcomeKind outcomeKind = state.FinalizeChoiceBasedMeetingDetailed(
                 _activeMeetingLead.Id,
                 _meetingPersuasionScore,
                 out string outcome,
-                out ActiveLedContract signed);
+                out ActiveLedContract signedContract,
+                out int scheduledNextDay,
+                out int nextRound);
+
+            RefreshMeetingDealInfo(state);
 
             if (_meetingChoicesGroup != null) _meetingChoicesGroup.SetActive(false);
             if (_meetingContinueRow != null) _meetingContinueRow.SetActive(false);
             if (_meetingResultGroup != null) _meetingResultGroup.SetActive(true);
 
-            if (_meetingTurnBadge != null)
+            if (outcomeKind == MeetingOutcomeKind.Signed)
             {
-                _meetingTurnBadge.text = signedOk ? "CHỐT DEAL!" : "THẤT BẠI";
-            }
-
-            if (signedOk && signed != null)
-            {
+                if (_meetingTurnBadge != null) _meetingTurnBadge.text = "CHỐT HỢP ĐỒNG!";
                 if (_meetingResultBannerBg != null) _meetingResultBannerBg.color = new Color(0.09f, 0.28f, 0.18f, 1f);
                 if (_meetingResultTitle != null)
                 {
-                    _meetingResultTitle.text = "KÝ HỢP ĐỒNG + 6% HOA HỒNG!";
+                    _meetingResultTitle.text = "KÝ HỢP ĐỒNG THÀNH CÔNG!";
                     _meetingResultTitle.color = GoldAccent;
                 }
 
                 if (_meetingResultBody != null)
                 {
-                    _meetingResultBody.text =
-                        $"{outcome}\n" +
-                        $"Hợp đồng: {signed.ClientCompany} • {GetScreenName(signed.ScreenId)} | Giá trị: {SalesPipelineEngine.FormatVnd(signed.ContractValueVnd)}\n" +
-                        $"Hoa hồng 6% đã cộng ví: +{SalesPipelineEngine.FormatVnd(signed.CommissionVnd)} • Hãy tới màn LED chụp ảnh nghiệm thu!";
+                    if (signedContract != null)
+                    {
+                        _meetingResultBody.text =
+                            $"{outcome}\n" +
+                            $"Hợp đồng: {signedContract.ClientCompany} • {GetScreenName(signedContract.ScreenId)} | Giá trị: {SalesPipelineEngine.FormatVnd(signedContract.ContractValueVnd)}\n" +
+                            $"Hoa hồng 6% đã cộng ví: +{SalesPipelineEngine.FormatVnd(signedContract.CommissionVnd)} • Hãy tới màn LED chụp ảnh nghiệm thu!";
+                    }
+                    else
+                    {
+                        _meetingResultBody.text = string.IsNullOrEmpty(outcome)
+                            ? "Khách hàng đã ký hợp đồng DOOH LED Goldmoon! Hãy tới màn LED chụp ảnh nghiệm thu."
+                            : outcome;
+                    }
+                }
+            }
+            else if (outcomeKind == MeetingOutcomeKind.FollowUpScheduled)
+            {
+                if (_meetingTurnBadge != null) _meetingTurnBadge.text = $"HẸN BUỔI {nextRound} • N{scheduledNextDay}";
+                if (_meetingResultBannerBg != null) _meetingResultBannerBg.color = new Color(0.34f, 0.23f, 0.07f, 1f);
+                if (_meetingResultTitle != null)
+                {
+                    _meetingResultTitle.text = $"HẸN GẶP LẠI — BUỔI {nextRound} (NGÀY {scheduledNextDay})";
+                    _meetingResultTitle.color = GoldAccent;
+                }
+
+                if (_meetingResultBody != null)
+                {
+                    _meetingResultBody.text = string.IsNullOrEmpty(outcome)
+                        ? $"Khách hàng quan tâm nhưng cần thêm thời gian trình duyệt nội bộ.\nHẹn gặp lại vào Ngày {scheduledNextDay} (Buổi {nextRound}) tại Quán Café đối diện 789!"
+                        : $"{outcome}\n→ Theo dõi lịch hẹn Buổi {nextRound} (Ngày {scheduledNextDay}) trong Laptop Goldmoon OS (Tab 4).";
                 }
             }
             else
             {
-                if (_meetingResultBannerBg != null) _meetingResultBannerBg.color = new Color(0.30f, 0.13f, 0.13f, 1f);
+                if (_meetingTurnBadge != null) _meetingTurnBadge.text = "BỊ TỪ CHỐI";
+                if (_meetingResultBannerBg != null) _meetingResultBannerBg.color = new Color(0.32f, 0.12f, 0.13f, 1f);
                 if (_meetingResultTitle != null)
                 {
-                    _meetingResultTitle.text = "KHÁCH CHƯA CHỐT DEAL — HÃY RÚT KINH NGHIỆM!";
+                    _meetingResultTitle.text = "KHÁCH TỪ CHỐI HỢP ĐỒNG";
                     _meetingResultTitle.color = new Color(1f, 0.56f, 0.52f, 1f);
                 }
 

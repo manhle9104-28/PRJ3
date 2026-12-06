@@ -21,7 +21,8 @@ namespace PRJ3.Simulator
         PoliceCsgt,
         PhoVendor,
         Shopkeeper,
-        GoldmoonColleague
+        GoldmoonColleague,
+        GymTrainer = 8
     }
 
     /// <summary>
@@ -57,14 +58,14 @@ namespace PRJ3.Simulator
         [SerializeField] private Transform _bodyPoseRoot;
         [SerializeField] private Transform _skirtPivot;
         [SerializeField] private Renderer[] _accentRenderers;
-        [SerializeField] private float _seatedHipDrop = -0.34f;
-        [SerializeField] private Vector3 _torsoBaseLocalPos = new Vector3(0f, 0.86f, 0f);
+        [SerializeField] private float _seatedHipDrop = -0.38f;
+        [SerializeField] private Vector3 _torsoBaseLocalPos = new Vector3(0f, 0.89f, 0f);
         [SerializeField] private bool _isSeated;
         [SerializeField] private float _idlePhaseOffset;
 
         private Quaternion _torsoBaseRot = Quaternion.identity;
-        private Quaternion _leftArmBaseRot = Quaternion.Euler(2f, 0f, 7f);
-        private Quaternion _rightArmBaseRot = Quaternion.Euler(2f, 0f, -7f);
+        private Quaternion _leftArmBaseRot = Quaternion.Euler(2f, 0f, 5.5f);
+        private Quaternion _rightArmBaseRot = Quaternion.Euler(2f, 0f, -5.5f);
 
         public bool IsSeated => _isSeated;
 
@@ -152,8 +153,8 @@ namespace PRJ3.Simulator
             else
             {
                 _torsoBaseRot = Quaternion.identity;
-                _leftArmBaseRot = Quaternion.Euler(2f, 0f, 7f);
-                _rightArmBaseRot = Quaternion.Euler(2f, 0f, -7f);
+                _leftArmBaseRot = Quaternion.Euler(2f, 0f, 5.5f);
+                _rightArmBaseRot = Quaternion.Euler(2f, 0f, -5.5f);
 
                 if (Torso != null)
                 {
@@ -320,8 +321,8 @@ namespace PRJ3.Simulator
             if (LeftShin != null) LeftShin.localRotation = Quaternion.Euler(Mathf.Max(0f, -swing * 0.85f), 0f, 0f);
             if (RightShin != null) RightShin.localRotation = Quaternion.Euler(Mathf.Max(0f, swing * 0.85f), 0f, 0f);
 
-            if (LeftArm != null) LeftArm.localRotation = Quaternion.Euler(-swing * 0.72f, 0f, 7f);
-            if (RightArm != null) RightArm.localRotation = Quaternion.Euler(swing * 0.72f, 0f, -7f);
+            if (LeftArm != null) LeftArm.localRotation = Quaternion.Euler(-swing * 0.72f, 0f, 5.5f);
+            if (RightArm != null) RightArm.localRotation = Quaternion.Euler(swing * 0.72f, 0f, -5.5f);
             if (LeftForearm != null) LeftForearm.localRotation = Quaternion.Euler(-16f - Mathf.Max(0f, swing * 0.45f), 0f, 0f);
             if (RightForearm != null) RightForearm.localRotation = Quaternion.Euler(-16f - Mathf.Max(0f, -swing * 0.45f), 0f, 0f);
 
@@ -367,8 +368,8 @@ namespace PRJ3.Simulator
             else
             {
                 _torsoBaseRot = Quaternion.identity;
-                _leftArmBaseRot = Quaternion.Euler(2f, 0f, 7f);
-                _rightArmBaseRot = Quaternion.Euler(2f, 0f, -7f);
+                _leftArmBaseRot = Quaternion.Euler(2f, 0f, 5.5f);
+                _rightArmBaseRot = Quaternion.Euler(2f, 0f, -5.5f);
             }
         }
     }
@@ -514,14 +515,14 @@ namespace PRJ3.Simulator
 
             Transform bodyPoseRoot = CreateEmpty("BodyPoseRoot", rootTr, Vector3.zero);
 
-            float hipY = isFemale ? 0.80f : 0.86f;
-            float hipHalfX = isFemale ? 0.080f : 0.095f;
-            float seatedDrop = isFemale ? -0.31f : -0.34f;
-            float thighLen = isFemale ? 0.38f : 0.41f;
-            float shoulderX = isFemale ? 0.175f : 0.214f;
-            float shoulderY = isFemale ? 0.445f : 0.488f;
-            float upperArmLen = isFemale ? 0.245f : 0.268f;
-            float headPivotY = isFemale ? 0.532f : 0.578f;
+            float hipY = isFemale ? 0.835f : 0.890f;
+            float hipHalfX = isFemale ? 0.074f : 0.086f;
+            float seatedDrop = isFemale ? -0.35f : -0.38f;
+            float thighLen = isFemale ? 0.398f : 0.425f;
+            float shoulderX = isFemale ? 0.148f : 0.172f;
+            float shoulderY = isFemale ? 0.468f : 0.515f;
+            float upperArmLen = isFemale ? 0.268f : 0.292f;
+            float headPivotY = isFemale ? 0.545f : 0.592f;
 
             List<Renderer> accentRenderers = new List<Renderer>(12);
 
@@ -531,7 +532,9 @@ namespace PRJ3.Simulator
             Material legMat = (preset == CharacterVisualPreset.LinhGirlfriend) ? mats.Skin : mats.TrouserOrSkirt;
             Material sockOrAnkleMat = (preset == CharacterVisualPreset.LinhGirlfriend) ? mats.Skin : mats.TrouserOrSkirt;
             bool isWideAoDaiTrouser = preset == CharacterVisualPreset.Receptionist789;
-            bool isSneaker = preset == CharacterVisualPreset.ManhSales || preset == CharacterVisualPreset.Shopkeeper;
+            bool isSneaker = preset == CharacterVisualPreset.ManhSales ||
+                             preset == CharacterVisualPreset.Shopkeeper ||
+                             preset == CharacterVisualPreset.GymTrainer;
             bool isFlatShoe = preset == CharacterVisualPreset.LinhGirlfriend || preset == CharacterVisualPreset.Receptionist789;
 
             Mesh thighMesh = isFemale
@@ -540,20 +543,22 @@ namespace PRJ3.Simulator
             Mesh shinMesh = isFemale
                 ? (isWideAoDaiTrouser ? GetMeshAoDaiShin() : GetMeshShinFemale())
                 : GetMeshShinMale();
-            Mesh shoeMesh = isFlatShoe ? GetMeshShoeFlat() : (isSneaker ? GetMeshShoeSneaker() : GetMeshShoeDress());
+            Mesh shoeMesh = isFlatShoe
+                ? GetMeshShoeFlat()
+                : (isSneaker ? (isFemale ? GetMeshShoeSneakerFemale() : GetMeshShoeSneaker()) : GetMeshShoeDress());
             Mesh soleMesh = GetMeshShoeSole(isFlatShoe);
 
             rig.LeftLeg = BuildLeg(
                 "LeftLeg", bodyPoseRoot, new Vector3(-hipHalfX, hipY, 0f), thighLen,
                 thighMesh, shinMesh, shoeMesh, soleMesh,
-                legMat, sockOrAnkleMat, mats.Shoe, mats.ShoeSole, isFlatShoe,
+                legMat, sockOrAnkleMat, mats.Shoe, mats.ShoeSole, isFemale, isFlatShoe,
                 out Transform leftShin);
             rig.LeftShin = leftShin;
 
             rig.RightLeg = BuildLeg(
                 "RightLeg", bodyPoseRoot, new Vector3(hipHalfX, hipY, 0f), thighLen,
                 thighMesh, shinMesh, shoeMesh, soleMesh,
-                legMat, sockOrAnkleMat, mats.Shoe, mats.ShoeSole, isFlatShoe,
+                legMat, sockOrAnkleMat, mats.Shoe, mats.ShoeSole, isFemale, isFlatShoe,
                 out Transform rightShin);
             rig.RightShin = rightShin;
 
@@ -566,15 +571,17 @@ namespace PRJ3.Simulator
             Transform skirtPivot = null;
             BuildTorsoOutfit(preset, isFemale, torsoPivot, mats, accentRenderers, out skirtPivot);
 
-            // Smooth tapered organic neck
-            CreateMeshPart("Neck", torsoPivot, new Vector3(0f, headPivotY - 0.055f, 0.004f), Quaternion.identity, Vector3.one, GetMeshNeck(isFemale), mats.Skin, true);
+            // Smooth tapered organic neck (~0.085m male / ~0.076m female)
+            float neckBaseY = isFemale ? (headPivotY - 0.058f) : (headPivotY - 0.082f);
+            CreateMeshPart("Neck", torsoPivot, new Vector3(0f, neckBaseY, 0.003f), Quaternion.identity, Vector3.one, GetMeshNeck(isFemale), mats.Skin, true);
 
             // ------------------------------------------------------------------
             // 3. ARMS, SLEEVES, SCULPTED HANDS, WRISTWATCH & HELD PROP
             // ------------------------------------------------------------------
             bool shortSleeve = preset == CharacterVisualPreset.PhoVendor ||
                                preset == CharacterVisualPreset.Shopkeeper ||
-                               preset == CharacterVisualPreset.PoliceCsgt;
+                               preset == CharacterVisualPreset.PoliceCsgt ||
+                               preset == CharacterVisualPreset.GymTrainer;
             bool blazerSleeve = preset == CharacterVisualPreset.ManhSales ||
                                 preset == CharacterVisualPreset.CafeClient;
             bool accentSleeve = preset == CharacterVisualPreset.ManhSales ||
@@ -582,7 +589,8 @@ namespace PRJ3.Simulator
                                 preset == CharacterVisualPreset.Receptionist789 ||
                                 preset == CharacterVisualPreset.CafeClient ||
                                 preset == CharacterVisualPreset.PoliceCsgt ||
-                                preset == CharacterVisualPreset.GoldmoonColleague;
+                                preset == CharacterVisualPreset.GoldmoonColleague ||
+                                preset == CharacterVisualPreset.GymTrainer;
 
             Material upperSleeveMat = accentSleeve ? mats.PrimaryOutfit : mats.SecondaryOutfit;
             Material forearmMat = shortSleeve ? mats.Skin : upperSleeveMat;
@@ -592,7 +600,7 @@ namespace PRJ3.Simulator
                 "LeftArm", torsoPivot, new Vector3(-shoulderX, shoulderY, 0f), isFemale, upperArmLen,
                 upperSleeveMat, forearmMat, cuffMat, mats.Skin,
                 shortSleeve, blazerSleeve, accentSleeve, accentRenderers,
-                addWatch: preset == CharacterVisualPreset.ManhSales || preset == CharacterVisualPreset.CafeClient,
+                addWatch: preset == CharacterVisualPreset.ManhSales || preset == CharacterVisualPreset.CafeClient || preset == CharacterVisualPreset.GymTrainer,
                 mats,
                 out Transform leftForearm,
                 out _);
@@ -613,7 +621,7 @@ namespace PRJ3.Simulator
             // ------------------------------------------------------------------
             // 4. SCULPTED HEAD, EXPRESSIVE FACE, MULTI-PART HAIR & HEADGEAR
             // ------------------------------------------------------------------
-            Transform headPivot = CreateEmpty("Head", torsoPivot, new Vector3(0f, headPivotY, 0.008f));
+            Transform headPivot = CreateEmpty("Head", torsoPivot, new Vector3(0f, headPivotY, 0.006f));
             rig.Head = headPivot;
 
             BuildHeadAndFace(preset, isFemale, headPivot, mats);
@@ -662,6 +670,7 @@ namespace PRJ3.Simulator
             Material shinMat,
             Material shoeMat,
             Material soleMat,
+            bool isFemale,
             bool isFlatShoe,
             out Transform shinPivot)
         {
@@ -671,10 +680,14 @@ namespace PRJ3.Simulator
             shinPivot = CreateEmpty(name + "_ShinPivot", legPivot, new Vector3(0f, -thighLen, 0f));
             CreateMeshPart(name + "_Shin", shinPivot, Vector3.zero, Quaternion.identity, Vector3.one, shinMesh, shinMat, true);
 
-            float shoeY = isFlatShoe ? -0.39f : -0.415f;
-            Transform shoeRoot = CreateEmpty(name + "_ShoeRoot", shinPivot, new Vector3(0f, shoeY, 0.025f));
+            // Exact sole-bottom ground contact at Y = 0.000m for both Male (1.72m) and Female (1.60m)
+            float soleLocalY = (isFemale && isFlatShoe) ? -0.021f : -0.026f;
+            float shoeY = isFemale
+                ? (isFlatShoe ? -0.407f : -0.400f)
+                : -0.428f;
+            Transform shoeRoot = CreateEmpty(name + "_ShoeRoot", shinPivot, new Vector3(0f, shoeY, 0.022f));
             CreateMeshPart(name + "_ShoeUpper", shoeRoot, Vector3.zero, Quaternion.identity, Vector3.one, shoeMesh, shoeMat, true);
-            CreateMeshPart(name + "_ShoeSole", shoeRoot, new Vector3(0f, -0.024f, 0.002f), Quaternion.identity, Vector3.one, soleMesh, soleMat, false);
+            CreateMeshPart(name + "_ShoeSole", shoeRoot, new Vector3(0f, soleLocalY, 0.002f), Quaternion.identity, Vector3.one, soleMesh, soleMat, false);
 
             return legPivot;
         }
@@ -721,7 +734,7 @@ namespace PRJ3.Simulator
             Renderer forearmR = CreateMeshPart(name + "_Forearm", forearmPivot, Vector3.zero, Quaternion.identity, Vector3.one, forearmMesh, forearmMat, true);
             if (trackAccent && !shortSleeve) accentRenderers.Add(forearmR);
 
-            float wristY = isFemale ? -0.225f : -0.245f;
+            float wristY = isFemale ? -0.235f : -0.258f;
 
             // Crisp dress-shirt cuff peeking subtly out of blazer sleeve
             if (blazerSleeve)
@@ -730,20 +743,20 @@ namespace PRJ3.Simulator
                     GetMeshWristCuff(), cuffMat, false);
             }
 
-            // Silver dress wristwatch on left wrist (ManhSales & CafeClient)
+            // Silver dress wristwatch / sport watch on left wrist
             if (addWatch)
             {
                 CreateMeshPart(name + "_WatchBand", forearmPivot, new Vector3(0f, wristY + 0.002f, 0f), Quaternion.identity, Vector3.one,
                     GetMeshWatchBand(), mats.MetalSilver, false);
-                CreateMeshPart(name + "_WatchDial", forearmPivot, new Vector3(-0.028f, wristY + 0.002f, 0.018f), Quaternion.Euler(0f, -55f, 0f), Vector3.one,
+                CreateMeshPart(name + "_WatchDial", forearmPivot, new Vector3(-0.022f, wristY + 0.002f, 0.014f), Quaternion.Euler(0f, -55f, 0f), Vector3.one,
                     GetMeshWatchDial(), mats.WhiteClean, false);
             }
 
             // Sculpted rounded hand
             Mesh handMesh = isFemale ? GetMeshHandFemale() : GetMeshHandMale();
-            CreateMeshPart(name + "_Hand", forearmPivot, new Vector3(0f, wristY - 0.005f, 0.006f), Quaternion.identity, Vector3.one, handMesh, skinMat, true);
+            CreateMeshPart(name + "_Hand", forearmPivot, new Vector3(0f, wristY - 0.003f, 0.005f), Quaternion.identity, Vector3.one, handMesh, skinMat, true);
 
-            handAnchor = CreateEmpty(name + "_HandAnchor", forearmPivot, new Vector3(0f, wristY - 0.055f, 0.028f));
+            handAnchor = CreateEmpty(name + "_HandAnchor", forearmPivot, new Vector3(0f, wristY - (isFemale ? 0.056f : 0.062f), 0.026f));
             return armPivot;
         }
 
@@ -768,31 +781,31 @@ namespace PRJ3.Simulator
                     accentRenderers.Add(jacketR);
 
                     // Crisp dress shirt chest insert visible in blazer V-opening
-                    CreateMeshPart("ShirtFrontV", torsoPivot, new Vector3(0f, 0.285f, 0.052f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("ShirtFrontV", torsoPivot, new Vector3(0f, 0.305f, 0.048f), Quaternion.identity, Vector3.one,
                         GetMeshShirtFrontInsert(), mats.SecondaryOutfit, false);
 
                     // Contoured shirt collar around neck
-                    CreateMeshPart("ShirtCollar", torsoPivot, new Vector3(0f, 0.515f, 0.005f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("ShirtCollar", torsoPivot, new Vector3(0f, 0.525f, 0.004f), Quaternion.identity, Vector3.one,
                         GetMeshShirtCollar(false), mats.SecondaryOutfit, false);
 
                     // Sculpted blazer lapels framing the V-chest
-                    Renderer lapelL = CreateMeshPart("BlazerLapelL", torsoPivot, new Vector3(-0.052f, 0.375f, 0.095f), Quaternion.Euler(5f, -18f, -15f), Vector3.one,
+                    Renderer lapelL = CreateMeshPart("BlazerLapelL", torsoPivot, new Vector3(-0.046f, 0.388f, 0.086f), Quaternion.Euler(4f, -18f, -14f), Vector3.one,
                         GetMeshBlazerLapel(), mats.PrimaryOutfit, false);
-                    Renderer lapelR = CreateMeshPart("BlazerLapelR", torsoPivot, new Vector3(0.052f, 0.375f, 0.095f), Quaternion.Euler(5f, 18f, 15f), Vector3.one,
+                    Renderer lapelR = CreateMeshPart("BlazerLapelR", torsoPivot, new Vector3(0.046f, 0.388f, 0.086f), Quaternion.Euler(4f, 18f, 14f), Vector3.one,
                         GetMeshBlazerLapel(), mats.PrimaryOutfit, false);
                     accentRenderers.Add(lapelL);
                     accentRenderers.Add(lapelR);
 
                     // Slim executive tie + knot
-                    CreateMeshPart("TieKnot", torsoPivot, new Vector3(0f, 0.482f, 0.092f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("TieKnot", torsoPivot, new Vector3(0f, 0.495f, 0.082f), Quaternion.identity, Vector3.one,
                         GetMeshTieKnot(), mats.TrimAccent, false);
-                    CreateMeshPart("TieBlade", torsoPivot, new Vector3(0f, 0.345f, 0.104f), Quaternion.Euler(-4f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("TieBlade", torsoPivot, new Vector3(0f, 0.355f, 0.097f), Quaternion.Euler(-3f, 0f, 0f), Vector3.one,
                         GetMeshTieBlade(), mats.TrimAccent, false);
 
                     // Leather belt & silver buckle
-                    CreateMeshPart("BeltBand", torsoPivot, new Vector3(0f, 0.088f, 0f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("BeltBand", torsoPivot, new Vector3(0f, 0.085f, 0f), Quaternion.identity, Vector3.one,
                         GetMeshBeltBand(false), mats.BeltDark, false);
-                    CreateMeshPart("BeltBuckle", torsoPivot, new Vector3(0f, 0.088f, 0.103f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("BeltBuckle", torsoPivot, new Vector3(0f, 0.085f, 0.094f), Quaternion.identity, Vector3.one,
                         GetMeshBuckle(), mats.MetalSilver, false);
                     break;
                 }
@@ -804,22 +817,22 @@ namespace PRJ3.Simulator
                         GetMeshTorsoFemaleDress(), mats.SecondaryOutfit, true);
 
                     // Soft flared A-line dress skirt pivoted at waist so sitting drapes forward cleanly
-                    skirtPivot = CreateEmpty("DressSkirtPivot", torsoPivot, new Vector3(0f, 0.11f, 0f));
+                    skirtPivot = CreateEmpty("DressSkirtPivot", torsoPivot, new Vector3(0f, 0.110f, 0f));
                     CreateMeshPart("DressSkirt", skirtPivot, Vector3.zero, Quaternion.identity, Vector3.one,
                         GetMeshSkirtALine(), mats.SecondaryOutfit, true);
 
                     // Soft pastel rose/peach open-front knit cardigan shell hugging back, shoulders & sides
-                    Renderer cardiganR = CreateMeshPart("CardiganShell", torsoPivot, new Vector3(0f, 0.02f, -0.002f), Quaternion.identity, Vector3.one,
+                    Renderer cardiganR = CreateMeshPart("CardiganShell", torsoPivot, new Vector3(0f, 0.015f, -0.002f), Quaternion.identity, Vector3.one,
                         GetMeshLinhCardiganShell(), mats.PrimaryOutfit, true);
                     accentRenderers.Add(cardiganR);
 
                     // Soft curved cardigan shawl collar trim
-                    Renderer collarTrimR = CreateMeshPart("CardiganCollarTrim", torsoPivot, new Vector3(0f, 0.452f, 0.005f), Quaternion.identity, Vector3.one,
+                    Renderer collarTrimR = CreateMeshPart("CardiganCollarTrim", torsoPivot, new Vector3(0f, 0.468f, 0.003f), Quaternion.identity, Vector3.one,
                         GetMeshShirtCollar(true), mats.PrimaryOutfit, false);
                     accentRenderers.Add(collarTrimR);
 
                     // Subtle rose waist ribbon belt
-                    Renderer ribbonR = CreateMeshPart("WaistRibbon", torsoPivot, new Vector3(0f, 0.115f, 0.004f), Quaternion.identity, Vector3.one,
+                    Renderer ribbonR = CreateMeshPart("WaistRibbon", torsoPivot, new Vector3(0f, 0.112f, 0.003f), Quaternion.identity, Vector3.one,
                         GetMeshBeltBand(true), mats.TrimAccent, false);
                     accentRenderers.Add(ribbonR);
                     break;
@@ -833,20 +846,20 @@ namespace PRJ3.Simulator
                     accentRenderers.Add(bodiceR);
 
                     // Standing ivory-trimmed Mandarin collar
-                    CreateMeshPart("AoDaiMandarinCollar", torsoPivot, new Vector3(0f, 0.478f, 0.004f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("AoDaiMandarinCollar", torsoPivot, new Vector3(0f, 0.486f, 0.003f), Quaternion.identity, Vector3.one,
                         GetMeshMandarinCollar(), mats.SecondaryOutfit, false);
 
                     // Gold reception brooch on left lapel/chest
-                    CreateMeshPart("ReceptionBrooch", torsoPivot, new Vector3(0.056f, 0.365f, 0.102f), Quaternion.Euler(14f, 12f, 0f), Vector3.one,
+                    CreateMeshPart("ReceptionBrooch", torsoPivot, new Vector3(0.048f, 0.360f, 0.088f), Quaternion.Euler(14f, 12f, 0f), Vector3.one,
                         GetMeshSmallBadge(), mats.MetalGold, false);
 
                     // Graceful flowing front & back Ao Dai silk panels over ivory wide silk trousers
-                    skirtPivot = CreateEmpty("AoDaiFrontPanelPivot", torsoPivot, new Vector3(0f, 0.08f, 0.005f));
+                    skirtPivot = CreateEmpty("AoDaiFrontPanelPivot", torsoPivot, new Vector3(0f, 0.090f, 0.004f));
                     Renderer frontPanelR = CreateMeshPart("AoDaiPanelFront", skirtPivot, Vector3.zero, Quaternion.identity, Vector3.one,
                         GetMeshAoDaiPanelFront(), mats.PrimaryOutfit, true);
                     accentRenderers.Add(frontPanelR);
 
-                    Renderer backPanelR = CreateMeshPart("AoDaiPanelBack", torsoPivot, new Vector3(0f, 0.08f, -0.005f), Quaternion.identity, Vector3.one,
+                    Renderer backPanelR = CreateMeshPart("AoDaiPanelBack", torsoPivot, new Vector3(0f, 0.090f, -0.004f), Quaternion.identity, Vector3.one,
                         GetMeshAoDaiPanelBack(), mats.PrimaryOutfit, true);
                     accentRenderers.Add(backPanelR);
                     break;
@@ -860,33 +873,33 @@ namespace PRJ3.Simulator
                     accentRenderers.Add(uniformR);
 
                     // Structured khaki shirt collar + iconic crimson-red CSGT collar tabs (tiet co do)
-                    CreateMeshPart("CsgtCollar", torsoPivot, new Vector3(0f, 0.515f, 0.005f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("CsgtCollar", torsoPivot, new Vector3(0f, 0.525f, 0.004f), Quaternion.identity, Vector3.one,
                         GetMeshShirtCollar(false), mats.PrimaryOutfit, false);
-                    CreateMeshPart("CollarTabL", torsoPivot, new Vector3(-0.056f, 0.488f, 0.072f), Quaternion.Euler(24f, -26f, -14f), Vector3.one,
+                    CreateMeshPart("CollarTabL", torsoPivot, new Vector3(-0.048f, 0.498f, 0.064f), Quaternion.Euler(22f, -24f, -14f), Vector3.one,
                         GetMeshCollarTab(), mats.RedBand, false);
-                    CreateMeshPart("CollarTabR", torsoPivot, new Vector3(0.056f, 0.488f, 0.072f), Quaternion.Euler(24f, 26f, 14f), Vector3.one,
+                    CreateMeshPart("CollarTabR", torsoPivot, new Vector3(0.048f, 0.498f, 0.064f), Quaternion.Euler(22f, 24f, 14f), Vector3.one,
                         GetMeshCollarTab(), mats.RedBand, false);
 
                     // Shoulder epaulettes with red trim & gold rank insignia
-                    CreateMeshPart("EpauletteL", torsoPivot, new Vector3(-0.145f, 0.525f, 0f), Quaternion.Euler(0f, 0f, 12f), Vector3.one,
+                    CreateMeshPart("EpauletteL", torsoPivot, new Vector3(-0.122f, 0.530f, 0f), Quaternion.Euler(0f, 0f, 12f), Vector3.one,
                         GetMeshEpaulette(), mats.RedBand, false);
-                    CreateMeshPart("EpauletteR", torsoPivot, new Vector3(0.145f, 0.525f, 0f), Quaternion.Euler(0f, 0f, -12f), Vector3.one,
+                    CreateMeshPart("EpauletteR", torsoPivot, new Vector3(0.122f, 0.530f, 0f), Quaternion.Euler(0f, 0f, -12f), Vector3.one,
                         GetMeshEpaulette(), mats.RedBand, false);
-                    CreateMeshPart("EpauletteStarL", torsoPivot, new Vector3(-0.145f, 0.538f, 0f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("EpauletteStarL", torsoPivot, new Vector3(-0.122f, 0.541f, 0f), Quaternion.identity, Vector3.one,
                         GetMeshSmallBadge(), mats.MetalGold, false);
-                    CreateMeshPart("EpauletteStarR", torsoPivot, new Vector3(0.145f, 0.538f, 0f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("EpauletteStarR", torsoPivot, new Vector3(0.122f, 0.541f, 0f), Quaternion.identity, Vector3.one,
                         GetMeshSmallBadge(), mats.MetalGold, false);
 
-                    // Gold CSGT chest nameplate & badge + red-gold tie
-                    CreateMeshPart("CsgtTie", torsoPivot, new Vector3(0f, 0.365f, 0.104f), Quaternion.Euler(-4f, 0f, 0f), Vector3.one,
+                    // Gold CSGT chest nameplate & badge + tie
+                    CreateMeshPart("CsgtTie", torsoPivot, new Vector3(0f, 0.365f, 0.094f), Quaternion.Euler(-3f, 0f, 0f), Vector3.one,
                         GetMeshTieBlade(), mats.TrouserOrSkirt, false);
-                    CreateMeshPart("CsgtBadge", torsoPivot, new Vector3(0.072f, 0.395f, 0.108f), Quaternion.Euler(6f, 14f, 0f), Vector3.one,
+                    CreateMeshPart("CsgtBadge", torsoPivot, new Vector3(0.060f, 0.398f, 0.096f), Quaternion.Euler(6f, 14f, 0f), Vector3.one,
                         GetMeshSmallBadge(), mats.MetalGold, false);
 
                     // Dark leather police duty belt & brass buckle
-                    CreateMeshPart("DutyBelt", torsoPivot, new Vector3(0f, 0.088f, 0f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("DutyBelt", torsoPivot, new Vector3(0f, 0.085f, 0f), Quaternion.identity, Vector3.one,
                         GetMeshBeltBand(false), mats.BeltDark, false);
-                    CreateMeshPart("DutyBuckle", torsoPivot, new Vector3(0f, 0.088f, 0.106f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("DutyBuckle", torsoPivot, new Vector3(0f, 0.085f, 0.094f), Quaternion.identity, Vector3.one,
                         GetMeshBuckle(), mats.MetalGold, false);
                     break;
                 }
@@ -899,7 +912,7 @@ namespace PRJ3.Simulator
                     CreateMeshPart("CasualShirt", torsoPivot, Vector3.zero, Quaternion.identity, Vector3.one,
                         baseTorso, mats.SecondaryOutfit, true);
 
-                    CreateMeshPart("ShirtCollar", torsoPivot, new Vector3(0f, isFemale ? 0.462f : 0.512f, 0.005f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("ShirtCollar", torsoPivot, new Vector3(0f, isFemale ? 0.470f : 0.522f, 0.004f), Quaternion.identity, Vector3.one,
                         GetMeshShirtCollar(isFemale), mats.SecondaryOutfit, false);
 
                     // Curved bib + skirt apron hugging the front torso
@@ -908,13 +921,45 @@ namespace PRJ3.Simulator
                     accentRenderers.Add(apronR);
 
                     // Apron waist tie band
-                    Renderer tieBandR = CreateMeshPart("ApronTieBand", torsoPivot, new Vector3(0f, isFemale ? 0.105f : 0.098f, 0f), Quaternion.identity, Vector3.one,
+                    Renderer tieBandR = CreateMeshPart("ApronTieBand", torsoPivot, new Vector3(0f, isFemale ? 0.110f : 0.092f, 0f), Quaternion.identity, Vector3.one,
                         GetMeshBeltBand(isFemale), mats.PrimaryOutfit, false);
                     accentRenderers.Add(tieBandR);
 
                     // Front pocket detail on apron
-                    CreateMeshPart("ApronPocket", torsoPivot, new Vector3(0f, 0.03f, isFemale ? 0.106f : 0.118f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("ApronPocket", torsoPivot, new Vector3(0f, 0.025f, isFemale ? 0.098f : 0.104f), Quaternion.identity, Vector3.one,
                         GetMeshApronPocket(), mats.TrimAccent, false);
+                    break;
+                }
+
+                case CharacterVisualPreset.GymTrainer:
+                {
+                    // Sporty dark-charcoal & emerald athletic polo + coach whistle & stopwatch lanyard
+                    Renderer poloR = CreateMeshPart("GymTrainerPolo", torsoPivot, Vector3.zero, Quaternion.identity, Vector3.one,
+                        GetMeshTorsoMaleShirt(), mats.PrimaryOutfit, true);
+                    accentRenderers.Add(poloR);
+
+                    CreateMeshPart("PoloCollarEmerald", torsoPivot, new Vector3(0f, 0.525f, 0.004f), Quaternion.identity, Vector3.one,
+                        GetMeshShirtCollar(false), mats.TrimAccent, false);
+                    CreateMeshPart("PoloPlacket", torsoPivot, new Vector3(0f, 0.425f, 0.092f), Quaternion.Euler(-4f, 0f, 0f), Vector3.one,
+                        GetMeshPoloPlacket(), mats.TrimAccent, false);
+                    CreateMeshPart("GymChestCrest", torsoPivot, new Vector3(0.058f, 0.398f, 0.096f), Quaternion.Euler(6f, 14f, 0f), Vector3.one,
+                        GetMeshSmallBadge(), mats.TrimAccent, false);
+
+                    // Sporty lanyard + metallic coach whistle & stopwatch accent on chest
+                    CreateMeshPart("WhistleCordL", torsoPivot, new Vector3(-0.025f, 0.424f, 0.086f), Quaternion.Euler(14f, 0f, -15f), Vector3.one,
+                        GetMeshThinRod(0.19f, 0.0042f, "TrainerCord"), mats.TrimAccent, false);
+                    CreateMeshPart("WhistleCordR", torsoPivot, new Vector3(0.025f, 0.424f, 0.086f), Quaternion.Euler(14f, 0f, 15f), Vector3.one,
+                        GetMeshThinRod(0.19f, 0.0042f, "TrainerCord"), mats.TrimAccent, false);
+                    CreateMeshPart("CoachWhistle", torsoPivot, new Vector3(-0.006f, 0.312f, 0.103f), Quaternion.Euler(0f, 22f, -18f), Vector3.one,
+                        GetMeshCoachWhistle(), mats.MetalSilver, false);
+                    CreateMeshPart("CoachStopwatch", torsoPivot, new Vector3(0.024f, 0.296f, 0.101f), Quaternion.Euler(-6f, 8f, 0f), Vector3.one,
+                        GetMeshStopwatch(), mats.MetalGold, false);
+
+                    // Athletic track waistband + emerald accent tab
+                    CreateMeshPart("TrackWaistband", torsoPivot, new Vector3(0f, 0.085f, 0f), Quaternion.identity, Vector3.one,
+                        GetMeshBeltBand(false), mats.BeltDark, false);
+                    CreateMeshPart("TrackDrawstringTab", torsoPivot, new Vector3(0f, 0.085f, 0.094f), Quaternion.identity, Vector3.one,
+                        GetMeshBuckle(), mats.TrimAccent, false);
                     break;
                 }
 
@@ -926,23 +971,23 @@ namespace PRJ3.Simulator
                         GetMeshTorsoMaleShirt(), mats.PrimaryOutfit, true);
                     accentRenderers.Add(shirtR);
 
-                    Renderer collarR = CreateMeshPart("OfficeCollar", torsoPivot, new Vector3(0f, 0.515f, 0.005f), Quaternion.identity, Vector3.one,
+                    Renderer collarR = CreateMeshPart("OfficeCollar", torsoPivot, new Vector3(0f, 0.525f, 0.004f), Quaternion.identity, Vector3.one,
                         GetMeshShirtCollar(false), mats.PrimaryOutfit, false);
                     accentRenderers.Add(collarR);
 
                     // Goldmoon navy lanyard + white/gold staff ID badge on chest
-                    CreateMeshPart("LanyardStrapL", torsoPivot, new Vector3(-0.028f, 0.422f, 0.096f), Quaternion.Euler(14f, 0f, -15f), Vector3.one,
-                        GetMeshThinRod(0.20f, 0.0055f, "LanyardStrap"), mats.TrimAccent, false);
-                    CreateMeshPart("LanyardStrapR", torsoPivot, new Vector3(0.028f, 0.422f, 0.096f), Quaternion.Euler(14f, 0f, 15f), Vector3.one,
-                        GetMeshThinRod(0.20f, 0.0055f, "LanyardStrap"), mats.TrimAccent, false);
-                    CreateMeshPart("IdBadgeCard", torsoPivot, new Vector3(0f, 0.295f, 0.114f), Quaternion.Euler(-4f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("LanyardStrapL", torsoPivot, new Vector3(-0.026f, 0.425f, 0.086f), Quaternion.Euler(14f, 0f, -15f), Vector3.one,
+                        GetMeshThinRod(0.19f, 0.0048f, "LanyardStrap"), mats.TrimAccent, false);
+                    CreateMeshPart("LanyardStrapR", torsoPivot, new Vector3(0.026f, 0.425f, 0.086f), Quaternion.Euler(14f, 0f, 15f), Vector3.one,
+                        GetMeshThinRod(0.19f, 0.0048f, "LanyardStrap"), mats.TrimAccent, false);
+                    CreateMeshPart("IdBadgeCard", torsoPivot, new Vector3(0f, 0.300f, 0.101f), Quaternion.Euler(-4f, 0f, 0f), Vector3.one,
                         GetMeshIdCard(), mats.WhiteClean, false);
-                    CreateMeshPart("IdBadgeGoldStripe", torsoPivot, new Vector3(0f, 0.315f, 0.119f), Quaternion.Euler(-4f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("IdBadgeGoldStripe", torsoPivot, new Vector3(0f, 0.320f, 0.106f), Quaternion.Euler(-4f, 0f, 0f), Vector3.one,
                         GetMeshSmallBadge(), mats.MetalGold, false);
 
-                    CreateMeshPart("OfficeBelt", torsoPivot, new Vector3(0f, 0.088f, 0f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("OfficeBelt", torsoPivot, new Vector3(0f, 0.085f, 0f), Quaternion.identity, Vector3.one,
                         GetMeshBeltBand(false), mats.BeltDark, false);
-                    CreateMeshPart("OfficeBuckle", torsoPivot, new Vector3(0f, 0.088f, 0.104f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("OfficeBuckle", torsoPivot, new Vector3(0f, 0.085f, 0.094f), Quaternion.identity, Vector3.one,
                         GetMeshBuckle(), mats.MetalSilver, false);
                     break;
                 }
@@ -958,18 +1003,18 @@ namespace PRJ3.Simulator
             Mesh headMesh = isFemale ? GetMeshHeadFemale() : GetMeshHeadMale();
             CreateMeshPart("HeadSculpt", headPivot, Vector3.zero, Quaternion.identity, Vector3.one, headMesh, mats.Skin, true);
 
-            // Soft contoured ears
-            float earX = isFemale ? 0.095f : 0.104f;
-            float earY = isFemale ? 0.122f : 0.128f;
+            // Soft contoured ears flush against refined head width (0.083m male / 0.077m female)
+            float earX = isFemale ? 0.076f : 0.082f;
+            float earY = isFemale ? 0.102f : 0.110f;
             Mesh earMesh = GetMeshEar();
-            CreateMeshPart("EarL", headPivot, new Vector3(-earX, earY, -0.008f), Quaternion.Euler(0f, -12f, 6f), Vector3.one, earMesh, mats.Skin, false);
-            CreateMeshPart("EarR", headPivot, new Vector3(earX, earY, -0.008f), Quaternion.Euler(0f, 12f, -6f), Vector3.one, earMesh, mats.Skin, false);
+            CreateMeshPart("EarL", headPivot, new Vector3(-earX, earY, -0.006f), Quaternion.Euler(0f, -12f, 6f), Vector3.one, earMesh, mats.Skin, false);
+            CreateMeshPart("EarR", headPivot, new Vector3(earX, earY, -0.006f), Quaternion.Euler(0f, 12f, -6f), Vector3.one, earMesh, mats.Skin, false);
 
             // Gentle sculpted nose bridge/tip
-            float faceZ = isFemale ? 0.096f : 0.104f;
-            float eyeY = isFemale ? 0.132f : 0.139f;
-            float eyeX = isFemale ? 0.036f : 0.039f;
-            CreateMeshPart("Nose", headPivot, new Vector3(0f, eyeY - 0.025f, faceZ + 0.011f), Quaternion.Euler(10f, 0f, 0f), Vector3.one,
+            float faceZ = isFemale ? 0.078f : 0.085f;
+            float eyeY = isFemale ? 0.110f : 0.118f;
+            float eyeX = isFemale ? 0.029f : 0.031f;
+            CreateMeshPart("Nose", headPivot, new Vector3(0f, eyeY - (isFemale ? 0.020f : 0.021f), faceZ + 0.011f), Quaternion.Euler(10f, 0f, 0f), Vector3.one,
                 GetMeshNose(isFemale), mats.Skin, false);
 
             // Expressive layered eyes (white sclera + rich dark iris + bright specular catchlight)
@@ -984,31 +1029,31 @@ namespace PRJ3.Simulator
                 Quaternion eyeTilt = Quaternion.Euler(0f, side * 14f, 0f);
 
                 CreateMeshPart("EyeWhite_" + tag, headPivot, new Vector3(x, eyeY, faceZ - 0.001f), eyeTilt, Vector3.one, scleraMesh, mats.EyeWhite, false);
-                CreateMeshPart("EyeIris_" + tag, headPivot, new Vector3(x * 0.99f, eyeY, faceZ + 0.005f), eyeTilt, Vector3.one, irisMesh, mats.EyeIris, false);
-                CreateMeshPart("EyeCatchlight_" + tag, headPivot, new Vector3(x - side * 0.0045f, eyeY + 0.0045f, faceZ + 0.0125f), eyeTilt, Vector3.one, catchMesh, mats.Catchlight, false);
+                CreateMeshPart("EyeIris_" + tag, headPivot, new Vector3(x * 0.99f, eyeY, faceZ + 0.004f), eyeTilt, Vector3.one, irisMesh, mats.EyeIris, false);
+                CreateMeshPart("EyeCatchlight_" + tag, headPivot, new Vector3(x - side * 0.0036f, eyeY + 0.0038f, faceZ + 0.0102f), eyeTilt, Vector3.one, catchMesh, mats.Catchlight, false);
 
                 // Subtle sculpted eyebrows
                 float browRoll = isFemale ? -side * 7f : (preset == CharacterVisualPreset.PoliceCsgt ? side * 5f : -side * 3f);
-                CreateMeshPart("Eyebrow_" + tag, headPivot, new Vector3(x, eyeY + (isFemale ? 0.028f : 0.030f), faceZ + 0.005f),
+                CreateMeshPart("Eyebrow_" + tag, headPivot, new Vector3(x, eyeY + (isFemale ? 0.022f : 0.024f), faceZ + 0.003f),
                     Quaternion.Euler(0f, side * 14f, browRoll), Vector3.one, GetMeshEyebrow(isFemale), mats.Brow, false);
             }
 
             // Warm subtle smile/mouth contour (positioned flush on lower face surface)
-            CreateMeshPart("Mouth", headPivot, new Vector3(0f, eyeY - 0.062f, faceZ + 0.003f), Quaternion.identity, Vector3.one,
+            CreateMeshPart("Mouth", headPivot, new Vector3(0f, eyeY - (isFemale ? 0.050f : 0.052f), faceZ + 0.004f), Quaternion.identity, Vector3.one,
                 GetMeshMouth(isFemale), mats.Lip, false);
 
             // Subtle warm cheek blush for Linh & Receptionist (flush on cheekbone contour)
             if (preset == CharacterVisualPreset.LinhGirlfriend || preset == CharacterVisualPreset.Receptionist789)
             {
                 Mesh blushMesh = GetMeshBlushOval();
-                CreateMeshPart("BlushL", headPivot, new Vector3(-0.056f, eyeY - 0.028f, faceZ - 0.008f), Quaternion.Euler(0f, -34f, 0f), Vector3.one, blushMesh, mats.Blush, false);
-                CreateMeshPart("BlushR", headPivot, new Vector3(0.056f, eyeY - 0.028f, faceZ - 0.008f), Quaternion.Euler(0f, 34f, 0f), Vector3.one, blushMesh, mats.Blush, false);
+                CreateMeshPart("BlushL", headPivot, new Vector3(-0.045f, eyeY - 0.022f, faceZ - 0.005f), Quaternion.Euler(0f, -34f, 0f), Vector3.one, blushMesh, mats.Blush, false);
+                CreateMeshPart("BlushR", headPivot, new Vector3(0.045f, eyeY - 0.022f, faceZ - 0.005f), Quaternion.Euler(0f, 34f, 0f), Vector3.one, blushMesh, mats.Blush, false);
             }
 
             // Sleek thin-rimmed business spectacles for CafeClient
             if (preset == CharacterVisualPreset.CafeClient)
             {
-                BuildGlasses(headPivot, eyeX, eyeY, faceZ + 0.015f, mats);
+                BuildGlasses(headPivot, eyeX, eyeY, faceZ + 0.014f, mats);
             }
         }
 
@@ -1023,13 +1068,13 @@ namespace PRJ3.Simulator
             CreateMeshPart("LensL", glassesRoot, new Vector3(-eyeX, 0f, 0f), Quaternion.identity, Vector3.one, lensMesh, mats.GlassesLens, false);
             CreateMeshPart("LensR", glassesRoot, new Vector3(eyeX, 0f, 0f), Quaternion.identity, Vector3.one, lensMesh, mats.GlassesLens, false);
 
-            // Curved nose bridge & sleek side temples
-            CreateMeshPart("Bridge", glassesRoot, new Vector3(0f, 0.005f, 0.003f), Quaternion.Euler(0f, 0f, 90f), Vector3.one,
-                GetMeshThinRod(0.024f, 0.0032f, "GlassesBridge"), mats.GlassesFrame, false);
-            CreateMeshPart("TempleL", glassesRoot, new Vector3(-0.082f, 0.002f, -0.058f), Quaternion.Euler(90f, 8f, 0f), Vector3.one,
-                GetMeshThinRod(0.115f, 0.0030f, "GlassesTemple"), mats.GlassesFrame, false);
-            CreateMeshPart("TempleR", glassesRoot, new Vector3(0.082f, 0.002f, -0.058f), Quaternion.Euler(90f, -8f, 0f), Vector3.one,
-                GetMeshThinRod(0.115f, 0.0030f, "GlassesTemple"), mats.GlassesFrame, false);
+            // Curved nose bridge & sleek side temples fitted to 0.166m head width
+            CreateMeshPart("Bridge", glassesRoot, new Vector3(0f, 0.004f, 0.002f), Quaternion.Euler(0f, 0f, 90f), Vector3.one,
+                GetMeshThinRod(0.019f, 0.0028f, "GlassesBridge"), mats.GlassesFrame, false);
+            CreateMeshPart("TempleL", glassesRoot, new Vector3(-0.066f, 0.002f, -0.048f), Quaternion.Euler(90f, 10f, 0f), Vector3.one,
+                GetMeshThinRod(0.098f, 0.0026f, "GlassesTemple"), mats.GlassesFrame, false);
+            CreateMeshPart("TempleR", glassesRoot, new Vector3(0.066f, 0.002f, -0.048f), Quaternion.Euler(90f, -10f, 0f), Vector3.one,
+                GetMeshThinRod(0.098f, 0.0026f, "GlassesTemple"), mats.GlassesFrame, false);
         }
 
         private static void BuildPresetHair(CharacterVisualPreset preset, Transform headPivot, CharacterMaterials mats)
@@ -1039,23 +1084,23 @@ namespace PRJ3.Simulator
                 case CharacterVisualPreset.LinhGirlfriend:
                 {
                     // Full 360° upper crown dome + back/sides wrap + wispy bangs + cheek locks + flowing back drape + half-up ponytail
-                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.008f, -0.006f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.006f, -0.005f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
                         GetMeshHairTopDomeFemale(), mats.Hair, true);
-                    CreateMeshPart("HairCrown", headPivot, new Vector3(0f, 0.01f, -0.006f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("HairCrown", headPivot, new Vector3(0f, 0.008f, -0.005f), Quaternion.identity, Vector3.one,
                         GetMeshHairCrownFemale(), mats.Hair, true);
-                    CreateMeshPart("HairBangMain", headPivot, new Vector3(-0.018f, 0.214f, 0.072f), Quaternion.Euler(14f, -12f, -18f), Vector3.one,
+                    CreateMeshPart("HairBangMain", headPivot, new Vector3(-0.014f, 0.180f, 0.058f), Quaternion.Euler(14f, -12f, -18f), Vector3.one,
                         GetMeshHairBangSweep(), mats.Hair, false);
-                    CreateMeshPart("HairBangAccent", headPivot, new Vector3(0.052f, 0.206f, 0.068f), Quaternion.Euler(16f, 22f, 24f), new Vector3(0.76f, 0.85f, 0.85f),
+                    CreateMeshPart("HairBangAccent", headPivot, new Vector3(0.042f, 0.173f, 0.055f), Quaternion.Euler(16f, 22f, 24f), new Vector3(0.76f, 0.85f, 0.85f),
                         GetMeshHairBangSweep(), mats.Hair, false);
-                    CreateMeshPart("HairSideLockL", headPivot, new Vector3(-0.094f, 0.145f, 0.025f), Quaternion.Euler(4f, 0f, 7f), Vector3.one,
+                    CreateMeshPart("HairSideLockL", headPivot, new Vector3(-0.075f, 0.122f, 0.019f), Quaternion.Euler(4f, 0f, 6f), Vector3.one,
                         GetMeshHairSideLock(), mats.Hair, true);
-                    CreateMeshPart("HairSideLockR", headPivot, new Vector3(0.094f, 0.145f, 0.025f), Quaternion.Euler(4f, 0f, -7f), Vector3.one,
+                    CreateMeshPart("HairSideLockR", headPivot, new Vector3(0.075f, 0.122f, 0.019f), Quaternion.Euler(4f, 0f, -6f), Vector3.one,
                         GetMeshHairSideLock(), mats.Hair, true);
-                    CreateMeshPart("HairBackFlow", headPivot, new Vector3(0f, 0.155f, -0.055f), Quaternion.Euler(8f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("HairBackFlow", headPivot, new Vector3(0f, 0.130f, -0.046f), Quaternion.Euler(8f, 0f, 0f), Vector3.one,
                         GetMeshHairBackFlow(), mats.Hair, true);
-                    CreateMeshPart("HairPonytail", headPivot, new Vector3(0f, 0.165f, -0.118f), Quaternion.Euler(18f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("HairPonytail", headPivot, new Vector3(0f, 0.138f, -0.096f), Quaternion.Euler(18f, 0f, 0f), Vector3.one,
                         GetMeshHairPonytail(), mats.Hair, true);
-                    CreateMeshPart("HairRibbonTie", headPivot, new Vector3(0f, 0.172f, -0.112f), Quaternion.Euler(20f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("HairRibbonTie", headPivot, new Vector3(0f, 0.144f, -0.091f), Quaternion.Euler(20f, 0f, 0f), Vector3.one,
                         GetMeshHairScrunchie(), mats.PrimaryOutfit, false);
                     break;
                 }
@@ -1063,17 +1108,17 @@ namespace PRJ3.Simulator
                 case CharacterVisualPreset.Receptionist789:
                 {
                     // Sleek parted corporate crown + polished chignon bun + gold hairpin
-                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.008f, -0.005f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.006f, -0.004f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
                         GetMeshHairTopDomeFemale(), mats.Hair, true);
-                    CreateMeshPart("HairCrown", headPivot, new Vector3(0f, 0.01f, -0.005f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("HairCrown", headPivot, new Vector3(0f, 0.008f, -0.004f), Quaternion.identity, Vector3.one,
                         GetMeshHairCrownFemale(), mats.Hair, true);
-                    CreateMeshPart("HairSleekBangL", headPivot, new Vector3(-0.040f, 0.205f, 0.070f), Quaternion.Euler(10f, -20f, -22f), new Vector3(0.85f, 0.80f, 0.85f),
+                    CreateMeshPart("HairSleekBangL", headPivot, new Vector3(-0.032f, 0.172f, 0.056f), Quaternion.Euler(10f, -20f, -22f), new Vector3(0.85f, 0.80f, 0.85f),
                         GetMeshHairBangSweep(), mats.Hair, false);
-                    CreateMeshPart("HairSleekBangR", headPivot, new Vector3(0.048f, 0.202f, 0.068f), Quaternion.Euler(10f, 24f, 22f), new Vector3(0.75f, 0.78f, 0.82f),
+                    CreateMeshPart("HairSleekBangR", headPivot, new Vector3(0.039f, 0.170f, 0.054f), Quaternion.Euler(10f, 24f, 22f), new Vector3(0.75f, 0.78f, 0.82f),
                         GetMeshHairBangSweep(), mats.Hair, false);
-                    CreateMeshPart("HairChignonBun", headPivot, new Vector3(0f, 0.142f, -0.125f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("HairChignonBun", headPivot, new Vector3(0f, 0.118f, -0.102f), Quaternion.identity, Vector3.one,
                         GetMeshHairBun(), mats.Hair, true);
-                    CreateMeshPart("HairGoldBand", headPivot, new Vector3(0f, 0.142f, -0.112f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("HairGoldBand", headPivot, new Vector3(0f, 0.118f, -0.091f), Quaternion.identity, Vector3.one,
                         GetMeshHairScrunchie(), mats.MetalGold, false);
                     break;
                 }
@@ -1081,13 +1126,13 @@ namespace PRJ3.Simulator
                 case CharacterVisualPreset.Shopkeeper:
                 {
                     // Friendly tied-back hair with soft bangs + neat low bun
-                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.008f, -0.005f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.006f, -0.004f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
                         GetMeshHairTopDomeFemale(), mats.Hair, true);
-                    CreateMeshPart("HairCrown", headPivot, new Vector3(0f, 0.01f, -0.005f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("HairCrown", headPivot, new Vector3(0f, 0.008f, -0.004f), Quaternion.identity, Vector3.one,
                         GetMeshHairCrownFemale(), mats.Hair, true);
-                    CreateMeshPart("HairBang", headPivot, new Vector3(-0.012f, 0.212f, 0.072f), Quaternion.Euler(14f, -8f, -12f), Vector3.one,
+                    CreateMeshPart("HairBang", headPivot, new Vector3(-0.010f, 0.178f, 0.058f), Quaternion.Euler(14f, -8f, -12f), Vector3.one,
                         GetMeshHairBangSweep(), mats.Hair, false);
-                    CreateMeshPart("HairLowBun", headPivot, new Vector3(0f, 0.115f, -0.122f), Quaternion.identity, new Vector3(0.92f, 0.92f, 0.92f),
+                    CreateMeshPart("HairLowBun", headPivot, new Vector3(0f, 0.096f, -0.099f), Quaternion.identity, new Vector3(0.92f, 0.92f, 0.92f),
                         GetMeshHairBun(), mats.Hair, true);
                     break;
                 }
@@ -1095,17 +1140,18 @@ namespace PRJ3.Simulator
                 case CharacterVisualPreset.ManhSales:
                 case CharacterVisualPreset.CafeClient:
                 case CharacterVisualPreset.GoldmoonColleague:
+                case CharacterVisualPreset.GymTrainer:
                 {
                     // Neat modern Vietnamese side-parted hairstyle with full top dome, sculpted volume & clean nape
-                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.006f, -0.004f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
+                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.005f, -0.004f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
                         GetMeshHairTopDomeMale(), mats.Hair, true);
-                    CreateMeshPart("HairCap", headPivot, new Vector3(0f, 0.006f, -0.005f), Quaternion.identity, Vector3.one,
+                    CreateMeshPart("HairCap", headPivot, new Vector3(0f, 0.005f, -0.004f), Quaternion.identity, Vector3.one,
                         GetMeshHairCrownMale(), mats.Hair, true);
                     float sweepFlip = preset == CharacterVisualPreset.CafeClient ? -1f : 1f;
-                    CreateMeshPart("HairSidePartTop", headPivot, new Vector3(0.012f * sweepFlip, 0.242f, 0.036f),
+                    CreateMeshPart("HairSidePartTop", headPivot, new Vector3(0.010f * sweepFlip, 0.210f, 0.028f),
                         Quaternion.Euler(-8f, 10f * sweepFlip, -10f * sweepFlip), Vector3.one,
                         GetMeshMaleHairCrest(), mats.Hair, true);
-                    CreateMeshPart("HairFringeSweep", headPivot, new Vector3(-0.022f * sweepFlip, 0.214f, 0.080f),
+                    CreateMeshPart("HairFringeSweep", headPivot, new Vector3(-0.018f * sweepFlip, 0.184f, 0.064f),
                         Quaternion.Euler(14f, -14f * sweepFlip, -16f * sweepFlip), new Vector3(0.86f, 0.72f, 0.80f),
                         GetMeshHairBangSweep(), mats.Hair, false);
                     break;
@@ -1116,9 +1162,9 @@ namespace PRJ3.Simulator
                 default:
                 {
                     // Clean short neat cropped hair (sits neatly under CSGT képi cap without poking through!)
-                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.003f, -0.004f), Quaternion.Euler(-10f, 0f, 0f), new Vector3(0.98f, 0.96f, 0.98f),
+                    CreateMeshPart("HairTopDome", headPivot, new Vector3(0f, 0.003f, -0.003f), Quaternion.Euler(-10f, 0f, 0f), new Vector3(0.98f, 0.96f, 0.98f),
                         GetMeshHairTopDomeMale(), mats.Hair, true);
-                    CreateMeshPart("HairShortCrop", headPivot, new Vector3(0f, 0.004f, -0.004f), Quaternion.identity, new Vector3(0.985f, 0.97f, 0.985f),
+                    CreateMeshPart("HairShortCrop", headPivot, new Vector3(0f, 0.003f, -0.003f), Quaternion.identity, new Vector3(0.985f, 0.97f, 0.985f),
                         GetMeshHairCrownMale(), mats.Hair, true);
                     break;
                 }
@@ -1131,17 +1177,17 @@ namespace PRJ3.Simulator
             {
                 // Sleek Vietnamese open-face scooter half-helmet with curved visor (hidden by default; toggled when riding!)
                 bool isFemale = preset == CharacterVisualPreset.LinhGirlfriend;
-                Transform helmetRoot = CreateEmpty("ScooterHelmet", headPivot, new Vector3(0f, isFemale ? 0.160f : 0.172f, -0.004f));
-                float scale = isFemale ? 0.97f : 1.04f;
+                Transform helmetRoot = CreateEmpty("ScooterHelmet", headPivot, new Vector3(0f, isFemale ? 0.136f : 0.148f, -0.004f));
+                float scale = isFemale ? 0.93f : 1.00f;
                 helmetRoot.localScale = Vector3.one * scale;
 
                 CreateMeshPart("HelmetTopDome", helmetRoot, Vector3.zero, Quaternion.identity, Vector3.one,
                     GetMeshScooterHelmetTopDome(), mats.HelmetShell, true);
                 CreateMeshPart("HelmetShell", helmetRoot, Vector3.zero, Quaternion.identity, Vector3.one,
                     GetMeshScooterHelmetShell(), mats.HelmetShell, true);
-                CreateMeshPart("HelmetRimTrim", helmetRoot, new Vector3(0f, -0.025f, 0f), Quaternion.identity, Vector3.one,
+                CreateMeshPart("HelmetRimTrim", helmetRoot, new Vector3(0f, -0.022f, 0f), Quaternion.identity, Vector3.one,
                     GetMeshHelmetTrimBand(), mats.WhiteClean, false);
-                CreateMeshPart("HelmetVisor", helmetRoot, new Vector3(0f, -0.015f, 0.008f), Quaternion.Euler(4f, 0f, 0f), Vector3.one,
+                CreateMeshPart("HelmetVisor", helmetRoot, new Vector3(0f, -0.014f, 0.006f), Quaternion.Euler(4f, 0f, 0f), Vector3.one,
                     GetMeshScooterHelmetVisor(), mats.HelmetVisor, false);
 
                 helmetRoot.gameObject.SetActive(false);
@@ -1151,16 +1197,16 @@ namespace PRJ3.Simulator
             if (preset == CharacterVisualPreset.PoliceCsgt)
             {
                 // Authentic Vietnamese CSGT Képi Cap (flared khaki crown + crimson-red band + glossy black curved peak + gold star emblem)
-                Transform kepiRoot = CreateEmpty("CsgtKepiCap", headPivot, new Vector3(0f, 0.212f, 0.004f));
+                Transform kepiRoot = CreateEmpty("CsgtKepiCap", headPivot, new Vector3(0f, 0.184f, 0.004f));
                 kepiRoot.localRotation = Quaternion.Euler(-4f, 0f, 0f);
 
                 CreateMeshPart("KepiCrown", kepiRoot, Vector3.zero, Quaternion.identity, Vector3.one,
                     GetMeshKepiCrown(), mats.PrimaryOutfit, true);
                 CreateMeshPart("KepiRedBand", kepiRoot, new Vector3(0f, 0.002f, 0f), Quaternion.identity, Vector3.one,
                     GetMeshKepiRedBand(), mats.RedBand, false);
-                CreateMeshPart("KepiVisorPeak", kepiRoot, new Vector3(0f, 0.004f, 0.018f), Quaternion.Euler(14f, 0f, 0f), Vector3.one,
+                CreateMeshPart("KepiVisorPeak", kepiRoot, new Vector3(0f, 0.003f, 0.015f), Quaternion.Euler(14f, 0f, 0f), Vector3.one,
                     GetMeshKepiPeak(), mats.BeltDark, true);
-                CreateMeshPart("KepiGoldEmblem", kepiRoot, new Vector3(0f, 0.044f, 0.118f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
+                CreateMeshPart("KepiGoldEmblem", kepiRoot, new Vector3(0f, 0.036f, 0.096f), Quaternion.Euler(-10f, 0f, 0f), Vector3.one,
                     GetMeshGoldStarBadge(), mats.MetalGold, false);
 
                 return kepiRoot.gameObject;
@@ -1232,202 +1278,227 @@ namespace PRJ3.Simulator
         }
 
         // ======================================================================
-        // PROCEDURAL SMOOTH LOFTED & CURVED SHELL MESH LIBRARY
+        // PROCEDURAL SMOOTH LOFTED & CURVED SHELL MESH LIBRARY (V2 REAL-WORLD SCALE)
         // ======================================================================
 
-        private static Mesh GetMeshHeadMale() => GetOrCreateMesh("CharMesh_HeadMale", () => BuildLoftedYMesh("CharMesh_HeadMale", new[]
+        private static Mesh GetMeshHeadMale() => GetOrCreateMesh("CharMeshV2_HeadMale", () => BuildLoftedYMesh("CharMeshV2_HeadMale", new[]
         {
-            new LoftRing(0.010f, 0.001f, 0.001f, 0f, 0.018f),
-            new LoftRing(0.024f, 0.052f, 0.064f, 0f, 0.020f, 0.12f), // chin
-            new LoftRing(0.055f, 0.082f, 0.092f, 0f, 0.012f, 0.16f), // jawline
-            new LoftRing(0.105f, 0.103f, 0.111f, 0f, 0.006f, 0.10f), // cheeks
-            new LoftRing(0.152f, 0.105f, 0.114f, 0f, 0.002f, 0.08f), // brows/temples
-            new LoftRing(0.205f, 0.101f, 0.110f, 0f, -0.004f, 0.04f), // forehead
-            new LoftRing(0.246f, 0.076f, 0.084f, 0f, -0.006f),       // upper crown
-            new LoftRing(0.268f, 0.036f, 0.040f, 0f, -0.006f),       // top dome
-            new LoftRing(0.275f, 0.001f, 0.001f, 0f, -0.006f)
+            new LoftRing(0.004f, 0.001f, 0.001f, 0f, 0.015f),
+            new LoftRing(0.018f, 0.042f, 0.052f, 0f, 0.016f, 0.12f), // chin
+            new LoftRing(0.046f, 0.066f, 0.075f, 0f, 0.010f, 0.16f), // jawline
+            new LoftRing(0.090f, 0.081f, 0.089f, 0f, 0.005f, 0.10f), // cheeks
+            new LoftRing(0.128f, 0.083f, 0.092f, 0f, 0.002f, 0.08f), // eyes/temples (0.166m wide)
+            new LoftRing(0.176f, 0.080f, 0.089f, 0f, -0.003f, 0.04f), // forehead
+            new LoftRing(0.212f, 0.060f, 0.067f, 0f, -0.005f),       // upper crown
+            new LoftRing(0.232f, 0.028f, 0.032f, 0f, -0.005f),       // top dome
+            new LoftRing(0.238f, 0.001f, 0.001f, 0f, -0.005f)        // crown apex -> 1.482 + 0.238 = 1.720m
         }, 18));
 
-        private static Mesh GetMeshHeadFemale() => GetOrCreateMesh("CharMesh_HeadFemale", () => BuildLoftedYMesh("CharMesh_HeadFemale", new[]
+        private static Mesh GetMeshHeadFemale() => GetOrCreateMesh("CharMeshV2_HeadFemale", () => BuildLoftedYMesh("CharMeshV2_HeadFemale", new[]
         {
-            new LoftRing(0.010f, 0.001f, 0.001f, 0f, 0.016f),
-            new LoftRing(0.022f, 0.044f, 0.056f, 0f, 0.018f, 0.06f), // soft tapered chin
-            new LoftRing(0.054f, 0.076f, 0.085f, 0f, 0.010f, 0.08f), // delicate jaw
-            new LoftRing(0.104f, 0.097f, 0.104f, 0f, 0.005f, 0.04f), // soft cheeks
-            new LoftRing(0.148f, 0.098f, 0.106f, 0f, 0.001f, 0.04f), // eyes/temples
-            new LoftRing(0.198f, 0.094f, 0.102f, 0f, -0.004f),       // forehead
-            new LoftRing(0.236f, 0.070f, 0.078f, 0f, -0.006f),
-            new LoftRing(0.256f, 0.032f, 0.036f, 0f, -0.006f),
-            new LoftRing(0.262f, 0.001f, 0.001f, 0f, -0.006f)
+            new LoftRing(0.004f, 0.001f, 0.001f, 0f, 0.014f),
+            new LoftRing(0.016f, 0.036f, 0.045f, 0f, 0.015f, 0.06f), // soft tapered chin
+            new LoftRing(0.044f, 0.060f, 0.069f, 0f, 0.008f, 0.08f), // delicate jaw
+            new LoftRing(0.085f, 0.076f, 0.084f, 0f, 0.004f, 0.04f), // soft cheeks
+            new LoftRing(0.120f, 0.077f, 0.086f, 0f, 0.001f, 0.04f), // eyes/temples (0.154m wide)
+            new LoftRing(0.164f, 0.074f, 0.082f, 0f, -0.003f),       // forehead
+            new LoftRing(0.197f, 0.055f, 0.062f, 0f, -0.005f),
+            new LoftRing(0.214f, 0.025f, 0.029f, 0f, -0.005f),
+            new LoftRing(0.220f, 0.001f, 0.001f, 0f, -0.005f)        // crown apex -> 1.380 + 0.220 = 1.600m
         }, 18));
 
         private static Mesh GetMeshNeck(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_NeckFemale" : "CharMesh_NeckMale";
-            float rBase = isFemale ? 0.056f : 0.066f;
-            float rMid = isFemale ? 0.044f : 0.054f;
+            string key = isFemale ? "CharMeshV2_NeckFemale" : "CharMeshV2_NeckMale";
+            float rBase = isFemale ? 0.048f : 0.056f;
+            float rMid = isFemale ? 0.038f : 0.046f;
+            float topY = isFemale ? 0.095f : 0.118f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
-                new LoftRing(0.000f, rBase, rBase * 0.96f),
-                new LoftRing(0.035f, rMid, rMid * 0.96f),
-                new LoftRing(0.095f, rMid * 0.98f, rMid * 0.95f),
-                new LoftRing(0.118f, rMid * 0.85f, rMid * 0.85f)
+                new LoftRing(0.000f, rBase, rBase * 0.95f),
+                new LoftRing(topY * 0.28f, rMid, rMid * 0.95f),
+                new LoftRing(topY * 0.80f, rMid * 0.96f, rMid * 0.94f),
+                new LoftRing(topY, rMid * 0.84f, rMid * 0.84f)
             }, 12));
         }
 
-        private static Mesh GetMeshTorsoMaleBlazer() => GetOrCreateMesh("CharMesh_TorsoMaleBlazer", () => BuildLoftedYMesh("CharMesh_TorsoMaleBlazer", new[]
+        private static Mesh GetMeshTorsoMaleBlazer() => GetOrCreateMesh("CharMeshV2_TorsoMaleBlazer", () => BuildLoftedYMesh("CharMeshV2_TorsoMaleBlazer", new[]
         {
-            new LoftRing(-0.075f, 0.002f, 0.002f),
-            new LoftRing(-0.055f, 0.158f, 0.104f, 0f, 0f, 0.18f),    // blazer hem
-            new LoftRing(0.030f, 0.168f, 0.108f, 0f, 0f, 0.20f),     // hips
-            new LoftRing(0.145f, 0.154f, 0.099f, 0f, 0.003f, 0.22f), // tailored waist
-            new LoftRing(0.295f, 0.178f, 0.110f, 0f, 0.006f, 0.24f), // chest
-            new LoftRing(0.455f, 0.204f, 0.112f, 0f, 0.002f, 0.26f), // tailored shoulders
-            new LoftRing(0.515f, 0.182f, 0.098f, 0f, 0f, 0.20f),     // shoulder slope
-            new LoftRing(0.548f, 0.092f, 0.072f, 0f, 0f, 0.08f),     // collar base
-            new LoftRing(0.556f, 0.002f, 0.002f)
+            new LoftRing(-0.070f, 0.002f, 0.002f),
+            new LoftRing(-0.050f, 0.146f, 0.090f, 0f, 0f, 0.16f),    // blazer hem
+            new LoftRing(0.030f, 0.148f, 0.094f, 0f, 0f, 0.18f),     // hips
+            new LoftRing(0.160f, 0.136f, 0.086f, 0f, 0.003f, 0.20f), // tailored waist
+            new LoftRing(0.320f, 0.158f, 0.096f, 0f, 0.006f, 0.22f), // slim chest
+            new LoftRing(0.465f, 0.174f, 0.095f, 0f, 0.002f, 0.24f), // natural tailored shoulders (~43.5cm outer)
+            new LoftRing(0.518f, 0.155f, 0.084f, 0f, 0f, 0.18f),     // shoulder slope
+            new LoftRing(0.542f, 0.078f, 0.062f, 0f, 0f, 0.08f),     // collar base
+            new LoftRing(0.550f, 0.002f, 0.002f)
         }, 18));
 
-        private static Mesh GetMeshTorsoMaleShirt() => GetOrCreateMesh("CharMesh_TorsoMaleShirt", () => BuildLoftedYMesh("CharMesh_TorsoMaleShirt", new[]
-        {
-            new LoftRing(-0.060f, 0.002f, 0.002f),
-            new LoftRing(-0.035f, 0.154f, 0.102f, 0f, 0f, 0.14f),    // pelvis
-            new LoftRing(0.085f, 0.148f, 0.098f, 0f, 0.002f, 0.16f), // waist
-            new LoftRing(0.245f, 0.166f, 0.106f, 0f, 0.006f, 0.18f), // ribcage
-            new LoftRing(0.435f, 0.194f, 0.108f, 0f, 0.002f, 0.20f), // shoulders
-            new LoftRing(0.505f, 0.172f, 0.094f, 0f, 0f, 0.16f),
-            new LoftRing(0.542f, 0.088f, 0.070f),
-            new LoftRing(0.552f, 0.002f, 0.002f)
-        }, 18));
-
-        private static Mesh GetMeshTorsoFemaleDress() => GetOrCreateMesh("CharMesh_TorsoFemaleDress", () => BuildLoftedYMesh("CharMesh_TorsoFemaleDress", new[]
+        private static Mesh GetMeshTorsoMaleShirt() => GetOrCreateMesh("CharMeshV2_TorsoMaleShirt", () => BuildLoftedYMesh("CharMeshV2_TorsoMaleShirt", new[]
         {
             new LoftRing(-0.055f, 0.002f, 0.002f),
-            new LoftRing(-0.030f, 0.142f, 0.100f, 0f, -0.004f, 0.06f), // hips
-            new LoftRing(0.105f, 0.112f, 0.082f, 0f, 0.002f, 0.06f),   // slender waist
-            new LoftRing(0.245f, 0.138f, 0.102f, 0f, 0.010f, 0.08f),   // bust contour
-            new LoftRing(0.365f, 0.152f, 0.096f, 0f, 0.004f, 0.10f),   // upper chest
-            new LoftRing(0.455f, 0.164f, 0.086f, 0f, 0f, 0.12f),       // graceful shoulders
-            new LoftRing(0.492f, 0.082f, 0.064f),
+            new LoftRing(-0.032f, 0.144f, 0.088f, 0f, 0f, 0.12f),    // pelvis
+            new LoftRing(0.100f, 0.132f, 0.084f, 0f, 0.002f, 0.14f), // lean waist
+            new LoftRing(0.290f, 0.152f, 0.093f, 0f, 0.006f, 0.16f), // ribcage/chest
+            new LoftRing(0.455f, 0.168f, 0.092f, 0f, 0.002f, 0.18f), // natural shoulders
+            new LoftRing(0.515f, 0.148f, 0.082f, 0f, 0f, 0.14f),
+            new LoftRing(0.540f, 0.074f, 0.060f),
+            new LoftRing(0.548f, 0.002f, 0.002f)
+        }, 18));
+
+        private static Mesh GetMeshTorsoFemaleDress() => GetOrCreateMesh("CharMeshV2_TorsoFemaleDress", () => BuildLoftedYMesh("CharMeshV2_TorsoFemaleDress", new[]
+        {
+            new LoftRing(-0.050f, 0.002f, 0.002f),
+            new LoftRing(-0.026f, 0.134f, 0.088f, 0f, -0.004f, 0.06f), // graceful hips
+            new LoftRing(0.110f, 0.102f, 0.074f, 0f, 0.002f, 0.06f),   // slender waist
+            new LoftRing(0.245f, 0.126f, 0.090f, 0f, 0.010f, 0.08f),   // bust contour
+            new LoftRing(0.365f, 0.136f, 0.084f, 0f, 0.004f, 0.10f),   // upper chest
+            new LoftRing(0.460f, 0.146f, 0.076f, 0f, 0f, 0.10f),       // graceful shoulders (~37cm outer)
+            new LoftRing(0.494f, 0.068f, 0.056f),
             new LoftRing(0.502f, 0.002f, 0.002f)
         }, 18));
 
-        private static Mesh GetMeshSkirtALine() => GetOrCreateMesh("CharMesh_SkirtALine", () => BuildCurvedArcShellMesh("CharMesh_SkirtALine", new[]
+        private static Mesh GetMeshSkirtALine() => GetOrCreateMesh("CharMeshV2_SkirtALine", () => BuildCurvedArcShellMesh("CharMeshV2_SkirtALine", new[]
         {
-            new ArcRing(-0.420f, 0.215f, 0.190f, -0.005f), // flared A-line knee hem (double-sided solid)
-            new ArcRing(-0.280f, 0.188f, 0.162f, -0.004f),
-            new ArcRing(-0.140f, 0.156f, 0.126f, -0.002f),
-            new ArcRing(0.010f, 0.118f, 0.088f, 0.002f)    // waist join
-        }, 0f, 360f, 18, 0.012f));
+            new ArcRing(-0.420f, 0.195f, 0.168f, -0.004f), // flared A-line knee hem (double-sided solid)
+            new ArcRing(-0.280f, 0.172f, 0.144f, -0.003f),
+            new ArcRing(-0.140f, 0.144f, 0.114f, -0.002f),
+            new ArcRing(0.010f, 0.108f, 0.080f, 0.002f)    // slender waist join
+        }, 0f, 360f, 18, 0.011f));
 
-        private static Mesh GetMeshLinhCardiganShell() => GetOrCreateMesh("CharMesh_LinhCardiganShell", () => BuildCurvedArcShellMesh("CharMesh_LinhCardiganShell", new[]
+        private static Mesh GetMeshLinhCardiganShell() => GetOrCreateMesh("CharMeshV2_LinhCardiganShell", () => BuildCurvedArcShellMesh("CharMeshV2_LinhCardiganShell", new[]
         {
-            new ArcRing(0.000f, 0.152f, 0.114f, -0.004f),
-            new ArcRing(0.110f, 0.128f, 0.096f, 0.001f),
-            new ArcRing(0.260f, 0.152f, 0.114f, 0.008f),
-            new ArcRing(0.405f, 0.168f, 0.104f, 0.003f),
-            new ArcRing(0.460f, 0.162f, 0.092f, 0f)
-        }, 28f, 332f, 16, 0.014f));
+            new ArcRing(0.000f, 0.142f, 0.099f, -0.004f),
+            new ArcRing(0.110f, 0.112f, 0.085f, 0.001f),
+            new ArcRing(0.250f, 0.136f, 0.101f, 0.008f),
+            new ArcRing(0.395f, 0.148f, 0.092f, 0.003f),
+            new ArcRing(0.465f, 0.150f, 0.083f, 0f)
+        }, 28f, 332f, 16, 0.012f));
 
-        private static Mesh GetMeshAoDaiPanelFront() => GetOrCreateMesh("CharMesh_AoDaiPanelFront", () => BuildCurvedArcShellMesh("CharMesh_AoDaiPanelFront", new[]
+        private static Mesh GetMeshAoDaiPanelFront() => GetOrCreateMesh("CharMeshV2_AoDaiPanelFront", () => BuildCurvedArcShellMesh("CharMeshV2_AoDaiPanelFront", new[]
         {
-            new ArcRing(-0.560f, 0.195f, 0.145f, 0.014f),
-            new ArcRing(-0.340f, 0.172f, 0.132f, 0.010f),
-            new ArcRing(-0.140f, 0.152f, 0.115f, 0.006f),
-            new ArcRing(0.015f, 0.125f, 0.095f, 0.004f)
-        }, -42f, 42f, 10, 0.010f));
+            new ArcRing(-0.560f, 0.172f, 0.128f, 0.012f),
+            new ArcRing(-0.340f, 0.154f, 0.116f, 0.008f),
+            new ArcRing(-0.140f, 0.136f, 0.102f, 0.005f),
+            new ArcRing(0.015f, 0.110f, 0.084f, 0.003f)
+        }, -42f, 42f, 10, 0.009f));
 
-        private static Mesh GetMeshAoDaiPanelBack() => GetOrCreateMesh("CharMesh_AoDaiPanelBack", () => BuildCurvedArcShellMesh("CharMesh_AoDaiPanelBack", new[]
+        private static Mesh GetMeshAoDaiPanelBack() => GetOrCreateMesh("CharMeshV2_AoDaiPanelBack", () => BuildCurvedArcShellMesh("CharMeshV2_AoDaiPanelBack", new[]
         {
-            new ArcRing(-0.560f, 0.195f, 0.152f, -0.014f),
-            new ArcRing(-0.340f, 0.172f, 0.136f, -0.010f),
-            new ArcRing(-0.140f, 0.152f, 0.118f, -0.006f),
-            new ArcRing(0.015f, 0.125f, 0.098f, -0.004f)
-        }, 138f, 222f, 10, 0.010f));
+            new ArcRing(-0.560f, 0.172f, 0.134f, -0.012f),
+            new ArcRing(-0.340f, 0.154f, 0.120f, -0.008f),
+            new ArcRing(-0.140f, 0.136f, 0.104f, -0.005f),
+            new ArcRing(0.015f, 0.110f, 0.086f, -0.003f)
+        }, 138f, 222f, 10, 0.009f));
 
         private static Mesh GetMeshApron(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_ApronFemale" : "CharMesh_ApronMale";
-            float w = isFemale ? 0.150f : 0.176f;
-            float d = isFemale ? 0.112f : 0.122f;
+            string key = isFemale ? "CharMeshV2_ApronFemale" : "CharMeshV2_ApronMale";
+            float w = isFemale ? 0.134f : 0.156f;
+            float d = isFemale ? 0.098f : 0.103f;
             return GetOrCreateMesh(key, () => BuildCurvedArcShellMesh(key, new[]
             {
                 new ArcRing(-0.240f, w * 1.06f, d * 1.06f, 0.004f),
                 new ArcRing(-0.040f, w * 0.98f, d * 1.02f, 0.004f),
-                new ArcRing(0.110f, w * 0.90f, d * 0.96f, 0.006f),
-                new ArcRing(0.280f, w * 0.88f, d * 1.00f, 0.008f),
-                new ArcRing(0.415f, w * 0.72f, d * 0.92f, 0.006f)
-            }, -58f, 58f, 12, 0.010f));
+                new ArcRing(0.110f, w * 0.90f, d * 0.96f, 0.005f),
+                new ArcRing(0.280f, w * 0.88f, d * 0.99f, 0.007f),
+                new ArcRing(0.415f, w * 0.72f, d * 0.91f, 0.005f)
+            }, -58f, 58f, 12, 0.009f));
         }
 
-        private static Mesh GetMeshApronPocket() => GetOrCreateMesh("CharMesh_ApronPocket", () => BuildLoftedZMesh("CharMesh_ApronPocket", new[]
+        private static Mesh GetMeshApronPocket() => GetOrCreateMesh("CharMeshV2_ApronPocket", () => BuildLoftedZMesh("CharMeshV2_ApronPocket", new[]
         {
-            new LoftRing(-0.006f, 0.068f, 0.048f, 0f, 0f, 0.35f),
-            new LoftRing(0.004f, 0.064f, 0.044f, 0f, 0f, 0.35f),
-            new LoftRing(0.010f, 0.002f, 0.002f)
+            new LoftRing(-0.005f, 0.060f, 0.044f, 0f, 0f, 0.35f),
+            new LoftRing(0.004f, 0.056f, 0.040f, 0f, 0f, 0.35f),
+            new LoftRing(0.009f, 0.002f, 0.002f)
         }, 12));
 
-        private static Mesh GetMeshShirtFrontInsert() => GetOrCreateMesh("CharMesh_ShirtFrontInsert", () => BuildLoftedYMesh("CharMesh_ShirtFrontInsert", new[]
+        private static Mesh GetMeshShirtFrontInsert() => GetOrCreateMesh("CharMeshV2_ShirtFrontInsert", () => BuildLoftedYMesh("CharMeshV2_ShirtFrontInsert", new[]
         {
-            new LoftRing(-0.100f, 0.002f, 0.002f),
-            new LoftRing(-0.040f, 0.026f, 0.056f),
-            new LoftRing(0.110f, 0.058f, 0.062f),
-            new LoftRing(0.215f, 0.072f, 0.054f),
-            new LoftRing(0.235f, 0.002f, 0.002f)
+            new LoftRing(-0.095f, 0.002f, 0.002f),
+            new LoftRing(-0.038f, 0.022f, 0.050f),
+            new LoftRing(0.108f, 0.050f, 0.056f),
+            new LoftRing(0.210f, 0.062f, 0.048f),
+            new LoftRing(0.228f, 0.002f, 0.002f)
         }, 10));
 
         private static Mesh GetMeshShirtCollar(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_CollarFemale" : "CharMesh_CollarMale";
-            float rx = isFemale ? 0.076f : 0.088f;
-            float rz = isFemale ? 0.072f : 0.082f;
+            string key = isFemale ? "CharMeshV2_CollarFemale" : "CharMeshV2_CollarMale";
+            float rx = isFemale ? 0.062f : 0.072f;
+            float rz = isFemale ? 0.058f : 0.068f;
             return GetOrCreateMesh(key, () => BuildCurvedArcShellMesh(key, new[]
             {
-                new ArcRing(-0.010f, rx * 1.08f, rz * 1.08f),
-                new ArcRing(0.022f, rx, rz),
-                new ArcRing(0.044f, rx * 0.92f, rz * 0.92f)
-            }, 26f, 334f, 14, 0.010f));
+                new ArcRing(-0.009f, rx * 1.08f, rz * 1.08f),
+                new ArcRing(0.020f, rx, rz),
+                new ArcRing(0.040f, rx * 0.92f, rz * 0.92f)
+            }, 26f, 334f, 14, 0.008f));
         }
 
-        private static Mesh GetMeshMandarinCollar() => GetOrCreateMesh("CharMesh_MandarinCollar", () => BuildCurvedArcShellMesh("CharMesh_MandarinCollar", new[]
+        private static Mesh GetMeshMandarinCollar() => GetOrCreateMesh("CharMeshV2_MandarinCollar", () => BuildCurvedArcShellMesh("CharMeshV2_MandarinCollar", new[]
         {
-            new ArcRing(0.000f, 0.074f, 0.070f),
-            new ArcRing(0.028f, 0.064f, 0.062f),
-            new ArcRing(0.052f, 0.062f, 0.060f)
-        }, 10f, 350f, 14, 0.008f));
+            new ArcRing(0.000f, 0.060f, 0.056f),
+            new ArcRing(0.024f, 0.052f, 0.050f),
+            new ArcRing(0.046f, 0.050f, 0.048f)
+        }, 10f, 350f, 14, 0.007f));
 
-        private static Mesh GetMeshBlazerLapel() => GetOrCreateMesh("CharMesh_BlazerLapel", () => BuildLoftedYMesh("CharMesh_BlazerLapel", new[]
+        private static Mesh GetMeshBlazerLapel() => GetOrCreateMesh("CharMeshV2_BlazerLapel", () => BuildLoftedYMesh("CharMeshV2_BlazerLapel", new[]
         {
-            new LoftRing(-0.145f, 0.002f, 0.002f),
-            new LoftRing(-0.115f, 0.016f, 0.011f, 0f, 0f, 0.30f),
-            new LoftRing(0.020f, 0.032f, 0.013f, 0f, 0f, 0.30f),
-            new LoftRing(0.115f, 0.026f, 0.012f, 0f, 0f, 0.25f),
-            new LoftRing(0.145f, 0.002f, 0.002f)
-        }, 10));
-
-        private static Mesh GetMeshTieKnot() => GetOrCreateMesh("CharMesh_TieKnot", () => BuildLoftedYMesh("CharMesh_TieKnot", new[]
-        {
-            new LoftRing(-0.022f, 0.002f, 0.002f),
-            new LoftRing(-0.014f, 0.016f, 0.013f, 0f, 0f, 0.25f),
-            new LoftRing(0.014f, 0.022f, 0.016f, 0f, 0f, 0.25f),
-            new LoftRing(0.022f, 0.002f, 0.002f)
-        }, 10));
-
-        private static Mesh GetMeshTieBlade() => GetOrCreateMesh("CharMesh_TieBlade", () => BuildLoftedYMesh("CharMesh_TieBlade", new[]
-        {
-            new LoftRing(-0.150f, 0.002f, 0.002f),
-            new LoftRing(-0.118f, 0.028f, 0.009f, 0f, 0f, 0.25f),
-            new LoftRing(0.020f, 0.020f, 0.009f, 0f, 0f, 0.20f),
-            new LoftRing(0.125f, 0.013f, 0.008f),
+            new LoftRing(-0.140f, 0.002f, 0.002f),
+            new LoftRing(-0.110f, 0.014f, 0.010f, 0f, 0f, 0.30f),
+            new LoftRing(0.018f, 0.027f, 0.012f, 0f, 0f, 0.30f),
+            new LoftRing(0.110f, 0.022f, 0.011f, 0f, 0f, 0.25f),
             new LoftRing(0.138f, 0.002f, 0.002f)
         }, 10));
 
+        private static Mesh GetMeshTieKnot() => GetOrCreateMesh("CharMeshV2_TieKnot", () => BuildLoftedYMesh("CharMeshV2_TieKnot", new[]
+        {
+            new LoftRing(-0.020f, 0.002f, 0.002f),
+            new LoftRing(-0.012f, 0.014f, 0.011f, 0f, 0f, 0.25f),
+            new LoftRing(0.012f, 0.019f, 0.014f, 0f, 0f, 0.25f),
+            new LoftRing(0.020f, 0.002f, 0.002f)
+        }, 10));
+
+        private static Mesh GetMeshTieBlade() => GetOrCreateMesh("CharMeshV2_TieBlade", () => BuildLoftedYMesh("CharMeshV2_TieBlade", new[]
+        {
+            new LoftRing(-0.145f, 0.002f, 0.002f),
+            new LoftRing(-0.114f, 0.024f, 0.008f, 0f, 0f, 0.25f),
+            new LoftRing(0.018f, 0.018f, 0.008f, 0f, 0f, 0.20f),
+            new LoftRing(0.122f, 0.012f, 0.007f),
+            new LoftRing(0.134f, 0.002f, 0.002f)
+        }, 10));
+
+        private static Mesh GetMeshPoloPlacket() => GetOrCreateMesh("CharMeshV2_PoloPlacket", () => BuildLoftedYMesh("CharMeshV2_PoloPlacket", new[]
+        {
+            new LoftRing(-0.075f, 0.002f, 0.002f),
+            new LoftRing(-0.065f, 0.014f, 0.007f, 0f, 0f, 0.32f),
+            new LoftRing(0.065f, 0.014f, 0.007f, 0f, 0f, 0.32f),
+            new LoftRing(0.075f, 0.002f, 0.002f)
+        }, 10));
+
+        private static Mesh GetMeshCoachWhistle() => GetOrCreateMesh("CharMeshV2_CoachWhistle", () => BuildLoftedZMesh("CharMeshV2_CoachWhistle", new[]
+        {
+            new LoftRing(-0.022f, 0.002f, 0.002f),
+            new LoftRing(-0.016f, 0.011f, 0.011f),
+            new LoftRing(0.004f, 0.012f, 0.012f),
+            new LoftRing(0.020f, 0.007f, 0.006f, 0f, 0.003f, 0.25f),
+            new LoftRing(0.026f, 0.002f, 0.002f, 0f, 0.003f)
+        }, 10));
+
+        private static Mesh GetMeshStopwatch() => GetOrCreateMesh("CharMeshV2_Stopwatch", () => BuildLoftedZMesh("CharMeshV2_Stopwatch", new[]
+        {
+            new LoftRing(-0.006f, 0.018f, 0.018f),
+            new LoftRing(0.005f, 0.017f, 0.017f),
+            new LoftRing(0.009f, 0.002f, 0.002f)
+        }, 12));
+
         private static Mesh GetMeshBeltBand(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_BeltFemale" : "CharMesh_BeltMale";
-            float rx = isFemale ? 0.120f : 0.158f;
-            float rz = isFemale ? 0.089f : 0.104f;
-            float halfH = isFemale ? 0.014f : 0.020f;
+            string key = isFemale ? "CharMeshV2_BeltFemale" : "CharMeshV2_BeltMale";
+            float rx = isFemale ? 0.108f : 0.144f;
+            float rz = isFemale ? 0.080f : 0.092f;
+            float halfH = isFemale ? 0.013f : 0.018f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
                 new LoftRing(-halfH, rx, rz, 0f, 0.002f, 0.16f),
@@ -1436,507 +1507,518 @@ namespace PRJ3.Simulator
             }, 16));
         }
 
-        private static Mesh GetMeshBuckle() => GetOrCreateMesh("CharMesh_BeltBuckle", () => BuildLoftedZMesh("CharMesh_BeltBuckle", new[]
+        private static Mesh GetMeshBuckle() => GetOrCreateMesh("CharMeshV2_BeltBuckle", () => BuildLoftedZMesh("CharMeshV2_BeltBuckle", new[]
         {
-            new LoftRing(-0.008f, 0.026f, 0.022f, 0f, 0f, 0.35f),
-            new LoftRing(0.008f, 0.024f, 0.020f, 0f, 0f, 0.35f),
-            new LoftRing(0.012f, 0.002f, 0.002f)
+            new LoftRing(-0.007f, 0.022f, 0.019f, 0f, 0f, 0.35f),
+            new LoftRing(0.007f, 0.020f, 0.017f, 0f, 0f, 0.35f),
+            new LoftRing(0.010f, 0.002f, 0.002f)
         }, 10));
 
-        private static Mesh GetMeshCollarTab() => GetOrCreateMesh("CharMesh_CollarTab", () => BuildLoftedZMesh("CharMesh_CollarTab", new[]
+        private static Mesh GetMeshCollarTab() => GetOrCreateMesh("CharMeshV2_CollarTab", () => BuildLoftedZMesh("CharMeshV2_CollarTab", new[]
         {
-            new LoftRing(-0.005f, 0.020f, 0.011f, 0f, 0f, 0.35f),
-            new LoftRing(0.005f, 0.019f, 0.010f, 0f, 0f, 0.35f),
-            new LoftRing(0.008f, 0.002f, 0.002f)
+            new LoftRing(-0.004f, 0.017f, 0.010f, 0f, 0f, 0.35f),
+            new LoftRing(0.004f, 0.016f, 0.009f, 0f, 0f, 0.35f),
+            new LoftRing(0.007f, 0.002f, 0.002f)
         }, 8));
 
-        private static Mesh GetMeshEpaulette() => GetOrCreateMesh("CharMesh_Epaulette", () => BuildLoftedYMesh("CharMesh_Epaulette", new[]
+        private static Mesh GetMeshEpaulette() => GetOrCreateMesh("CharMeshV2_Epaulette", () => BuildLoftedYMesh("CharMeshV2_Epaulette", new[]
         {
-            new LoftRing(-0.004f, 0.052f, 0.022f, 0f, 0f, 0.30f),
-            new LoftRing(0.008f, 0.048f, 0.020f, 0f, 0f, 0.30f),
-            new LoftRing(0.012f, 0.002f, 0.002f)
+            new LoftRing(-0.004f, 0.042f, 0.018f, 0f, 0f, 0.30f),
+            new LoftRing(0.007f, 0.039f, 0.017f, 0f, 0f, 0.30f),
+            new LoftRing(0.010f, 0.002f, 0.002f)
         }, 10));
 
-        private static Mesh GetMeshSmallBadge() => GetOrCreateMesh("CharMesh_SmallBadge", () => BuildLoftedZMesh("CharMesh_SmallBadge", new[]
+        private static Mesh GetMeshSmallBadge() => GetOrCreateMesh("CharMeshV2_SmallBadge", () => BuildLoftedZMesh("CharMeshV2_SmallBadge", new[]
         {
-            new LoftRing(-0.004f, 0.016f, 0.016f),
-            new LoftRing(0.004f, 0.015f, 0.015f),
-            new LoftRing(0.008f, 0.002f, 0.002f)
-        }, 10));
-
-        private static Mesh GetMeshIdCard() => GetOrCreateMesh("CharMesh_IdCard", () => BuildLoftedZMesh("CharMesh_IdCard", new[]
-        {
-            new LoftRing(-0.004f, 0.026f, 0.038f, 0f, 0f, 0.38f),
-            new LoftRing(0.004f, 0.025f, 0.037f, 0f, 0f, 0.38f),
+            new LoftRing(-0.0035f, 0.014f, 0.014f),
+            new LoftRing(0.0035f, 0.013f, 0.013f),
             new LoftRing(0.007f, 0.002f, 0.002f)
         }, 10));
 
-        // Limbs (anatomically tapered smooth cylinders with rounded joint caps)
-        private static Mesh GetMeshUpperArmMale() => GetOrCreateMesh("CharMesh_UpperArmMale", () => BuildLoftedYMesh("CharMesh_UpperArmMale", new[]
+        private static Mesh GetMeshIdCard() => GetOrCreateMesh("CharMeshV2_IdCard", () => BuildLoftedZMesh("CharMeshV2_IdCard", new[]
         {
-            new LoftRing(-0.285f, 0.002f, 0.002f),
-            new LoftRing(-0.268f, 0.044f, 0.044f),
-            new LoftRing(-0.145f, 0.052f, 0.052f),
-            new LoftRing(-0.015f, 0.058f, 0.056f),
-            new LoftRing(0.028f, 0.050f, 0.048f),
-            new LoftRing(0.046f, 0.002f, 0.002f)
-        }, 14));
+            new LoftRing(-0.0035f, 0.023f, 0.034f, 0f, 0f, 0.38f),
+            new LoftRing(0.0035f, 0.022f, 0.033f, 0f, 0f, 0.38f),
+            new LoftRing(0.006f, 0.002f, 0.002f)
+        }, 10));
 
-        private static Mesh GetMeshUpperArmFemale() => GetOrCreateMesh("CharMesh_UpperArmFemale", () => BuildLoftedYMesh("CharMesh_UpperArmFemale", new[]
+        // Limbs (real-world Vietnamese adult tapered proportions with rounded joint caps)
+        private static Mesh GetMeshUpperArmMale() => GetOrCreateMesh("CharMeshV2_UpperArmMale", () => BuildLoftedYMesh("CharMeshV2_UpperArmMale", new[]
         {
-            new LoftRing(-0.260f, 0.002f, 0.002f),
-            new LoftRing(-0.245f, 0.037f, 0.037f),
-            new LoftRing(-0.130f, 0.043f, 0.043f),
-            new LoftRing(-0.010f, 0.047f, 0.046f),
-            new LoftRing(0.024f, 0.041f, 0.040f),
+            new LoftRing(-0.308f, 0.002f, 0.002f),
+            new LoftRing(-0.292f, 0.038f, 0.038f),
+            new LoftRing(-0.158f, 0.044f, 0.044f),
+            new LoftRing(-0.016f, 0.047f, 0.046f),
+            new LoftRing(0.024f, 0.042f, 0.040f),
             new LoftRing(0.040f, 0.002f, 0.002f)
         }, 14));
 
-        private static Mesh GetMeshShortSleeveMale() => GetOrCreateMesh("CharMesh_ShortSleeveMale", () => BuildLoftedYMesh("CharMesh_ShortSleeveMale", new[]
+        private static Mesh GetMeshUpperArmFemale() => GetOrCreateMesh("CharMeshV2_UpperArmFemale", () => BuildLoftedYMesh("CharMeshV2_UpperArmFemale", new[]
         {
-            new LoftRing(-0.155f, 0.057f, 0.057f),
-            new LoftRing(-0.090f, 0.060f, 0.060f),
-            new LoftRing(-0.010f, 0.064f, 0.062f),
-            new LoftRing(0.032f, 0.054f, 0.052f),
-            new LoftRing(0.050f, 0.002f, 0.002f)
+            new LoftRing(-0.282f, 0.002f, 0.002f),
+            new LoftRing(-0.268f, 0.031f, 0.031f),
+            new LoftRing(-0.142f, 0.036f, 0.036f),
+            new LoftRing(-0.012f, 0.038f, 0.037f),
+            new LoftRing(0.020f, 0.033f, 0.032f),
+            new LoftRing(0.034f, 0.002f, 0.002f)
         }, 14));
 
-        private static Mesh GetMeshShortSleeveFemale() => GetOrCreateMesh("CharMesh_ShortSleeveFemale", () => BuildLoftedYMesh("CharMesh_ShortSleeveFemale", new[]
+        private static Mesh GetMeshShortSleeveMale() => GetOrCreateMesh("CharMeshV2_ShortSleeveMale", () => BuildLoftedYMesh("CharMeshV2_ShortSleeveMale", new[]
         {
-            new LoftRing(-0.138f, 0.048f, 0.048f),
-            new LoftRing(-0.075f, 0.051f, 0.051f),
-            new LoftRing(-0.005f, 0.053f, 0.052f),
+            new LoftRing(-0.165f, 0.048f, 0.048f),
+            new LoftRing(-0.095f, 0.051f, 0.050f),
+            new LoftRing(-0.012f, 0.053f, 0.051f),
             new LoftRing(0.028f, 0.045f, 0.044f),
             new LoftRing(0.044f, 0.002f, 0.002f)
         }, 14));
 
-        private static Mesh GetMeshForearmMale() => GetOrCreateMesh("CharMesh_ForearmMale", () => BuildLoftedYMesh("CharMesh_ForearmMale", new[]
+        private static Mesh GetMeshShortSleeveFemale() => GetOrCreateMesh("CharMeshV2_ShortSleeveFemale", () => BuildLoftedYMesh("CharMeshV2_ShortSleeveFemale", new[]
         {
-            new LoftRing(-0.258f, 0.002f, 0.002f),
-            new LoftRing(-0.244f, 0.035f, 0.033f),
-            new LoftRing(-0.125f, 0.042f, 0.041f),
-            new LoftRing(-0.010f, 0.046f, 0.045f),
-            new LoftRing(0.022f, 0.036f, 0.036f),
-            new LoftRing(0.034f, 0.002f, 0.002f)
-        }, 14));
-
-        private static Mesh GetMeshForearmFemale() => GetOrCreateMesh("CharMesh_ForearmFemale", () => BuildLoftedYMesh("CharMesh_ForearmFemale", new[]
-        {
-            new LoftRing(-0.238f, 0.002f, 0.002f),
-            new LoftRing(-0.224f, 0.029f, 0.028f),
-            new LoftRing(-0.115f, 0.035f, 0.034f),
-            new LoftRing(-0.008f, 0.038f, 0.037f),
-            new LoftRing(0.018f, 0.031f, 0.031f),
-            new LoftRing(0.028f, 0.002f, 0.002f)
-        }, 14));
-
-        private static Mesh GetMeshWristCuff() => GetOrCreateMesh("CharMesh_WristCuff", () => BuildLoftedYMesh("CharMesh_WristCuff", new[]
-        {
-            new LoftRing(-0.022f, 0.037f, 0.035f),
-            new LoftRing(0.018f, 0.038f, 0.036f)
-        }, 12));
-
-        private static Mesh GetMeshWatchBand() => GetOrCreateMesh("CharMesh_WatchBand", () => BuildLoftedYMesh("CharMesh_WatchBand", new[]
-        {
-            new LoftRing(-0.010f, 0.039f, 0.037f),
-            new LoftRing(0.010f, 0.039f, 0.037f)
-        }, 12));
-
-        private static Mesh GetMeshWatchDial() => GetOrCreateMesh("CharMesh_WatchDial", () => BuildLoftedZMesh("CharMesh_WatchDial", new[]
-        {
-            new LoftRing(-0.004f, 0.016f, 0.016f),
-            new LoftRing(0.005f, 0.015f, 0.015f),
-            new LoftRing(0.008f, 0.002f, 0.002f)
-        }, 12));
-
-        private static Mesh GetMeshHandMale() => GetOrCreateMesh("CharMesh_HandMale", () => BuildLoftedYMesh("CharMesh_HandMale", new[]
-        {
-            new LoftRing(-0.095f, 0.002f, 0.002f, 0f, 0.005f),
-            new LoftRing(-0.075f, 0.028f, 0.017f, 0f, 0.005f, 0.14f),
-            new LoftRing(-0.035f, 0.036f, 0.022f, 0f, 0.003f, 0.16f),
-            new LoftRing(0.002f, 0.031f, 0.024f),
-            new LoftRing(0.015f, 0.002f, 0.002f)
-        }, 12));
-
-        private static Mesh GetMeshHandFemale() => GetOrCreateMesh("CharMesh_HandFemale", () => BuildLoftedYMesh("CharMesh_HandFemale", new[]
-        {
-            new LoftRing(-0.082f, 0.002f, 0.002f, 0f, 0.004f),
-            new LoftRing(-0.064f, 0.023f, 0.014f, 0f, 0.004f, 0.10f),
-            new LoftRing(-0.030f, 0.030f, 0.019f, 0f, 0.002f, 0.12f),
-            new LoftRing(0.002f, 0.026f, 0.020f),
-            new LoftRing(0.012f, 0.002f, 0.002f)
-        }, 12));
-
-        private static Mesh GetMeshThighMale() => GetOrCreateMesh("CharMesh_ThighMale", () => BuildLoftedYMesh("CharMesh_ThighMale", new[]
-        {
-            new LoftRing(-0.435f, 0.002f, 0.002f),
-            new LoftRing(-0.415f, 0.056f, 0.058f),
-            new LoftRing(-0.220f, 0.069f, 0.072f),
-            new LoftRing(-0.020f, 0.079f, 0.082f),
-            new LoftRing(0.040f, 0.068f, 0.070f),
-            new LoftRing(0.065f, 0.002f, 0.002f)
-        }, 14));
-
-        private static Mesh GetMeshShinMale() => GetOrCreateMesh("CharMesh_ShinMale", () => BuildLoftedYMesh("CharMesh_ShinMale", new[]
-        {
-            new LoftRing(-0.410f, 0.002f, 0.002f),
-            new LoftRing(-0.395f, 0.045f, 0.046f),
-            new LoftRing(-0.220f, 0.053f, 0.055f, 0f, -0.004f), // subtle calf
-            new LoftRing(-0.045f, 0.057f, 0.058f),
-            new LoftRing(0.022f, 0.050f, 0.052f),
-            new LoftRing(0.042f, 0.002f, 0.002f)
-        }, 14));
-
-        private static Mesh GetMeshThighFemale() => GetOrCreateMesh("CharMesh_ThighFemale", () => BuildLoftedYMesh("CharMesh_ThighFemale", new[]
-        {
-            new LoftRing(-0.400f, 0.002f, 0.002f),
-            new LoftRing(-0.382f, 0.045f, 0.046f),
-            new LoftRing(-0.200f, 0.056f, 0.058f),
-            new LoftRing(-0.015f, 0.066f, 0.068f),
-            new LoftRing(0.036f, 0.056f, 0.058f),
-            new LoftRing(0.058f, 0.002f, 0.002f)
-        }, 14));
-
-        private static Mesh GetMeshShinFemale() => GetOrCreateMesh("CharMesh_ShinFemale", () => BuildLoftedYMesh("CharMesh_ShinFemale", new[]
-        {
-            new LoftRing(-0.385f, 0.002f, 0.002f),
-            new LoftRing(-0.372f, 0.033f, 0.034f), // graceful ankle
-            new LoftRing(-0.185f, 0.044f, 0.046f, 0f, -0.005f), // smooth calf
-            new LoftRing(-0.035f, 0.046f, 0.046f),
-            new LoftRing(0.020f, 0.040f, 0.042f),
+            new LoftRing(-0.148f, 0.040f, 0.040f),
+            new LoftRing(-0.082f, 0.042f, 0.042f),
+            new LoftRing(-0.008f, 0.044f, 0.043f),
+            new LoftRing(0.024f, 0.037f, 0.036f),
             new LoftRing(0.038f, 0.002f, 0.002f)
         }, 14));
 
-        private static Mesh GetMeshAoDaiThigh() => GetOrCreateMesh("CharMesh_AoDaiThigh", () => BuildLoftedYMesh("CharMesh_AoDaiThigh", new[]
+        private static Mesh GetMeshForearmMale() => GetOrCreateMesh("CharMeshV2_ForearmMale", () => BuildLoftedYMesh("CharMeshV2_ForearmMale", new[]
         {
-            new LoftRing(-0.400f, 0.002f, 0.002f),
-            new LoftRing(-0.382f, 0.068f, 0.072f),
-            new LoftRing(-0.195f, 0.072f, 0.074f),
-            new LoftRing(-0.015f, 0.074f, 0.076f),
-            new LoftRing(0.040f, 0.062f, 0.064f),
+            new LoftRing(-0.270f, 0.002f, 0.002f),
+            new LoftRing(-0.258f, 0.029f, 0.028f),
+            new LoftRing(-0.135f, 0.035f, 0.034f),
+            new LoftRing(-0.012f, 0.038f, 0.037f),
+            new LoftRing(0.018f, 0.031f, 0.031f),
+            new LoftRing(0.030f, 0.002f, 0.002f)
+        }, 14));
+
+        private static Mesh GetMeshForearmFemale() => GetOrCreateMesh("CharMeshV2_ForearmFemale", () => BuildLoftedYMesh("CharMeshV2_ForearmFemale", new[]
+        {
+            new LoftRing(-0.248f, 0.002f, 0.002f),
+            new LoftRing(-0.235f, 0.024f, 0.023f),
+            new LoftRing(-0.122f, 0.029f, 0.028f),
+            new LoftRing(-0.010f, 0.031f, 0.030f),
+            new LoftRing(0.016f, 0.026f, 0.026f),
+            new LoftRing(0.026f, 0.002f, 0.002f)
+        }, 14));
+
+        private static Mesh GetMeshWristCuff() => GetOrCreateMesh("CharMeshV2_WristCuff", () => BuildLoftedYMesh("CharMeshV2_WristCuff", new[]
+        {
+            new LoftRing(-0.020f, 0.031f, 0.029f),
+            new LoftRing(0.016f, 0.032f, 0.030f)
+        }, 12));
+
+        private static Mesh GetMeshWatchBand() => GetOrCreateMesh("CharMeshV2_WatchBand", () => BuildLoftedYMesh("CharMeshV2_WatchBand", new[]
+        {
+            new LoftRing(-0.009f, 0.032f, 0.030f),
+            new LoftRing(0.009f, 0.032f, 0.030f)
+        }, 12));
+
+        private static Mesh GetMeshWatchDial() => GetOrCreateMesh("CharMeshV2_WatchDial", () => BuildLoftedZMesh("CharMeshV2_WatchDial", new[]
+        {
+            new LoftRing(-0.0035f, 0.013f, 0.013f),
+            new LoftRing(0.0045f, 0.012f, 0.012f),
+            new LoftRing(0.007f, 0.002f, 0.002f)
+        }, 12));
+
+        private static Mesh GetMeshHandMale() => GetOrCreateMesh("CharMeshV2_HandMale", () => BuildLoftedYMesh("CharMeshV2_HandMale", new[]
+        {
+            new LoftRing(-0.115f, 0.002f, 0.002f, 0f, 0.005f),
+            new LoftRing(-0.092f, 0.024f, 0.014f, 0f, 0.005f, 0.14f),
+            new LoftRing(-0.042f, 0.032f, 0.019f, 0f, 0.003f, 0.16f),
+            new LoftRing(0.002f, 0.027f, 0.021f),
+            new LoftRing(0.014f, 0.002f, 0.002f)
+        }, 12));
+
+        private static Mesh GetMeshHandFemale() => GetOrCreateMesh("CharMeshV2_HandFemale", () => BuildLoftedYMesh("CharMeshV2_HandFemale", new[]
+        {
+            new LoftRing(-0.100f, 0.002f, 0.002f, 0f, 0.004f),
+            new LoftRing(-0.080f, 0.020f, 0.012f, 0f, 0.004f, 0.10f),
+            new LoftRing(-0.036f, 0.027f, 0.016f, 0f, 0.002f, 0.12f),
+            new LoftRing(0.002f, 0.023f, 0.018f),
+            new LoftRing(0.012f, 0.002f, 0.002f)
+        }, 12));
+
+        private static Mesh GetMeshThighMale() => GetOrCreateMesh("CharMeshV2_ThighMale", () => BuildLoftedYMesh("CharMeshV2_ThighMale", new[]
+        {
+            new LoftRing(-0.448f, 0.002f, 0.002f),
+            new LoftRing(-0.425f, 0.050f, 0.052f),
+            new LoftRing(-0.228f, 0.062f, 0.065f),
+            new LoftRing(-0.020f, 0.070f, 0.074f), // lean tailored trouser thigh
+            new LoftRing(0.038f, 0.060f, 0.062f),
             new LoftRing(0.060f, 0.002f, 0.002f)
         }, 14));
 
-        private static Mesh GetMeshAoDaiShin() => GetOrCreateMesh("CharMesh_AoDaiShin", () => BuildLoftedYMesh("CharMesh_AoDaiShin", new[]
+        private static Mesh GetMeshShinMale() => GetOrCreateMesh("CharMeshV2_ShinMale", () => BuildLoftedYMesh("CharMeshV2_ShinMale", new[]
         {
-            new LoftRing(-0.382f, 0.002f, 0.002f),
-            new LoftRing(-0.368f, 0.074f, 0.078f), // flowing wide silk trouser hem
-            new LoftRing(-0.180f, 0.068f, 0.072f),
-            new LoftRing(-0.020f, 0.065f, 0.068f),
-            new LoftRing(0.024f, 0.056f, 0.058f),
-            new LoftRing(0.042f, 0.002f, 0.002f)
+            new LoftRing(-0.432f, 0.002f, 0.002f),
+            new LoftRing(-0.415f, 0.039f, 0.041f), // tailored ankle hem
+            new LoftRing(-0.225f, 0.047f, 0.049f, 0f, -0.004f), // lean calf
+            new LoftRing(-0.042f, 0.050f, 0.052f),
+            new LoftRing(0.020f, 0.045f, 0.046f),
+            new LoftRing(0.038f, 0.002f, 0.002f)
+        }, 14));
+
+        private static Mesh GetMeshThighFemale() => GetOrCreateMesh("CharMeshV2_ThighFemale", () => BuildLoftedYMesh("CharMeshV2_ThighFemale", new[]
+        {
+            new LoftRing(-0.418f, 0.002f, 0.002f),
+            new LoftRing(-0.398f, 0.040f, 0.041f),
+            new LoftRing(-0.210f, 0.049f, 0.051f),
+            new LoftRing(-0.015f, 0.058f, 0.060f),
+            new LoftRing(0.032f, 0.049f, 0.051f),
+            new LoftRing(0.052f, 0.002f, 0.002f)
+        }, 14));
+
+        private static Mesh GetMeshShinFemale() => GetOrCreateMesh("CharMeshV2_ShinFemale", () => BuildLoftedYMesh("CharMeshV2_ShinFemale", new[]
+        {
+            new LoftRing(-0.408f, 0.002f, 0.002f),
+            new LoftRing(-0.394f, 0.029f, 0.030f), // graceful ankle
+            new LoftRing(-0.200f, 0.038f, 0.040f, 0f, -0.004f), // smooth calf
+            new LoftRing(-0.036f, 0.040f, 0.041f),
+            new LoftRing(0.018f, 0.036f, 0.037f),
+            new LoftRing(0.036f, 0.002f, 0.002f)
+        }, 14));
+
+        private static Mesh GetMeshAoDaiThigh() => GetOrCreateMesh("CharMeshV2_AoDaiThigh", () => BuildLoftedYMesh("CharMeshV2_AoDaiThigh", new[]
+        {
+            new LoftRing(-0.418f, 0.002f, 0.002f),
+            new LoftRing(-0.398f, 0.060f, 0.063f),
+            new LoftRing(-0.205f, 0.063f, 0.065f),
+            new LoftRing(-0.015f, 0.064f, 0.066f),
+            new LoftRing(0.034f, 0.054f, 0.056f),
+            new LoftRing(0.052f, 0.002f, 0.002f)
+        }, 14));
+
+        private static Mesh GetMeshAoDaiShin() => GetOrCreateMesh("CharMeshV2_AoDaiShin", () => BuildLoftedYMesh("CharMeshV2_AoDaiShin", new[]
+        {
+            new LoftRing(-0.405f, 0.002f, 0.002f),
+            new LoftRing(-0.390f, 0.066f, 0.070f), // flowing wide silk trouser hem
+            new LoftRing(-0.195f, 0.061f, 0.064f),
+            new LoftRing(-0.020f, 0.058f, 0.060f),
+            new LoftRing(0.020f, 0.050f, 0.052f),
+            new LoftRing(0.036f, 0.002f, 0.002f)
         }, 14));
 
         // Sculpted smooth rounded shoes (lofted along +Z from heel to rounded toebox)
-        private static Mesh GetMeshShoeSneaker() => GetOrCreateMesh("CharMesh_ShoeSneaker", () => BuildLoftedZMesh("CharMesh_ShoeSneaker", new[]
+        private static Mesh GetMeshShoeSneaker() => GetOrCreateMesh("CharMeshV2_ShoeSneaker", () => BuildLoftedZMesh("CharMeshV2_ShoeSneaker", new[]
         {
-            new LoftRing(-0.078f, 0.002f, 0.002f, 0f, 0.004f),
-            new LoftRing(-0.062f, 0.044f, 0.036f, 0f, 0.008f, 0.14f), // heel counter
-            new LoftRing(-0.015f, 0.049f, 0.039f, 0f, 0.010f, 0.16f), // instep/tongue
-            new LoftRing(0.048f, 0.049f, 0.030f, 0f, 0.002f, 0.14f),  // vamp
-            new LoftRing(0.104f, 0.040f, 0.022f, 0f, -0.004f, 0.10f), // rounded toebox
-            new LoftRing(0.125f, 0.002f, 0.002f, 0f, -0.006f)
+            new LoftRing(-0.074f, 0.002f, 0.002f, 0f, 0.003f),
+            new LoftRing(-0.058f, 0.041f, 0.032f, 0f, 0.006f, 0.14f), // heel counter (bottom -0.026)
+            new LoftRing(-0.012f, 0.045f, 0.034f, 0f, 0.008f, 0.16f), // instep/tongue
+            new LoftRing(0.046f, 0.045f, 0.027f, 0f, 0.001f, 0.14f),  // vamp
+            new LoftRing(0.100f, 0.036f, 0.019f, 0f, -0.005f, 0.10f), // rounded toebox
+            new LoftRing(0.120f, 0.002f, 0.002f, 0f, -0.006f)
         }, 14));
 
-        private static Mesh GetMeshShoeDress() => GetOrCreateMesh("CharMesh_ShoeDress", () => BuildLoftedZMesh("CharMesh_ShoeDress", new[]
+        private static Mesh GetMeshShoeSneakerFemale() => GetOrCreateMesh("CharMeshV2_ShoeSneakerFemale", () => BuildLoftedZMesh("CharMeshV2_ShoeSneakerFemale", new[]
         {
-            new LoftRing(-0.075f, 0.002f, 0.002f, 0f, 0.002f),
-            new LoftRing(-0.060f, 0.041f, 0.034f, 0f, 0.006f, 0.12f),
-            new LoftRing(-0.012f, 0.045f, 0.036f, 0f, 0.008f, 0.12f),
-            new LoftRing(0.052f, 0.043f, 0.025f, 0f, 0.000f, 0.10f),
-            new LoftRing(0.112f, 0.031f, 0.018f, 0f, -0.005f, 0.08f),
-            new LoftRing(0.132f, 0.002f, 0.002f, 0f, -0.006f)
+            new LoftRing(-0.066f, 0.002f, 0.002f, 0f, 0.003f),
+            new LoftRing(-0.052f, 0.036f, 0.029f, 0f, 0.004f, 0.12f),
+            new LoftRing(-0.010f, 0.040f, 0.031f, 0f, 0.006f, 0.14f),
+            new LoftRing(0.042f, 0.040f, 0.025f, 0f, 0.000f, 0.12f),
+            new LoftRing(0.088f, 0.032f, 0.018f, 0f, -0.005f, 0.08f),
+            new LoftRing(0.106f, 0.002f, 0.002f, 0f, -0.006f)
         }, 14));
 
-        private static Mesh GetMeshShoeFlat() => GetOrCreateMesh("CharMesh_ShoeFlat", () => BuildLoftedZMesh("CharMesh_ShoeFlat", new[]
+        private static Mesh GetMeshShoeDress() => GetOrCreateMesh("CharMeshV2_ShoeDress", () => BuildLoftedZMesh("CharMeshV2_ShoeDress", new[]
         {
-            new LoftRing(-0.066f, 0.002f, 0.002f, 0f, 0.000f),
-            new LoftRing(-0.052f, 0.036f, 0.026f, 0f, 0.003f, 0.08f),
-            new LoftRing(-0.008f, 0.039f, 0.025f, 0f, 0.003f, 0.08f),
-            new LoftRing(0.048f, 0.038f, 0.020f, 0f, -0.002f, 0.06f),
-            new LoftRing(0.094f, 0.029f, 0.015f, 0f, -0.005f, 0.04f),
-            new LoftRing(0.110f, 0.002f, 0.002f, 0f, -0.006f)
+            new LoftRing(-0.072f, 0.002f, 0.002f, 0f, 0.002f),
+            new LoftRing(-0.056f, 0.038f, 0.031f, 0f, 0.005f, 0.12f),
+            new LoftRing(-0.010f, 0.042f, 0.033f, 0f, 0.007f, 0.12f),
+            new LoftRing(0.050f, 0.040f, 0.024f, 0f, 0.000f, 0.10f),
+            new LoftRing(0.108f, 0.029f, 0.017f, 0f, -0.005f, 0.08f),
+            new LoftRing(0.126f, 0.002f, 0.002f, 0f, -0.006f)
+        }, 14));
+
+        private static Mesh GetMeshShoeFlat() => GetOrCreateMesh("CharMeshV2_ShoeFlat", () => BuildLoftedZMesh("CharMeshV2_ShoeFlat", new[]
+        {
+            new LoftRing(-0.062f, 0.002f, 0.002f, 0f, 0.000f),
+            new LoftRing(-0.048f, 0.033f, 0.023f, 0f, 0.002f, 0.08f),
+            new LoftRing(-0.008f, 0.036f, 0.022f, 0f, 0.002f, 0.08f),
+            new LoftRing(0.044f, 0.035f, 0.018f, 0f, -0.002f, 0.06f),
+            new LoftRing(0.088f, 0.027f, 0.014f, 0f, -0.005f, 0.04f),
+            new LoftRing(0.102f, 0.002f, 0.002f, 0f, -0.006f)
         }, 14));
 
         private static Mesh GetMeshShoeSole(bool isFlat)
         {
-            string key = isFlat ? "CharMesh_SoleFlat" : "CharMesh_SoleStandard";
-            float s = isFlat ? 0.85f : 1.0f;
+            string key = isFlat ? "CharMeshV2_SoleFlat" : "CharMeshV2_SoleStandard";
+            float s = isFlat ? 0.84f : 0.96f;
+            float halfThick = isFlat ? 0.009f : 0.011f;
             return GetOrCreateMesh(key, () => BuildLoftedZMesh(key, new[]
             {
-                new LoftRing(-0.074f * s, 0.002f, 0.002f),
-                new LoftRing(-0.058f * s, 0.044f * s, 0.011f, 0f, 0f, 0.16f),
-                new LoftRing(0.045f * s, 0.050f * s, 0.011f, 0f, 0f, 0.16f),
-                new LoftRing(0.106f * s, 0.038f * s, 0.010f, 0f, 0f, 0.12f),
-                new LoftRing(0.124f * s, 0.002f, 0.002f)
+                new LoftRing(-0.072f * s, 0.002f, 0.002f),
+                new LoftRing(-0.056f * s, 0.042f * s, halfThick, 0f, 0f, 0.16f),
+                new LoftRing(0.044f * s, 0.047f * s, halfThick, 0f, 0f, 0.16f),
+                new LoftRing(0.102f * s, 0.036f * s, halfThick * 0.92f, 0f, 0f, 0.12f),
+                new LoftRing(0.120f * s, 0.002f, 0.002f)
             }, 12));
         }
 
-        // Facial micro-meshes
-        private static Mesh GetMeshEar() => GetOrCreateMesh("CharMesh_Ear", () => BuildLoftedYMesh("CharMesh_Ear", new[]
+        // Facial micro-meshes (proportioned cleanly for 0.166m male / 0.154m female head)
+        private static Mesh GetMeshEar() => GetOrCreateMesh("CharMeshV2_Ear", () => BuildLoftedYMesh("CharMeshV2_Ear", new[]
         {
-            new LoftRing(-0.024f, 0.001f, 0.001f),
-            new LoftRing(-0.014f, 0.012f, 0.015f),
-            new LoftRing(0.006f, 0.015f, 0.020f),
-            new LoftRing(0.024f, 0.011f, 0.015f),
-            new LoftRing(0.030f, 0.001f, 0.001f)
+            new LoftRing(-0.020f, 0.001f, 0.001f),
+            new LoftRing(-0.012f, 0.0095f, 0.0125f),
+            new LoftRing(0.005f, 0.0120f, 0.0165f),
+            new LoftRing(0.020f, 0.0090f, 0.0125f),
+            new LoftRing(0.025f, 0.001f, 0.001f)
         }, 10));
 
         private static Mesh GetMeshNose(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_NoseFemale" : "CharMesh_NoseMale";
-            float sx = isFemale ? 0.011f : 0.0135f;
-            float sz = isFemale ? 0.012f : 0.015f;
+            string key = isFemale ? "CharMeshV2_NoseFemale" : "CharMeshV2_NoseMale";
+            float sx = isFemale ? 0.0092f : 0.0112f;
+            float sz = isFemale ? 0.0102f : 0.0126f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
-                new LoftRing(-0.014f, 0.001f, 0.001f),
-                new LoftRing(-0.006f, sx, sz),
-                new LoftRing(0.012f, sx * 0.72f, sz * 0.65f, 0f, -0.003f),
-                new LoftRing(0.024f, 0.001f, 0.001f, 0f, -0.005f)
+                new LoftRing(-0.012f, 0.001f, 0.001f),
+                new LoftRing(-0.005f, sx, sz),
+                new LoftRing(0.010f, sx * 0.72f, sz * 0.65f, 0f, -0.0025f),
+                new LoftRing(0.020f, 0.001f, 0.001f, 0f, -0.0042f)
             }, 10));
         }
 
         private static Mesh GetMeshEyeSclera(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_EyeWhiteF" : "CharMesh_EyeWhiteM";
-            float rx = isFemale ? 0.0185f : 0.0165f;
-            float ry = isFemale ? 0.0145f : 0.0122f;
+            string key = isFemale ? "CharMeshV2_EyeWhiteF" : "CharMeshV2_EyeWhiteM";
+            float rx = isFemale ? 0.0148f : 0.0134f;
+            float ry = isFemale ? 0.0115f : 0.0098f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
                 new LoftRing(-ry, 0.001f, 0.001f),
-                new LoftRing(-ry * 0.45f, rx * 0.85f, 0.009f),
-                new LoftRing(0f, rx, 0.011f),
-                new LoftRing(ry * 0.45f, rx * 0.85f, 0.009f),
+                new LoftRing(-ry * 0.45f, rx * 0.85f, 0.0075f),
+                new LoftRing(0f, rx, 0.0090f),
+                new LoftRing(ry * 0.45f, rx * 0.85f, 0.0075f),
                 new LoftRing(ry, 0.001f, 0.001f)
             }, 12));
         }
 
         private static Mesh GetMeshEyeIris(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_EyeIrisF" : "CharMesh_EyeIrisM";
-            float r = isFemale ? 0.0112f : 0.0096f;
+            string key = isFemale ? "CharMeshV2_EyeIrisF" : "CharMeshV2_EyeIrisM";
+            float r = isFemale ? 0.0090f : 0.0078f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
                 new LoftRing(-r * 1.05f, 0.001f, 0.001f),
-                new LoftRing(-r * 0.45f, r * 0.88f, 0.008f),
-                new LoftRing(0f, r, 0.009f),
-                new LoftRing(r * 0.45f, r * 0.88f, 0.008f),
+                new LoftRing(-r * 0.45f, r * 0.88f, 0.0068f),
+                new LoftRing(0f, r, 0.0076f),
+                new LoftRing(r * 0.45f, r * 0.88f, 0.0068f),
                 new LoftRing(r * 1.05f, 0.001f, 0.001f)
             }, 12));
         }
 
-        private static Mesh GetMeshEyeCatchlight() => GetOrCreateMesh("CharMesh_EyeCatchlight", () => BuildLoftedYMesh("CharMesh_EyeCatchlight", new[]
+        private static Mesh GetMeshEyeCatchlight() => GetOrCreateMesh("CharMeshV2_EyeCatchlight", () => BuildLoftedYMesh("CharMeshV2_EyeCatchlight", new[]
         {
-            new LoftRing(-0.0032f, 0.0005f, 0.0005f),
-            new LoftRing(0f, 0.0032f, 0.0032f),
-            new LoftRing(0.0032f, 0.0005f, 0.0005f)
+            new LoftRing(-0.0026f, 0.0005f, 0.0005f),
+            new LoftRing(0f, 0.0026f, 0.0026f),
+            new LoftRing(0.0026f, 0.0005f, 0.0005f)
         }, 8));
 
         private static Mesh GetMeshEyebrow(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_EyebrowF" : "CharMesh_EyebrowM";
-            float w = isFemale ? 0.022f : 0.024f;
-            float h = isFemale ? 0.0036f : 0.0052f;
+            string key = isFemale ? "CharMeshV2_EyebrowF" : "CharMeshV2_EyebrowM";
+            float w = isFemale ? 0.018f : 0.020f;
+            float h = isFemale ? 0.0030f : 0.0042f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
                 new LoftRing(-h, 0.001f, 0.001f),
-                new LoftRing(0f, w, 0.006f, 0f, 0f, 0.12f),
+                new LoftRing(0f, w, 0.0050f, 0f, 0f, 0.12f),
                 new LoftRing(h, 0.001f, 0.001f)
             }, 10));
         }
 
         private static Mesh GetMeshMouth(bool isFemale)
         {
-            string key = isFemale ? "CharMesh_MouthF" : "CharMesh_MouthM";
-            float w = isFemale ? 0.021f : 0.023f;
-            float h = isFemale ? 0.0065f : 0.0050f;
+            string key = isFemale ? "CharMeshV2_MouthF" : "CharMeshV2_MouthM";
+            float w = isFemale ? 0.0175f : 0.0195f;
+            float h = isFemale ? 0.0054f : 0.0042f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
                 new LoftRing(-h, 0.001f, 0.001f),
-                new LoftRing(0f, w, 0.008f),
+                new LoftRing(0f, w, 0.0065f),
                 new LoftRing(h, 0.001f, 0.001f)
             }, 10));
         }
 
-        private static Mesh GetMeshBlushOval() => GetOrCreateMesh("CharMesh_BlushOval", () => BuildLoftedYMesh("CharMesh_BlushOval", new[]
+        private static Mesh GetMeshBlushOval() => GetOrCreateMesh("CharMeshV2_BlushOval", () => BuildLoftedYMesh("CharMeshV2_BlushOval", new[]
         {
-            new LoftRing(-0.011f, 0.001f, 0.001f),
-            new LoftRing(0f, 0.018f, 0.005f),
-            new LoftRing(0.011f, 0.001f, 0.001f)
+            new LoftRing(-0.009f, 0.001f, 0.001f),
+            new LoftRing(0f, 0.0145f, 0.0042f),
+            new LoftRing(0.009f, 0.001f, 0.001f)
         }, 10));
 
-        // Hair meshes (full 360° upper crown domes + wrap-around back/side shells so zero bald wedges ever appear)
-        private static Mesh GetMeshHairTopDomeMale() => GetOrCreateMesh("CharMesh_HairTopDomeMale", () => BuildLoftedYMesh("CharMesh_HairTopDomeMale", new[]
+        // Hair meshes (full 360° upper crown domes + wrap-around back/side shells fitted cleanly to V2 head)
+        private static Mesh GetMeshHairTopDomeMale() => GetOrCreateMesh("CharMeshV2_HairTopDomeMale", () => BuildLoftedYMesh("CharMeshV2_HairTopDomeMale", new[]
         {
-            new LoftRing(0.184f, 0.106f, 0.114f, 0f, -0.006f),
-            new LoftRing(0.216f, 0.110f, 0.119f, 0f, -0.005f),
-            new LoftRing(0.252f, 0.092f, 0.101f, 0f, -0.005f),
-            new LoftRing(0.278f, 0.052f, 0.058f, 0f, -0.005f),
-            new LoftRing(0.290f, 0.002f, 0.002f, 0f, -0.005f)
+            new LoftRing(0.156f, 0.085f, 0.094f, 0f, -0.005f),
+            new LoftRing(0.184f, 0.088f, 0.097f, 0f, -0.004f),
+            new LoftRing(0.216f, 0.073f, 0.081f, 0f, -0.004f),
+            new LoftRing(0.240f, 0.042f, 0.047f, 0f, -0.004f),
+            new LoftRing(0.250f, 0.002f, 0.002f, 0f, -0.004f)
         }, 18));
 
-        private static Mesh GetMeshHairTopDomeFemale() => GetOrCreateMesh("CharMesh_HairTopDomeFemale", () => BuildLoftedYMesh("CharMesh_HairTopDomeFemale", new[]
+        private static Mesh GetMeshHairTopDomeFemale() => GetOrCreateMesh("CharMeshV2_HairTopDomeFemale", () => BuildLoftedYMesh("CharMeshV2_HairTopDomeFemale", new[]
         {
-            new LoftRing(0.178f, 0.101f, 0.109f, 0f, -0.005f),
-            new LoftRing(0.208f, 0.105f, 0.114f, 0f, -0.004f),
-            new LoftRing(0.244f, 0.086f, 0.095f, 0f, -0.005f),
-            new LoftRing(0.268f, 0.046f, 0.052f, 0f, -0.005f),
-            new LoftRing(0.279f, 0.002f, 0.002f, 0f, -0.005f)
+            new LoftRing(0.148f, 0.080f, 0.088f, 0f, -0.004f),
+            new LoftRing(0.174f, 0.083f, 0.092f, 0f, -0.004f),
+            new LoftRing(0.204f, 0.068f, 0.076f, 0f, -0.004f),
+            new LoftRing(0.224f, 0.037f, 0.042f, 0f, -0.004f),
+            new LoftRing(0.233f, 0.002f, 0.002f, 0f, -0.004f)
         }, 18));
 
-        private static Mesh GetMeshHairCrownMale() => GetOrCreateMesh("CharMesh_HairCrownMale", () => BuildCurvedArcShellMesh("CharMesh_HairCrownMale", new[]
+        private static Mesh GetMeshHairCrownMale() => GetOrCreateMesh("CharMeshV2_HairCrownMale", () => BuildCurvedArcShellMesh("CharMeshV2_HairCrownMale", new[]
         {
-            new ArcRing(0.095f, 0.106f, 0.114f, -0.006f),
-            new ArcRing(0.145f, 0.111f, 0.120f, -0.005f),
-            new ArcRing(0.205f, 0.110f, 0.119f, -0.004f),
-            new ArcRing(0.236f, 0.098f, 0.106f, -0.005f)
-        }, 58f, 302f, 16, 0.015f));
+            new ArcRing(0.080f, 0.085f, 0.094f, -0.005f),
+            new ArcRing(0.124f, 0.089f, 0.098f, -0.004f),
+            new ArcRing(0.176f, 0.088f, 0.097f, -0.003f),
+            new ArcRing(0.204f, 0.078f, 0.086f, -0.004f)
+        }, 58f, 302f, 16, 0.012f));
 
-        private static Mesh GetMeshMaleHairCrest() => GetOrCreateMesh("CharMesh_MaleHairCrest", () => BuildLoftedZMesh("CharMesh_MaleHairCrest", new[]
+        private static Mesh GetMeshMaleHairCrest() => GetOrCreateMesh("CharMeshV2_MaleHairCrest", () => BuildLoftedZMesh("CharMeshV2_MaleHairCrest", new[]
         {
-            new LoftRing(-0.098f, 0.002f, 0.002f),
-            new LoftRing(-0.060f, 0.078f, 0.036f, 0f, 0.004f),
-            new LoftRing(0.005f, 0.088f, 0.042f, 0f, 0.006f),
-            new LoftRing(0.058f, 0.072f, 0.032f, 0f, 0.000f),
-            new LoftRing(0.085f, 0.002f, 0.002f, 0f, -0.008f)
+            new LoftRing(-0.080f, 0.002f, 0.002f),
+            new LoftRing(-0.048f, 0.062f, 0.028f, 0f, 0.003f),
+            new LoftRing(0.004f, 0.070f, 0.032f, 0f, 0.005f),
+            new LoftRing(0.048f, 0.058f, 0.025f, 0f, 0.000f),
+            new LoftRing(0.070f, 0.002f, 0.002f, 0f, -0.006f)
         }, 14));
 
-        private static Mesh GetMeshHairCrownFemale() => GetOrCreateMesh("CharMesh_HairCrownFemale", () => BuildCurvedArcShellMesh("CharMesh_HairCrownFemale", new[]
+        private static Mesh GetMeshHairCrownFemale() => GetOrCreateMesh("CharMeshV2_HairCrownFemale", () => BuildCurvedArcShellMesh("CharMeshV2_HairCrownFemale", new[]
         {
-            new ArcRing(0.085f, 0.104f, 0.112f, -0.006f),
-            new ArcRing(0.142f, 0.108f, 0.116f, -0.004f),
-            new ArcRing(0.202f, 0.105f, 0.114f, -0.004f),
-            new ArcRing(0.232f, 0.092f, 0.100f, -0.005f)
-        }, 54f, 306f, 16, 0.016f));
+            new ArcRing(0.072f, 0.082f, 0.090f, -0.005f),
+            new ArcRing(0.118f, 0.085f, 0.094f, -0.004f),
+            new ArcRing(0.168f, 0.083f, 0.092f, -0.003f),
+            new ArcRing(0.194f, 0.073f, 0.081f, -0.004f)
+        }, 54f, 306f, 16, 0.012f));
 
-        private static Mesh GetMeshHairBangSweep() => GetOrCreateMesh("CharMesh_HairBangSweep", () => BuildLoftedZMesh("CharMesh_HairBangSweep", new[]
+        private static Mesh GetMeshHairBangSweep() => GetOrCreateMesh("CharMeshV2_HairBangSweep", () => BuildLoftedZMesh("CharMeshV2_HairBangSweep", new[]
         {
-            new LoftRing(-0.055f, 0.002f, 0.002f),
-            new LoftRing(-0.025f, 0.056f, 0.028f),
-            new LoftRing(0.018f, 0.064f, 0.024f, 0f, -0.006f),
-            new LoftRing(0.050f, 0.038f, 0.014f, 0f, -0.018f),
-            new LoftRing(0.065f, 0.002f, 0.002f, 0f, -0.024f)
+            new LoftRing(-0.045f, 0.002f, 0.002f),
+            new LoftRing(-0.020f, 0.045f, 0.022f),
+            new LoftRing(0.015f, 0.051f, 0.019f, 0f, -0.005f),
+            new LoftRing(0.041f, 0.031f, 0.011f, 0f, -0.014f),
+            new LoftRing(0.053f, 0.002f, 0.002f, 0f, -0.019f)
         }, 12));
 
-        private static Mesh GetMeshHairSideLock() => GetOrCreateMesh("CharMesh_HairSideLock", () => BuildLoftedYMesh("CharMesh_HairSideLock", new[]
+        private static Mesh GetMeshHairSideLock() => GetOrCreateMesh("CharMeshV2_HairSideLock", () => BuildLoftedYMesh("CharMeshV2_HairSideLock", new[]
         {
-            new LoftRing(-0.185f, 0.002f, 0.002f, 0f, -0.014f),
-            new LoftRing(-0.135f, 0.024f, 0.032f, 0f, -0.010f),
-            new LoftRing(-0.040f, 0.032f, 0.042f, 0f, -0.004f),
-            new LoftRing(0.045f, 0.034f, 0.044f),
-            new LoftRing(0.082f, 0.002f, 0.002f)
+            new LoftRing(-0.155f, 0.002f, 0.002f, 0f, -0.012f),
+            new LoftRing(-0.112f, 0.019f, 0.026f, 0f, -0.008f),
+            new LoftRing(-0.032f, 0.026f, 0.034f, 0f, -0.003f),
+            new LoftRing(0.038f, 0.027f, 0.035f),
+            new LoftRing(0.068f, 0.002f, 0.002f)
         }, 12));
 
-        private static Mesh GetMeshHairBackFlow() => GetOrCreateMesh("CharMesh_HairBackFlow", () => BuildLoftedYMesh("CharMesh_HairBackFlow", new[]
+        private static Mesh GetMeshHairBackFlow() => GetOrCreateMesh("CharMeshV2_HairBackFlow", () => BuildLoftedYMesh("CharMeshV2_HairBackFlow", new[]
         {
-            new LoftRing(-0.245f, 0.002f, 0.002f, 0f, -0.032f),
-            new LoftRing(-0.210f, 0.118f, 0.052f, 0f, -0.028f),
-            new LoftRing(-0.105f, 0.126f, 0.066f, 0f, -0.018f),
-            new LoftRing(0.015f, 0.114f, 0.070f, 0f, -0.006f),
-            new LoftRing(0.085f, 0.088f, 0.058f),
-            new LoftRing(0.112f, 0.002f, 0.002f)
+            new LoftRing(-0.215f, 0.002f, 0.002f, 0f, -0.026f),
+            new LoftRing(-0.182f, 0.096f, 0.044f, 0f, -0.023f),
+            new LoftRing(-0.090f, 0.102f, 0.055f, 0f, -0.015f),
+            new LoftRing(0.012f, 0.092f, 0.058f, 0f, -0.005f),
+            new LoftRing(0.072f, 0.072f, 0.048f),
+            new LoftRing(0.095f, 0.002f, 0.002f)
         }, 14));
 
-        private static Mesh GetMeshHairPonytail() => GetOrCreateMesh("CharMesh_HairPonytail", () => BuildLoftedYMesh("CharMesh_HairPonytail", new[]
+        private static Mesh GetMeshHairPonytail() => GetOrCreateMesh("CharMeshV2_HairPonytail", () => BuildLoftedYMesh("CharMeshV2_HairPonytail", new[]
         {
-            new LoftRing(-0.195f, 0.002f, 0.002f, 0f, -0.035f),
-            new LoftRing(-0.145f, 0.032f, 0.034f, 0f, -0.028f),
-            new LoftRing(-0.065f, 0.052f, 0.054f, 0f, -0.018f),
-            new LoftRing(0.000f, 0.038f, 0.040f, 0f, -0.005f),
-            new LoftRing(0.028f, 0.002f, 0.002f)
+            new LoftRing(-0.165f, 0.002f, 0.002f, 0f, -0.028f),
+            new LoftRing(-0.122f, 0.026f, 0.028f, 0f, -0.022f),
+            new LoftRing(-0.054f, 0.042f, 0.044f, 0f, -0.014f),
+            new LoftRing(0.000f, 0.031f, 0.033f, 0f, -0.004f),
+            new LoftRing(0.022f, 0.002f, 0.002f)
         }, 12));
 
-        private static Mesh GetMeshHairBun() => GetOrCreateMesh("CharMesh_HairBun", () => BuildLoftedYMesh("CharMesh_HairBun", new[]
+        private static Mesh GetMeshHairBun() => GetOrCreateMesh("CharMeshV2_HairBun", () => BuildLoftedYMesh("CharMeshV2_HairBun", new[]
         {
-            new LoftRing(-0.056f, 0.002f, 0.002f),
-            new LoftRing(-0.036f, 0.048f, 0.044f),
-            new LoftRing(0.000f, 0.058f, 0.052f),
-            new LoftRing(0.036f, 0.048f, 0.044f),
-            new LoftRing(0.056f, 0.002f, 0.002f)
+            new LoftRing(-0.046f, 0.002f, 0.002f),
+            new LoftRing(-0.030f, 0.039f, 0.036f),
+            new LoftRing(0.000f, 0.047f, 0.042f),
+            new LoftRing(0.030f, 0.039f, 0.036f),
+            new LoftRing(0.046f, 0.002f, 0.002f)
         }, 14));
 
-        private static Mesh GetMeshHairScrunchie() => GetOrCreateMesh("CharMesh_HairScrunchie", () => BuildLoftedZMesh("CharMesh_HairScrunchie", new[]
+        private static Mesh GetMeshHairScrunchie() => GetOrCreateMesh("CharMeshV2_HairScrunchie", () => BuildLoftedZMesh("CharMeshV2_HairScrunchie", new[]
         {
-            new LoftRing(-0.014f, 0.038f, 0.038f),
-            new LoftRing(0.000f, 0.044f, 0.044f),
-            new LoftRing(0.014f, 0.038f, 0.038f)
+            new LoftRing(-0.011f, 0.031f, 0.031f),
+            new LoftRing(0.000f, 0.036f, 0.036f),
+            new LoftRing(0.011f, 0.031f, 0.031f)
         }, 12));
 
-        // Headgear & Glasses
-        private static Mesh GetMeshScooterHelmetTopDome() => GetOrCreateMesh("CharMesh_ScooterHelmetTopDome", () => BuildLoftedYMesh("CharMesh_ScooterHelmetTopDome", new[]
+        // Headgear & Glasses (fitted cleanly to V2 head dimensions)
+        private static Mesh GetMeshScooterHelmetTopDome() => GetOrCreateMesh("CharMeshV2_ScooterHelmetTopDome", () => BuildLoftedYMesh("CharMeshV2_ScooterHelmetTopDome", new[]
         {
-            new LoftRing(0.016f, 0.136f, 0.147f, 0f, -0.004f),
-            new LoftRing(0.056f, 0.138f, 0.148f, 0f, -0.004f),
-            new LoftRing(0.096f, 0.120f, 0.130f, 0f, -0.004f),
-            new LoftRing(0.128f, 0.082f, 0.090f, 0f, -0.004f),
-            new LoftRing(0.146f, 0.036f, 0.040f, 0f, -0.004f),
-            new LoftRing(0.153f, 0.002f, 0.002f, 0f, -0.004f)
+            new LoftRing(0.012f, 0.108f, 0.118f, 0f, -0.004f),
+            new LoftRing(0.046f, 0.110f, 0.119f, 0f, -0.004f),
+            new LoftRing(0.080f, 0.095f, 0.104f, 0f, -0.004f),
+            new LoftRing(0.106f, 0.065f, 0.072f, 0f, -0.004f),
+            new LoftRing(0.122f, 0.028f, 0.032f, 0f, -0.004f),
+            new LoftRing(0.128f, 0.002f, 0.002f, 0f, -0.004f)
         }, 20));
 
-        private static Mesh GetMeshScooterHelmetShell() => GetOrCreateMesh("CharMesh_ScooterHelmetShell", () => BuildCurvedArcShellMesh("CharMesh_ScooterHelmetShell", new[]
+        private static Mesh GetMeshScooterHelmetShell() => GetOrCreateMesh("CharMeshV2_ScooterHelmetShell", () => BuildCurvedArcShellMesh("CharMeshV2_ScooterHelmetShell", new[]
         {
-            new ArcRing(-0.048f, 0.132f, 0.142f, -0.005f),
-            new ArcRing(-0.010f, 0.139f, 0.149f, -0.004f),
-            new ArcRing(0.032f, 0.138f, 0.148f, -0.004f)
-        }, 54f, 306f, 18, 0.016f));
+            new ArcRing(-0.042f, 0.105f, 0.114f, -0.004f),
+            new ArcRing(-0.008f, 0.111f, 0.120f, -0.004f),
+            new ArcRing(0.028f, 0.110f, 0.119f, -0.004f)
+        }, 54f, 306f, 18, 0.013f));
 
-        private static Mesh GetMeshHelmetTrimBand() => GetOrCreateMesh("CharMesh_HelmetTrimBand", () => BuildCurvedArcShellMesh("CharMesh_HelmetTrimBand", new[]
+        private static Mesh GetMeshHelmetTrimBand() => GetOrCreateMesh("CharMeshV2_HelmetTrimBand", () => BuildCurvedArcShellMesh("CharMeshV2_HelmetTrimBand", new[]
         {
-            new ArcRing(-0.022f, 0.135f, 0.145f, -0.005f),
-            new ArcRing(0.002f, 0.138f, 0.148f, -0.005f)
-        }, 52f, 308f, 16, 0.008f));
+            new ArcRing(-0.018f, 0.107f, 0.116f, -0.004f),
+            new ArcRing(0.002f, 0.110f, 0.119f, -0.004f)
+        }, 52f, 308f, 16, 0.007f));
 
-        private static Mesh GetMeshScooterHelmetVisor() => GetOrCreateMesh("CharMesh_ScooterHelmetVisor", () => BuildCurvedArcShellMesh("CharMesh_ScooterHelmetVisor", new[]
+        private static Mesh GetMeshScooterHelmetVisor() => GetOrCreateMesh("CharMeshV2_ScooterHelmetVisor", () => BuildCurvedArcShellMesh("CharMeshV2_ScooterHelmetVisor", new[]
         {
-            new ArcRing(-0.068f, 0.136f, 0.148f, 0.006f),
-            new ArcRing(-0.018f, 0.140f, 0.152f, 0.008f),
-            new ArcRing(0.032f, 0.134f, 0.146f, 0.004f)
-        }, -62f, 62f, 14, 0.005f));
+            new ArcRing(-0.058f, 0.108f, 0.119f, 0.005f),
+            new ArcRing(-0.015f, 0.112f, 0.123f, 0.007f),
+            new ArcRing(0.026f, 0.107f, 0.118f, 0.004f)
+        }, -62f, 62f, 14, 0.0045f));
 
-        private static Mesh GetMeshKepiCrown() => GetOrCreateMesh("CharMesh_KepiCrown", () => BuildLoftedYMesh("CharMesh_KepiCrown", new[]
+        private static Mesh GetMeshKepiCrown() => GetOrCreateMesh("CharMeshV2_KepiCrown", () => BuildLoftedYMesh("CharMeshV2_KepiCrown", new[]
         {
-            new LoftRing(0.000f, 0.106f, 0.114f),
-            new LoftRing(0.036f, 0.112f, 0.120f, 0f, 0.004f),
-            new LoftRing(0.082f, 0.132f, 0.142f, 0f, 0.012f), // iconic flared CSGT képi top
-            new LoftRing(0.094f, 0.126f, 0.134f, 0f, 0.012f),
-            new LoftRing(0.100f, 0.002f, 0.002f, 0f, 0.008f)
+            new LoftRing(0.000f, 0.085f, 0.093f),
+            new LoftRing(0.030f, 0.091f, 0.099f, 0f, 0.004f),
+            new LoftRing(0.068f, 0.108f, 0.118f, 0f, 0.010f), // iconic flared CSGT képi top
+            new LoftRing(0.078f, 0.103f, 0.112f, 0f, 0.010f),
+            new LoftRing(0.083f, 0.002f, 0.002f, 0f, 0.007f)
         }, 18));
 
-        private static Mesh GetMeshKepiRedBand() => GetOrCreateMesh("CharMesh_KepiRedBand", () => BuildLoftedYMesh("CharMesh_KepiRedBand", new[]
+        private static Mesh GetMeshKepiRedBand() => GetOrCreateMesh("CharMeshV2_KepiRedBand", () => BuildLoftedYMesh("CharMeshV2_KepiRedBand", new[]
         {
-            new LoftRing(0.000f, 0.110f, 0.118f),
-            new LoftRing(0.036f, 0.114f, 0.122f, 0f, 0.003f)
+            new LoftRing(0.000f, 0.088f, 0.096f),
+            new LoftRing(0.030f, 0.092f, 0.100f, 0f, 0.003f)
         }, 18));
 
-        private static Mesh GetMeshKepiPeak() => GetOrCreateMesh("CharMesh_KepiPeak", () => BuildCurvedArcShellMesh("CharMesh_KepiPeak", new[]
+        private static Mesh GetMeshKepiPeak() => GetOrCreateMesh("CharMeshV2_KepiPeak", () => BuildCurvedArcShellMesh("CharMeshV2_KepiPeak", new[]
         {
-            new ArcRing(-0.010f, 0.136f, 0.172f, 0.012f),
-            new ArcRing(0.004f, 0.112f, 0.118f, 0.002f)
-        }, -58f, 58f, 14, 0.009f));
+            new ArcRing(-0.008f, 0.110f, 0.142f, 0.010f),
+            new ArcRing(0.003f, 0.090f, 0.096f, 0.002f)
+        }, -58f, 58f, 14, 0.008f));
 
-        private static Mesh GetMeshGoldStarBadge() => GetOrCreateMesh("CharMesh_GoldStarBadge", () => BuildLoftedZMesh("CharMesh_GoldStarBadge", new[]
+        private static Mesh GetMeshGoldStarBadge() => GetOrCreateMesh("CharMeshV2_GoldStarBadge", () => BuildLoftedZMesh("CharMeshV2_GoldStarBadge", new[]
         {
-            new LoftRing(-0.004f, 0.022f, 0.022f),
-            new LoftRing(0.005f, 0.020f, 0.020f),
-            new LoftRing(0.010f, 0.002f, 0.002f)
+            new LoftRing(-0.0035f, 0.018f, 0.018f),
+            new LoftRing(0.0045f, 0.016f, 0.016f),
+            new LoftRing(0.0085f, 0.002f, 0.002f)
         }, 10));
 
-        private static Mesh GetMeshGlassesRim() => GetOrCreateMesh("CharMesh_GlassesRim", () => BuildCurvedArcShellMesh("CharMesh_GlassesRim", new[]
+        private static Mesh GetMeshGlassesRim() => GetOrCreateMesh("CharMeshV2_GlassesRim", () => BuildCurvedArcShellMesh("CharMeshV2_GlassesRim", new[]
         {
-            new ArcRing(-0.003f, 0.023f, 0.017f),
-            new ArcRing(0.003f, 0.023f, 0.017f)
-        }, 0f, 360f, 16, 0.0035f));
+            new ArcRing(-0.0025f, 0.019f, 0.014f),
+            new ArcRing(0.0025f, 0.019f, 0.014f)
+        }, 0f, 360f, 16, 0.0030f));
 
-        private static Mesh GetMeshGlassesLens() => GetOrCreateMesh("CharMesh_GlassesLens", () => BuildLoftedZMesh("CharMesh_GlassesLens", new[]
+        private static Mesh GetMeshGlassesLens() => GetOrCreateMesh("CharMeshV2_GlassesLens", () => BuildLoftedZMesh("CharMeshV2_GlassesLens", new[]
         {
-            new LoftRing(-0.002f, 0.021f, 0.015f, 0f, 0f, 0.15f),
-            new LoftRing(0.002f, 0.021f, 0.015f, 0f, 0f, 0.15f)
+            new LoftRing(-0.0018f, 0.017f, 0.0125f, 0f, 0f, 0.15f),
+            new LoftRing(0.0018f, 0.017f, 0.0125f, 0f, 0f, 0.15f)
         }, 12));
 
         // Props
         private static Mesh GetMeshThinRod(float length, float radius, string keySuffix)
         {
-            string key = "CharMesh_Rod_" + keySuffix;
+            string key = "CharMeshV2_Rod_" + keySuffix;
             float half = length * 0.5f;
             return GetOrCreateMesh(key, () => BuildLoftedYMesh(key, new[]
             {
@@ -1947,7 +2029,7 @@ namespace PRJ3.Simulator
             }, 10));
         }
 
-        private static Mesh GetMeshSpatulaBlade() => GetOrCreateMesh("CharMesh_SpatulaBlade", () => BuildLoftedZMesh("CharMesh_SpatulaBlade", new[]
+        private static Mesh GetMeshSpatulaBlade() => GetOrCreateMesh("CharMeshV2_SpatulaBlade", () => BuildLoftedZMesh("CharMeshV2_SpatulaBlade", new[]
         {
             new LoftRing(0.000f, 0.012f, 0.004f),
             new LoftRing(0.022f, 0.036f, 0.0045f, 0f, 0f, 0.30f),
@@ -1955,7 +2037,7 @@ namespace PRJ3.Simulator
             new LoftRing(0.098f, 0.002f, 0.001f)
         }, 10));
 
-        private static Mesh GetMeshLadleBowl() => GetOrCreateMesh("CharMesh_LadleBowl", () => BuildCurvedArcShellMesh("CharMesh_LadleBowl", new[]
+        private static Mesh GetMeshLadleBowl() => GetOrCreateMesh("CharMeshV2_LadleBowl", () => BuildCurvedArcShellMesh("CharMeshV2_LadleBowl", new[]
         {
             new ArcRing(-0.036f, 0.008f, 0.008f),
             new ArcRing(-0.028f, 0.032f, 0.032f),
@@ -2379,6 +2461,20 @@ namespace PRJ3.Simulator
                     m.TrimAccent = GetOrCreateMaterial("CharMat_ShopPocketAmber", new Color(0.68f, 0.42f, 0.12f, 1f), 0f, 0.22f);
                     m.TrouserOrSkirt = GetOrCreateMaterial("CharMat_ChinosNavy", new Color(0.16f, 0.22f, 0.34f, 1f), 0f, 0.20f);
                     m.Shoe = GetOrCreateMaterial("CharMat_SneakerWhite", new Color(0.95f, 0.96f, 0.95f, 1f), 0f, 0.32f);
+                    break;
+                }
+
+                case CharacterVisualPreset.GymTrainer:
+                {
+                    Color poloColor = primaryAccent ?? new Color(0.15f, 0.18f, 0.22f, 1f);
+                    m.Skin = GetOrCreateMaterial("CharMat_SkinSunTanned", new Color(0.88f, 0.70f, 0.56f, 1f), 0f, 0.18f);
+                    m.Hair = GetOrCreateMaterial("CharMat_HairJetBlack", new Color(0.08f, 0.07f, 0.08f, 1f), 0f, 0.34f);
+                    m.Lip = GetOrCreateMaterial("CharMat_LipNaturalMale", new Color(0.76f, 0.52f, 0.45f, 1f), 0f, 0.20f);
+                    m.PrimaryOutfit = GetOrCreateSharedColorMaterial(poloColor, 0f, 0.24f);
+                    m.SecondaryOutfit = m.PrimaryOutfit;
+                    m.TrimAccent = GetOrCreateMaterial("CharMat_GymEmerald", new Color(0.14f, 0.72f, 0.46f, 1f), 0.04f, 0.36f);
+                    m.TrouserOrSkirt = GetOrCreateMaterial("CharMat_TrackPantsCharcoal", new Color(0.12f, 0.14f, 0.18f, 1f), 0f, 0.22f);
+                    m.Shoe = GetOrCreateMaterial("CharMat_SneakerWhite", new Color(0.95f, 0.96f, 0.95f, 1f), 0f, 0.34f);
                     break;
                 }
 

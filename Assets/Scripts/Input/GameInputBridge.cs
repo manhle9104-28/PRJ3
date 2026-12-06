@@ -80,6 +80,9 @@ namespace PRJ3.Input
         private bool _virtualSprintHeld;
         private bool _virtualInteractQueued;
         private bool _keyboardInteractQueued;
+        private bool _keyboardJumpQueued;
+        private bool _virtualJumpQueued;
+        private bool _scriptedJumpQueued;
 
         // Scripted test override state
         private bool _scriptedOverrideActive;
@@ -152,6 +155,11 @@ namespace PRJ3.Input
                 if (kb.eKey.wasPressedThisFrame)
                 {
                     _keyboardInteractQueued = true;
+                }
+
+                if (kb.spaceKey.wasPressedThisFrame)
+                {
+                    _keyboardJumpQueued = true;
                 }
             }
 
@@ -230,6 +238,7 @@ namespace PRJ3.Input
         {
             _touchLookAccumulator = Vector2.zero;
             _keyboardInteractQueued = false;
+            _keyboardJumpQueued = false;
         }
 
         public bool ConsumeInteractPressed()
@@ -245,6 +254,27 @@ namespace PRJ3.Input
             {
                 _virtualInteractQueued = false;
                 _keyboardInteractQueued = false;
+                return true;
+            }
+
+            return false;
+        }
+
+        public bool ConsumeJumpPressed()
+        {
+            if (_isUiOverlayBlockingGameplay)
+            {
+                _keyboardJumpQueued = false;
+                _virtualJumpQueued = false;
+                _scriptedJumpQueued = false;
+                return false;
+            }
+
+            if (_keyboardJumpQueued || _virtualJumpQueued || _scriptedJumpQueued)
+            {
+                _keyboardJumpQueued = false;
+                _virtualJumpQueued = false;
+                _scriptedJumpQueued = false;
                 return true;
             }
 
@@ -271,6 +301,9 @@ namespace PRJ3.Input
             _touchLookAccumulator = Vector2.zero;
             _keyboardInteractQueued = false;
             _virtualInteractQueued = false;
+            _keyboardJumpQueued = false;
+            _virtualJumpQueued = false;
+            _scriptedJumpQueued = false;
         }
 
         public void SetVirtualMove(Vector2 value)
@@ -303,6 +336,16 @@ namespace PRJ3.Input
             _virtualInteractQueued = true;
         }
 
+        public void QueueVirtualJump()
+        {
+            _virtualJumpQueued = true;
+        }
+
+        public void TriggerScriptedJump()
+        {
+            _scriptedJumpQueued = true;
+        }
+
         public void SetScriptedInput(Vector2 move, float throttle, float brake, float steer, bool sprint)
         {
             _scriptedOverrideActive = true;
@@ -321,6 +364,7 @@ namespace PRJ3.Input
             _scriptedBrake = 0f;
             _scriptedSteer = 0f;
             _scriptedSprint = false;
+            _scriptedJumpQueued = false;
         }
 
         private static bool IsTypingInInputField()
